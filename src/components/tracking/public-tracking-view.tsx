@@ -1,8 +1,26 @@
 "use client";
 
 import * as React from "react";
-import { CalendarClock, CheckCircle2, Coins, Landmark, Percent, ReceiptIndianRupee, ShieldCheck, Wallet } from "lucide-react";
-import type { PublicThavanaiLoan, PublicTrackedLoan, PublicTrackingData, PublicVattiLoan } from "@/lib/services/tracking";
+import {
+  CalendarClock,
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Coins,
+  Landmark,
+  Percent,
+  ReceiptIndianRupee,
+  ShieldCheck,
+  Wallet,
+} from "lucide-react";
+import type {
+  PublicScheduleRow,
+  PublicScheduleStatus,
+  PublicThavanaiLoan,
+  PublicTrackedLoan,
+  PublicTrackingData,
+  PublicVattiLoan,
+} from "@/lib/services/tracking";
 import { FREQUENCY_LABELS, LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES, LOAN_STATUS_LABELS, LOAN_STATUS_TONES } from "@/lib/constants";
 import { formatDateISO } from "@/lib/dates";
 import { formatINR } from "@/lib/money";
@@ -13,6 +31,153 @@ function StatusPill({ status }: { status: string }) {
   const tone = LOAN_STATUS_TONES[status] ?? "bg-muted text-muted-foreground";
   const label = LOAN_STATUS_LABELS[status] ?? status;
   return <Badge className={tone}>{label}</Badge>;
+}
+
+const SCHEDULE_STATUS_META: Record<PublicScheduleStatus, { label: string; badgeClass: string }> = {
+  PAID: {
+    label: "Paid",
+    badgeClass:
+      "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300",
+  },
+  PARTIALLY_PAID: {
+    label: "Partially Paid",
+    badgeClass:
+      "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300",
+  },
+  PENDING: {
+    label: "Pending",
+    badgeClass: "border-border bg-muted/60 text-muted-foreground",
+  },
+  OVERDUE: {
+    label: "Overdue",
+    badgeClass:
+      "border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/40 dark:text-rose-300",
+  },
+};
+
+function ScheduleStatusBadge({ status }: { status: PublicScheduleStatus }) {
+  const meta = SCHEDULE_STATUS_META[status] ?? SCHEDULE_STATUS_META.PENDING;
+  return (
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
+      {meta.label}
+    </span>
+  );
+}
+
+const INITIAL_VISIBLE_SCHEDULE_ROWS = 10;
+
+function PaymentScheduleSection({ loan }: { loan: PublicThavanaiLoan }) {
+  const [expanded, setExpanded] = React.useState(false);
+  const { schedule, scheduleSummary } = loan;
+
+  const { visibleRows, hasMore } = React.useMemo(() => {
+    if (expanded || schedule.length <= INITIAL_VISIBLE_SCHEDULE_ROWS) {
+      return { visibleRows: schedule, hasMore: schedule.length > INITIAL_VISIBLE_SCHEDULE_ROWS };
+    }
+    const firstOpenIndex = schedule.findIndex((row) => row.status !== "PAID");
+    const startIndex = firstOpenIndex > 2 ? Math.min(firstOpenIndex - 2, schedule.length - INITIAL_VISIBLE_SCHEDULE_ROWS) : 0;
+    return {
+      visibleRows: schedule.slice(startIndex, startIndex + INITIAL_VISIBLE_SCHEDULE_ROWS),
+      hasMore: true,
+    };
+  }, [expanded, schedule]);
+
+  return (
+    <div className="border-t border-border/70 pt-5">
+      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Payment Schedule</h3>
+          <p className="mt-0.5 text-xs text-muted-foreground">View your installment due dates and payment status.</p>
+        </div>
+        {hasMore ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((prev) => !prev)}
+            className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+          >
+            {expanded ? (
+              <>
+                <ChevronUp className="h-3.5 w-3.5" /> Show fewer
+              </>
+            ) : (
+              <>
+                <ChevronDown className="h-3.5 w-3.5" /> Show all {schedule.length} installments
+              </>
+            )}
+          </button>
+        ) : null}
+      </div>
+
+      {/* Compact Schedule Summary */}
+      <div className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-border bg-muted/30 p-3 text-xs sm:grid-cols-4">
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Installments</p>
+          <p className="num mt-0.5 font-semibold text-foreground">{scheduleSummary.totalInstallments} total</p>
+        </div>
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Paid</p>
+          <p className="num mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">{scheduleSummary.paidInstallments}</p>
+        </div>
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Pending</p>
+          <p className="num mt-0.5 font-semibold text-foreground">{scheduleSummary.pendingInstallments}</p>
+        </div>
+        <div>
+          <p className="text-[10px] uppercase tracking-wide text-rose-700 dark:text-rose-400">Overdue</p>
+          <p className="num mt-0.5 font-semibold text-rose-700 dark:text-rose-400">{scheduleSummary.overdueInstallments}</p>
+        </div>
+        <div className="col-span-2 grid grid-cols-3 gap-2 border-t border-border/60 pt-2 sm:col-span-4">
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Scheduled</p>
+            <p className="num mt-0.5 font-semibold">{formatINR(scheduleSummary.totalScheduledAmount)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Paid</p>
+            <p className="num mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(scheduleSummary.totalPaid)}</p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-primary">Remaining</p>
+            <p className="num mt-0.5 font-bold text-primary">{formatINR(scheduleSummary.remainingAmount)}</p>
+          </div>
+        </div>
+      </div>
+
+      {schedule.length === 0 ? (
+        <p className="rounded-lg border border-dashed border-border py-4 text-center text-xs text-muted-foreground">
+          No installment schedule configured yet.
+        </p>
+      ) : (
+        <div className="overflow-hidden rounded-xl border border-border">
+          <div className="grid grid-cols-[2.25rem_1fr_auto_auto] items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:grid-cols-[3rem_1fr_7rem_7.5rem]">
+            <span>#</span>
+            <span>Due Date</span>
+            <span className="text-right">Amount</span>
+            <span className="text-right">Status</span>
+          </div>
+          <div className="divide-y divide-border">
+            {visibleRows.map((row: PublicScheduleRow) => (
+              <div
+                key={row.sequence}
+                className="grid grid-cols-[2.25rem_1fr_auto_auto] items-center gap-2 px-3 py-2.5 text-xs sm:grid-cols-[3rem_1fr_7rem_7.5rem] sm:text-sm"
+              >
+                <span className="num font-medium text-muted-foreground">{row.sequence}</span>
+                <div className="min-w-0">
+                  <p className="truncate font-medium text-foreground">{formatDateISO(row.dueDate)}</p>
+                  {row.status === "PARTIALLY_PAID" ? (
+                    <p className="num text-[11px] text-amber-700 dark:text-amber-300">Paid {formatINR(row.paidAmount)}</p>
+                  ) : null}
+                </div>
+                <span className="num text-right font-semibold text-foreground">{formatINR(row.scheduledAmount)}</span>
+                <div className="text-right">
+                  <ScheduleStatusBadge status={row.status} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
@@ -112,6 +277,8 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
             </div>
           )}
         </div>
+
+        <PaymentScheduleSection loan={loan} />
       </CardContent>
     </Card>
   );
@@ -253,10 +420,12 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
             </Badge>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Customer Name</p>
-              <p className="mt-0.5 text-base font-semibold text-foreground">{data.customerName}</p>
+          <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-border/70 pt-4">
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Customer</p>
+              <p className="mt-0.5 truncate text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+                {data.customerName}
+              </p>
             </div>
             <div className="text-right">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Loans</p>
