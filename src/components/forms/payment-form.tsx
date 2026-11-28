@@ -53,6 +53,7 @@ export function PaymentForm({
   const router = useRouter();
   const isVatti = category === "MONTHLY_VATTI" || category === "WEEKLY_RUN_VATI";
   const submittingRef = React.useRef(false);
+  const [formError, setFormError] = React.useState<string | null>(null);
 
   const form = useForm<PaymentInput>({
     resolver: zodResolver(paymentInputSchema) as Resolver<PaymentInput>,
@@ -125,6 +126,7 @@ export function PaymentForm({
   async function onSubmit(values: PaymentInput) {
     if (submittingRef.current) return;
     submittingRef.current = true;
+    setFormError(null);
     try {
       const parsed = safeMoney(values.amount);
       if (!parsed) {
@@ -142,7 +144,9 @@ export function PaymentForm({
 
       const result = await recordPaymentAction(values);
       if (!result.ok) {
-        toast.error(result.message);
+        const message = result.message || "Could not record the payment. Please try again.";
+        setFormError(message);
+        toast.error(message);
         if (result.fieldErrors?.amount) setError("amount", { message: result.fieldErrors.amount });
         return;
       }
@@ -159,6 +163,10 @@ export function PaymentForm({
         idempotencyKey: crypto.randomUUID(),
       });
       router.refresh();
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Could not record the payment. Please try again.";
+      setFormError(message);
+      toast.error(message);
     } finally {
       submittingRef.current = false;
     }
@@ -167,6 +175,7 @@ export function PaymentForm({
   const onInvalid = (fieldErrors: Record<string, { message?: string }>) => {
     const firstKey = Object.keys(fieldErrors)[0];
     const message = fieldErrors[firstKey]?.message || "Please enter a valid payment amount.";
+    setFormError(message);
     toast.error(message);
   };
 
@@ -208,6 +217,14 @@ export function PaymentForm({
       ) : null}
 
       <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-4">
+        {formError ? (
+          <div
+            role="alert"
+            className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+          >
+            {formError}
+          </div>
+        ) : null}
         <input type="hidden" {...register("loanId")} />
         <input type="hidden" {...register("idempotencyKey")} />
 

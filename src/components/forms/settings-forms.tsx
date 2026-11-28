@@ -4,18 +4,20 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, Save } from "lucide-react";
+import { Loader2, Save, ShieldAlert, UserCheck } from "lucide-react";
 import { toast } from "sonner";
 import type { z } from "zod";
 import { Button } from "@/components/ui/button";
-import { Input, Textarea } from "@/components/ui/input";
+import { Input, SelectNative, Textarea } from "@/components/ui/input";
 import { FormField } from "@/components/forms/form-field";
-import { passwordSchema, profileSchema, settingsSchema } from "@/lib/validation";
+import { consolidateAdminsSchema, passwordSchema, profileSchema, settingsSchema } from "@/lib/validation";
 import {
   changePasswordAction,
+  consolidateAdminsAction,
   updateProfileAction,
   updateSettingsAction,
 } from "@/app/actions/settings";
+import type { AdminAccountSummary } from "@/lib/services/settings";
 
 export function BusinessSettingsForm({
   businessName,
@@ -36,18 +38,22 @@ export function BusinessSettingsForm({
   return (
     <form
       onSubmit={handleSubmit(async (values) => {
-        const result = await updateSettingsAction(values);
-        if (!result.ok) {
-          toast.error(result.message);
-          if (result.fieldErrors) {
-            for (const [key, message] of Object.entries(result.fieldErrors)) {
-              setError(key as keyof typeof values, { message });
+        try {
+          const result = await updateSettingsAction(values);
+          if (!result.ok) {
+            toast.error(result.message);
+            if (result.fieldErrors) {
+              for (const [key, message] of Object.entries(result.fieldErrors)) {
+                setError(key as keyof typeof values, { message });
+              }
             }
+            return;
           }
-          return;
+          toast.success(result.message ?? "Settings saved.");
+          router.refresh();
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : "Could not save business settings.");
         }
-        toast.success(result.message ?? "Settings saved.");
-        router.refresh();
       })}
       className="space-y-4"
     >
@@ -79,18 +85,22 @@ export function ProfileForm({ name, email }: { name: string; email: string }) {
   return (
     <form
       onSubmit={handleSubmit(async (values) => {
-        const result = await updateProfileAction(values);
-        if (!result.ok) {
-          toast.error(result.message);
-          if (result.fieldErrors) {
-            for (const [key, message] of Object.entries(result.fieldErrors)) {
-              setError(key as keyof typeof values, { message });
+        try {
+          const result = await updateProfileAction(values);
+          if (!result.ok) {
+            toast.error(result.message);
+            if (result.fieldErrors) {
+              for (const [key, message] of Object.entries(result.fieldErrors)) {
+                setError(key as keyof typeof values, { message });
+              }
             }
+            return;
           }
-          return;
+          toast.success(result.message ?? "Profile updated.");
+          router.refresh();
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : "Could not update the profile.");
         }
-        toast.success(result.message ?? "Profile updated.");
-        router.refresh();
       })}
       className="space-y-4"
     >
@@ -118,18 +128,22 @@ export function PasswordForm() {
   return (
     <form
       onSubmit={handleSubmit(async (values) => {
-        const result = await changePasswordAction(values);
-        if (!result.ok) {
-          toast.error(result.message);
-          if (result.fieldErrors) {
-            for (const [key, message] of Object.entries(result.fieldErrors)) {
-              setError(key as keyof typeof values, { message });
+        try {
+          const result = await changePasswordAction(values);
+          if (!result.ok) {
+            toast.error(result.message);
+            if (result.fieldErrors) {
+              for (const [key, message] of Object.entries(result.fieldErrors)) {
+                setError(key as keyof typeof values, { message });
+              }
             }
+            return;
           }
-          return;
+          toast.success(result.message ?? "Password updated.");
+          reset();
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : "Could not update the password.");
         }
-        toast.success(result.message ?? "Password updated.");
-        reset();
       })}
       className="space-y-4"
     >
@@ -151,6 +165,144 @@ export function PasswordForm() {
       <Button type="submit" disabled={formState.isSubmitting}>
         {formState.isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
         Update password
+      </Button>
+    </form>
+  );
+}
+
+type ConsolidateAdminsValues = {
+  retainAdminId: string;
+  newPassword: string;
+  confirmPassword: string;
+  confirmationText: string;
+};
+
+export function AdminGovernanceForm({
+  accounts,
+  currentAdminId,
+}: {
+  accounts: AdminAccountSummary[];
+  currentAdminId: string;
+}) {
+  const router = useRouter();
+  const defaultRetainId = accounts.find((a) => a.email === "gowtham@gmail.com")?.id ?? currentAdminId;
+  const form = useForm<ConsolidateAdminsValues>({
+    resolver: zodResolver(consolidateAdminsSchema) as Resolver<ConsolidateAdminsValues>,
+    defaultValues: {
+      retainAdminId: defaultRetainId,
+      newPassword: "",
+      confirmPassword: "",
+      confirmationText: "",
+    },
+  });
+  const { register, handleSubmit, setError, reset, watch, formState } = form;
+  const selectedId = watch("retainAdminId");
+  const unwantedAccounts = accounts.filter((a) => a.id !== selectedId);
+
+  return (
+    <form
+      onSubmit={handleSubmit(async (values) => {
+        try {
+          const result = await consolidateAdminsAction(values);
+          if (!result.ok) {
+            toast.error(result.message);
+            if (result.fieldErrors) {
+              for (const [key, message] of Object.entries(result.fieldErrors)) {
+                setError(key as keyof typeof values, { message });
+              }
+            }
+            return;
+          }
+          toast.success(result.message ?? "Administrator accounts updated.");
+          reset({
+            retainAdminId: values.retainAdminId,
+            newPassword: "",
+            confirmPassword: "",
+            confirmationText: "",
+          });
+          router.refresh();
+        } catch (err) {
+          toast.error(err instanceof Error ? err.message : "Could not update administrator accounts.");
+        }
+      })}
+      className="space-y-4"
+    >
+      <FormField
+        label="Administrator account to retain"
+        htmlFor="retainAdminId"
+        error={formState.errors.retainAdminId?.message}
+        required
+      >
+        <SelectNative id="retainAdminId" disabled={formState.isSubmitting} {...register("retainAdminId")}>
+          {accounts.map((account) => (
+            <option key={account.id} value={account.id}>
+              {account.email} ({account.name})
+            </option>
+          ))}
+        </SelectNative>
+      </FormField>
+
+      {unwantedAccounts.length > 0 ? (
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-300">
+          <p className="flex items-center gap-1.5 font-semibold">
+            <ShieldAlert className="h-3.5 w-3.5" /> Accounts queued for removal ({unwantedAccounts.length})
+          </p>
+          <p className="mt-1">
+            {unwantedAccounts.map((a) => a.email).join(", ")} will be deleted. All linked loans, payments and audit entries are preserved under the retained administrator.
+          </p>
+        </div>
+      ) : null}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <FormField
+          label="New password for retained account"
+          htmlFor="governanceNewPassword"
+          error={formState.errors.newPassword?.message}
+          hint="At least 10 characters with a letter and a number."
+          required
+        >
+          <Input
+            id="governanceNewPassword"
+            type="password"
+            autoComplete="new-password"
+            disabled={formState.isSubmitting}
+            {...register("newPassword")}
+          />
+        </FormField>
+        <FormField
+          label="Confirm new password"
+          htmlFor="governanceConfirmPassword"
+          error={formState.errors.confirmPassword?.message}
+          required
+        >
+          <Input
+            id="governanceConfirmPassword"
+            type="password"
+            autoComplete="new-password"
+            disabled={formState.isSubmitting}
+            {...register("confirmPassword")}
+          />
+        </FormField>
+      </div>
+
+      <FormField
+        label='Type "RETAIN ONE ADMIN" to confirm'
+        htmlFor="confirmationText"
+        error={formState.errors.confirmationText?.message}
+        hint="Existing sessions will be invalidated immediately upon saving."
+        required
+      >
+        <Input
+          id="confirmationText"
+          placeholder="RETAIN ONE ADMIN"
+          disabled={formState.isSubmitting}
+          {...register("confirmationText")}
+        />
+      </FormField>
+
+      <Button type="submit" disabled={formState.isSubmitting}>
+        {formState.isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <UserCheck className="h-4 w-4" />}
+        {unwantedAccounts.length > 0 ? "Set password & remove other accounts" : "Set new password & revoke old sessions"}
       </Button>
     </form>
   );

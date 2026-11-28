@@ -29,8 +29,11 @@ export function ArchiveCustomerButton({
 }) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
+  const pendingRef = React.useRef(false);
 
   async function run() {
+    if (pendingRef.current) return;
+    pendingRef.current = true;
     setPending(true);
     try {
       const result = await setCustomerArchivedAction(customerId, !archived);
@@ -40,7 +43,10 @@ export function ArchiveCustomerButton({
       }
       toast.success(result.message ?? "Customer updated.");
       router.refresh();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Could not update the customer. Please try again.");
     } finally {
+      pendingRef.current = false;
       setPending(false);
     }
   }

@@ -115,6 +115,8 @@ export async function listCollections(params: CollectionListParams) {
   const queryInterestPeriods =
     !params.category || params.category === "ALL" || params.category === "MONTHLY_VATTI" || params.category === "WEEKLY_RUN_VATI";
 
+  const windowLimit = Math.max(200, page * pageSize);
+
   const [
     installmentCount,
     interestPeriodCount,
@@ -134,7 +136,7 @@ export async function listCollections(params: CollectionListParams) {
             },
           },
           orderBy: [{ dueDate: "asc" }, { sequence: "asc" }],
-          take: 200,
+          take: windowLimit,
         })
       : [],
     queryInterestPeriods
@@ -146,7 +148,7 @@ export async function listCollections(params: CollectionListParams) {
             },
           },
           orderBy: [{ dueDate: "asc" }, { sequence: "asc" }],
-          take: 200,
+          take: windowLimit,
         })
       : [],
     queryInstallments ? prisma.installment.aggregate({ where: installmentWhere, _sum: { scheduledAmount: true, paidAmount: true } }) : null,

@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth-guard";
 import { paymentInputSchema, voidPaymentSchema, type PaymentInput } from "@/lib/validation";
-import { fieldErrorsFromZod } from "@/lib/action-result";
+import { actionError, fieldErrorsFromZod } from "@/lib/action-result";
 import { recordPayment, voidPayment } from "@/lib/services/payments";
 import { getActionIp } from "@/lib/request-ip";
 
@@ -30,12 +30,13 @@ function refresh() {
 }
 
 export async function recordPaymentAction(values: PaymentInput): Promise<PaymentActionResult> {
-  const admin = await requireAdmin();
-  const parsed = paymentInputSchema.safeParse(values);
-  if (!parsed.success) {
-    return { ok: false, message: "Check the payment details.", fieldErrors: fieldErrorsFromZod(parsed.error) };
-  }
   try {
+    const admin = await requireAdmin();
+    const parsed = paymentInputSchema.safeParse(values);
+    if (!parsed.success) {
+      return { ok: false, message: "Check the payment details.", fieldErrors: fieldErrorsFromZod(parsed.error) };
+    }
+
     const result = await recordPayment(parsed.data, admin.id, await getActionIp());
     if (!result.ok) return result;
     refresh();
@@ -54,17 +55,18 @@ export async function recordPaymentAction(values: PaymentInput): Promise<Payment
           : `Payment recorded. Receipt ${result.receiptNumber}.`,
     };
   } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : "Could not record the payment." };
+    return actionError("recordPaymentAction", error, "Could not record the payment. Please try again.");
   }
 }
 
 export async function voidPaymentAction(values: { paymentId: string; reason: string }): Promise<PaymentActionResult> {
-  const admin = await requireAdmin();
-  const parsed = voidPaymentSchema.safeParse(values);
-  if (!parsed.success) {
-    return { ok: false, message: "A clear void reason is required.", fieldErrors: fieldErrorsFromZod(parsed.error) };
-  }
   try {
+    const admin = await requireAdmin();
+    const parsed = voidPaymentSchema.safeParse(values);
+    if (!parsed.success) {
+      return { ok: false, message: "A clear void reason is required.", fieldErrors: fieldErrorsFromZod(parsed.error) };
+    }
+
     const result = await voidPayment(parsed.data.paymentId, parsed.data.reason, admin.id, await getActionIp());
     if (!result.ok) return result;
     refresh();
@@ -78,6 +80,6 @@ export async function voidPaymentAction(values: { paymentId: string; reason: str
       message: "Payment voided. Record a replacement payment if required.",
     };
   } catch (error) {
-    return { ok: false, message: error instanceof Error ? error.message : "Could not void the payment." };
+    return actionError("voidPaymentAction", error, "Could not void the payment. Please try again.");
   }
 }

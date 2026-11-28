@@ -43,33 +43,94 @@ const optionalDate = z
 
 const optionalText = (max: number) => z.string().trim().max(max, `Maximum ${max} characters`).optional().default("");
 
-export const customerInputSchema = z.object({
-  fullName: z.string().trim().min(2, "Full name is required").max(120, "Maximum 120 characters"),
-  mobile: z
-    .string()
-    .trim()
-    .min(1, "Mobile number is required")
-    .refine((value) => normalizeMobile(value) !== null, "Enter a valid 10-digit Indian mobile number"),
-  alternateMobile: z
-    .string()
-    .trim()
-    .optional()
-    .default("")
-    .refine((value) => value === "" || normalizeMobile(value) !== null, "Enter a valid 10-digit mobile number"),
-  address: optionalText(500),
-  notes: optionalText(2000),
-  idempotencyKey: z.string().trim().max(100).optional(),
-  // Optional initial loan creation:
-  createInitialLoan: z.boolean().optional().default(false),
-  initialLoanCategory: z.enum(["THAVANAI", "MONTHLY_VATTI", "WEEKLY_RUN_VATI"]).optional().default("THAVANAI"),
-  initialNominalAmount: optionalText(20),
-  initialDeductionAmount: optionalText(20),
-  initialTotalRepayment: optionalText(20),
-  initialInstallmentAmount: optionalText(20),
-  initialFrequency: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).optional().default("WEEKLY"),
-  initialInterestRate: optionalText(10),
-  initialInterestType: z.enum(["FLAT_SIMPLE", "REDUCING_BALANCE"]).optional().default("FLAT_SIMPLE"),
-});
+export const customerInputSchema = z
+  .object({
+    fullName: z.string().trim().min(2, "Full name is required").max(120, "Maximum 120 characters"),
+    mobile: z
+      .string()
+      .trim()
+      .min(1, "Mobile number is required")
+      .refine((value) => normalizeMobile(value) !== null, "Enter a valid 10-digit Indian mobile number"),
+    alternateMobile: z
+      .string()
+      .trim()
+      .optional()
+      .default("")
+      .refine((value) => value === "" || normalizeMobile(value) !== null, "Enter a valid 10-digit mobile number"),
+    address: optionalText(500),
+    notes: optionalText(2000),
+    idempotencyKey: z.string().trim().max(100).optional(),
+    // Optional initial loan creation:
+    createInitialLoan: z.boolean().optional().default(false),
+    initialLoanCategory: z.enum(["THAVANAI", "MONTHLY_VATTI", "WEEKLY_RUN_VATI"]).optional().default("THAVANAI"),
+    initialNominalAmount: optionalText(20),
+    initialDeductionAmount: optionalText(20),
+    initialTotalRepayment: optionalText(20),
+    initialInstallmentAmount: optionalText(20),
+    initialFrequency: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).optional().default("WEEKLY"),
+    initialInterestRate: optionalText(10),
+    initialInterestType: z.enum(["FLAT_SIMPLE", "REDUCING_BALANCE"]).optional().default("FLAT_SIMPLE"),
+  })
+  .superRefine((value, ctx) => {
+    if (!value.createInitialLoan) return;
+
+    if (!isValidMoneyInput(value.initialNominalAmount)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["initialNominalAmount"],
+        message: "Enter a valid loan amount greater than 0",
+      });
+    }
+
+    const deductionStr = value.initialDeductionAmount?.trim() || "0";
+    if (!/^\d{1,11}(\.\d{1,2})?$/.test(deductionStr) || D(deductionStr).gt(MAX_AMOUNT)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["initialDeductionAmount"],
+        message: "Enter a valid deduction amount of 0 or more",
+      });
+    } else if (isValidMoneyInput(value.initialNominalAmount) && D(deductionStr).gte(D(value.initialNominalAmount))) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["initialDeductionAmount"],
+        message: "Deduction must be less than the loan amount",
+      });
+    }
+
+    if (value.initialLoanCategory === "THAVANAI") {
+      if (!isValidMoneyInput(value.initialInstallmentAmount)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["initialInstallmentAmount"],
+          message: "Installment amount is required",
+        });
+      } else if (isValidMoneyInput(value.initialNominalAmount)) {
+        const schedule = buildSchedule({
+          firstDueDate: "2026-01-01",
+          frequency: value.initialFrequency,
+          installmentAmount: value.initialInstallmentAmount,
+          totalRepayment: value.initialNominalAmount,
+          installmentCount: null,
+        });
+        if (!schedule.ok) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["initialInstallmentAmount"],
+            message: schedule.errors[0] ?? "Installment schedule is invalid",
+          });
+        }
+      }
+    } else {
+      const rate = Number(value.initialInterestRate);
+      if (!value.initialInterestRate?.trim() || Number.isNaN(rate) || rate <= 0 || rate > 100) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["initialInterestRate"],
+          message: "Enter a valid interest percentage between 0.01% and 100%",
+        });
+      }
+    }
+  });
 export type CustomerInput = z.input<typeof customerInputSchema>;
 export type CustomerParsed = z.infer<typeof customerInputSchema>;
 
@@ -278,3 +339,23 @@ export const loginSchema = z.object({
   email: z.string().trim().email("Enter a valid email"),
   password: z.string().min(1, "Password is required"),
 });
+
+export const consolidateAdminsSchema = z
+  .object({
+    retainAdminId: z.string().trim().min(1, "Select an admin account to retain"),
+    newPassword: z
+      .string()
+      .min(10, "Use at least 10 characters")
+      .max(200)
+      .regex(/[A-Za-z]/, "Include at least one letter")
+      .regex(/\d/, "Include at least one number"),
+    confirmPassword: z.string().min(1, "Confirm the new password"),
+    confirmationText: z
+      .string()
+      .trim()
+      .refine((v) => v === "RETAIN ONE ADMIN", 'Type "RETAIN ONE ADMIN" to confirm'),
+  })
+  .refine((value) => value.newPassword === value.confirmPassword, {
+    path: ["confirmPassword"],
+    message: "Passwords do not match",
+  });

@@ -21,6 +21,12 @@ export interface CustomerFormValues {
   notes: string;
 }
 
+function newCustomerIdempotencyKey() {
+  return typeof crypto !== "undefined" && crypto.randomUUID
+    ? crypto.randomUUID()
+    : `cus-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
 export function CustomerForm({
   mode,
   customer,
@@ -35,7 +41,9 @@ export function CustomerForm({
 }) {
   const router = useRouter();
   const [submitting, setSubmitting] = React.useState(false);
+  const [formError, setFormError] = React.useState<string | null>(null);
   const submittingRef = React.useRef(false);
+  const [idempotencyKey, setIdempotencyKey] = React.useState(newCustomerIdempotencyKey);
 
   const form = useForm<CustomerInput>({
     resolver: zodResolver(customerInputSchema) as Resolver<CustomerInput>,
@@ -57,7 +65,7 @@ export function CustomerForm({
     },
   });
 
-  const { register, handleSubmit, setError, watch, setValue, formState } = form;
+  const { register, handleSubmit, setError, watch, setValue, reset, formState } = form;
   const { errors } = formState;
 
   const createInitialLoan = watch("createInitialLoan");
@@ -74,10 +82,10 @@ export function CustomerForm({
     if (submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
+    setFormError(null);
 
     try {
-      const idempotencyKey = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `cus-${Date.now()}`;
-      const payload: CustomerInput = { ...values, idempotencyKey };
+      const payload: CustomerInput = mode === "create" ? { ...values, idempotencyKey } : { ...values };
 
       const result =
         mode === "create"
@@ -85,16 +93,22 @@ export function CustomerForm({
           : await updateCustomerAction(customer?.id ?? "", payload);
 
       if (!result.ok) {
-        toast.error(result.message || "Failed to save customer");
+        const message = result.message || "Could not save the customer. Please try again.";
+        setFormError(message);
+        toast.error(message);
         if (result.fieldErrors) {
-          for (const [key, message] of Object.entries(result.fieldErrors)) {
-            setError(key as keyof CustomerInput, { message });
+          for (const [key, fieldMessage] of Object.entries(result.fieldErrors)) {
+            setError(key as keyof CustomerInput, { message: fieldMessage });
           }
         }
         return;
       }
 
-      toast.success(mode === "create" ? "Customer created successfully" : "Customer updated successfully");
+      toast.success(result.message ?? (mode === "create" ? "Customer created successfully" : "Customer updated successfully"));
+      if (mode === "create") {
+        reset();
+        setIdempotencyKey(newCustomerIdempotencyKey());
+      }
       if (onSuccess && result.id) {
         onSuccess(result.id);
       } else {
@@ -102,7 +116,9 @@ export function CustomerForm({
         router.refresh();
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "An unexpected error occurred");
+      const message = err instanceof Error ? err.message : "Could not save the customer. Please try again.";
+      setFormError(message);
+      toast.error(message);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -112,6 +128,7 @@ export function CustomerForm({
   const onInvalid = (fieldErrors: Record<string, { message?: string }>) => {
     const firstKey = Object.keys(fieldErrors)[0];
     const message = fieldErrors[firstKey]?.message || "Please check the highlighted fields.";
+    setFormError(message);
     toast.error(message);
   };
 
@@ -119,6 +136,14 @@ export function CustomerForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-6">
+      {formError ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+        >
+          {formError}
+        </div>
+      ) : null}
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField label="Full name" htmlFor="fullName" error={errors.fullName?.message} required>
           <Input id="fullName" autoComplete="name" placeholder="e.g. Sivaprabhu" disabled={isBusy} {...register("fullName")} />
@@ -221,10 +246,10 @@ export function CustomerForm({
               </div>
 
               <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Principal / Loan amount (INR)" htmlFor="initialNominalAmount">
+                <FormField label="Principal / Loan amount (INR)" htmlFor="initialNominalAmount" error={errors.initialNominalAmount?.message}>
                   <Input id="initialNominalAmount" inputMode="decimal" placeholder="30000.00" disabled={isBusy} {...register("initialNominalAmount")} />
                 </FormField>
-                <FormField label="Upfront deduction (INR)" htmlFor="initialDeductionAmount">
+                <FormField label="Upfront deduction (INR)" htmlFor="initialDeductionAmount" error={errors.initialDeductionAmount?.message}>
                   <Input id="initialDeductionAmount" inputMode="decimal" placeholder="0.00" disabled={isBusy} {...register("initialDeductionAmount")} />
                 </FormField>
 
@@ -246,10 +271,10 @@ export function CustomerForm({
                         {...register("initialTotalRepayment")}
                       />
                     </FormField>
-                    <FormField label="Installment amount (INR)" htmlFor="initialInstallmentAmount">
+                    <FormField label="Installment amount (INR)" htmlFor="initialInstallmentAmount" error={errors.initialInstallmentAmount?.message}>
                       <Input id="initialInstallmentAmount" inputMode="decimal" placeholder="1500.00" disabled={isBusy} {...register("initialInstallmentAmount")} />
                     </FormField>
-                    <FormField label="Frequency" htmlFor="initialFrequency">
+                    <FormField label="Frequency" htmlFor="initialFrequency" error={errors.initialFrequency?.message}>
                       <SelectNative id="initialFrequency" disabled={isBusy} {...register("initialFrequency")}>
                         <option value="DAILY">Daily</option>
                         <option value="WEEKLY">Weekly</option>
@@ -262,6 +287,7 @@ export function CustomerForm({
                     <FormField
                       label={`${initialCategory === "MONTHLY_VATTI" ? "Monthly" : "Weekly"} interest rate (%)`}
                       htmlFor="initialInterestRate"
+                      error={errors.initialInterestRate?.message}
                       hint="User configured interest rate percentage."
                     >
                       <Input id="initialInterestRate" inputMode="decimal" placeholder="e.g. 3.0" disabled={isBusy} {...register("initialInterestRate")} />

@@ -22,13 +22,24 @@ export async function getDashboardData() {
   const monthRange = getIndiaMonthRange();
   const upcomingEnd = isoToUtcMidnight(addDaysISO(today, 7));
 
-  // Fetch all active loans with their installments, interest periods, and customer
+  // Fetch active loans with narrow column selection to minimize payload
   const activeLoans = await prisma.loan.findMany({
     where: { status: "ACTIVE" },
-    include: {
+    select: {
+      id: true,
+      reference: true,
+      customerId: true,
+      category: true,
+      netDisbursed: true,
+      nominalAmount: true,
+      totalRepayment: true,
       customer: { select: { id: true, fullName: true, mobile: true, code: true } },
-      installments: true,
-      interestPeriods: true,
+      installments: {
+        select: { id: true, sequence: true, dueDate: true, scheduledAmount: true, paidAmount: true, status: true },
+      },
+      interestPeriods: {
+        select: { id: true, sequence: true, dueDate: true, scheduledAmount: true, paidAmount: true, status: true },
+      },
       payments: {
         where: { status: "POSTED" },
         select: { id: true, amount: true, principalAmount: true, interestAmount: true, paidAt: true },

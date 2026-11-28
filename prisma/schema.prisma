@@ -242,6 +242,7 @@ model Payment {
   reversal            PaymentReversal?
 
   @@index([loanId, paidAt])
+  @@index([loanId, status])
   @@index([customerId, paidAt])
   @@index([status, paidAt])
 }
@@ -301,6 +302,7 @@ model AuditLog {
   actor Admin? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
   @@index([entityType, entityId])
+  @@index([action, entityType, createdAt])
   @@index([createdAt])
   @@index([actorId])
 }

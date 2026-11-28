@@ -1,10 +1,21 @@
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
 
 const TOKEN_PATTERN = /^[A-Za-z0-9_-]{32,128}$/;
-const FALLBACK_SECRET = "uQyh9ZYnXwG4K57LGsrAeT19TE9Jyq5z3k2v3dYHwMk=";
 
 function getEncryptionKey(): Buffer {
-  const secret = process.env.TRACKING_TOKEN_SECRET || process.env.AUTH_SECRET || process.env.NEXTAUTH_SECRET || FALLBACK_SECRET;
+  const configured =
+    process.env.TRACKING_TOKEN_SECRET?.trim() ||
+    process.env.AUTH_SECRET?.trim() ||
+    process.env.NEXTAUTH_SECRET?.trim();
+  const secret =
+    configured ||
+    (process.env.NODE_ENV === "test"
+      ? "test-only-tracking-secret-not-for-production"
+      : undefined);
+
+  if (!secret) {
+    throw new Error("TRACKING_TOKEN_SECRET or AUTH_SECRET must be configured.");
+  }
   return createHash("sha256").update(`customer-tracking-token:${secret}`).digest();
 }
 

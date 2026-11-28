@@ -1,0 +1,201 @@
+export class DatabaseUnavailableError extends Error {
+  constructor(message = "Database temporarily unavailable.", cause?: unknown) {
+    super(message);
+    this.name = "DatabaseUnavailableError";
+    if (cause !== undefined) this.cause = cause;
+  }
+}
+
+export class LoginRateLimitError extends Error {
+  constructor(message = "Too many failed attempts.") {
+    super(message);
+    this.name = "LoginRateLimitError";
+  }
+}
+
+const TRANSIENT_DB_CODES = new Set([
+  "P1001",
+  "P1002",
+  "P1008",
+  "P1017",
+  "P2024",
+  "P2037",
+  "08000",
+  "08003",
+  "08006",
+  "53300",
+  "57P01",
+  "57P02",
+  "57P03",
+]);
+const DB_UNAVAILABLE_CODES = new Set([...TRANSIENT_DB_CODES, "P2028"]);
+
+const TRANSIENT_DB_MESSAGE =
+  /can'?t reach database server|server has closed the connection|connection (?:refused|reset|closed|timed out|terminated)|timed out fetching a new connection|timed out during query execution|too many connections|remaining connection slots|database system is starting up|terminating connection due to administrator command|socket hang up|client network socket disconnected|unexpected eof|closed in the middle of processing|ECONNRESET|ECONNABORTED|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i;
+
+function walkErrorChain(
+  error: unknown,
+  predicate: (error: Error & { code?: unknown }) => boolean,
+  seen = new Set<unknown>(),
+  depth = 0,
+): boolean {
+  if (error === null || error === undefined || depth > 8) return false;
+  if (seen.has(error)) return false;
+  seen.add(error);
+
+  if (error instanceof Error) {
+    if (predicate(error as Error & { code?: unknown })) return true;
+  }
+
+  if (typeof error !== "object") return false;
+
+  const candidate = error as { cause?: unknown; err?: unknown; error?: unknown };
+  if (candidate.cause !== undefined && walkErrorChain(candidate.cause, predicate, seen, depth + 1)) return true;
+  if (candidate.err !== undefined && walkErrorChain(candidate.err, predicate, seen, depth + 1)) return true;
+  if (candidate.error !== undefined && walkErrorChain(candidate.error, predicate, seen, depth + 1)) return true;
+  return false;
+}
+
+export function isTransientDbError(error: unknown): boolean {
+  return walkErrorChain(error, (candidate) => {
+    const code = typeof candidate.code === "string" ? candidate.code : undefined;
+    if (code && TRANSIENT_DB_CODES.has(code)) return true;
+    if (candidate.name === "PrismaClientInitializationError" || candidate.name === "PrismaClientRustPanicError") {
+      return true;
+    }
+    return TRANSIENT_DB_MESSAGE.test(candidate.message ?? "");
+  });
+}
+
+export function isDatabaseUnavailableError(error: unknown): boolean {
+  if (error instanceof DatabaseUnavailableError) return true;
+  return walkErrorChain(error, (candidate) => {
+    const code = typeof candidate.code === "string" ? candidate.code : undefined;
+    if (code && DB_UNAVAILABLE_CODES.has(code)) return true;
+    if (candidate.name === "PrismaClientInitializationError" || candidate.name === "PrismaClientRustPanicError") {
+      return true;
+    }
+    return TRANSIENT_DB_MESSAGE.test(candidate.message ?? "");
+  });
+}
+
+export function isLoginRateLimitError(error: unknown): boolean {
+  if (error instanceof LoginRateLimitError) return true;
+  return walkErrorChain(error, (candidate) => candidate.name === "LoginRateLimitError");
+}
+
+export function getErrorCode(error: unknown): string | undefined {
+  let found: string | undefined;
+  walkErrorChain(error, (candidate) => {
+    if (typeof candidate.code === "string" && candidate.code) {
+      found = candidate.code;
+      return true;
+    }
+    return false;
+  });
+  return found;
+}
+
+export function isNextRedirectError(error: unknown): boolean {
+  const digest = (error as { digest?: unknown } | null)?.digest;
+  if (typeof digest === "string" && (digest.startsWith("NEXT_REDIRECT") || digest.startsWith("NEXT_NOT_FOUND"))) {
+    return true;
+  }
+  return error instanceof Error && (error.message.includes("NEXT_REDIRECT") || error.message.includes("NEXT_NOT_FOUND"));
+}
+
+function isSafeBusinessMessage(message: string): boolean {
+  if (!message || message.length > 400) return false;
+  if (/\n\s*at\s/.test(message)) return false;
+  if (/prisma|postgres|database server|connection string|sqlstate|query engine|\bcolumn\b|\brelation\b/i.test(message)) {
+    return false;
+  }
+  return true;
+}
+
+/**
+ * Converts unknown server errors into short, user-safe messages. Raw Prisma and SQL
+ * details are never returned to the browser.
+ */
+export function toSafeErrorMessage(error: unknown, fallback: string): string {
+  if (isDatabaseUnavailableError(error)) {
+    return "Database is temporarily unavailable. Please try again in a moment.";
+  }
+
+  const code = getErrorCode(error);
+  if (code === "P2002") return "A record with these details already exists.";
+  if (code === "P2003") return "This record is linked to other data and cannot be changed right now.";
+  if (code === "P2025") return "The record was not found. Refresh the page and try again.";
+  if (code === "P2021" || code === "P2022") {
+    return "The database schema is out of date. Please contact the administrator.";
+  }
+  if (code === "P2028") return "The operation timed out. Please try again.";
+  if (code && /^P\d{4}$/.test(code)) return fallback;
+
+  if (error instanceof Error) {
+    const message = error.message.trim();
+    if (error.name === "ServiceError" && message) return message.slice(0, 240);
+    if (error.name.startsWith("Prisma")) return fallback;
+    if (isSafeBusinessMessage(message)) return message.slice(0, 240);
+  }
+
+  return fallback;
+}
+
+function createRequestId(): string {
+  const cryptoObject = globalThis.crypto as { randomUUID?: () => string } | undefined;
+  if (typeof cryptoObject?.randomUUID === "function") {
+    return cryptoObject.randomUUID().slice(0, 8);
+  }
+  return Math.random().toString(36).slice(2, 10);
+}
+
+export type ErrorCategory =
+  | "database_unavailable"
+  | "rate_limited"
+  | "auth"
+  | "validation"
+  | "conflict"
+  | "not_found"
+  | "business_rule"
+  | "internal";
+
+export function classifyServerError(error: unknown): ErrorCategory {
+  if (isDatabaseUnavailableError(error)) return "database_unavailable";
+  if (isLoginRateLimitError(error)) return "rate_limited";
+  const candidate = error as { name?: unknown; type?: unknown; code?: unknown; message?: unknown } | null;
+  const name = candidate?.name;
+  if (
+    name === "CredentialsSignin" ||
+    name === "SignInError" ||
+    candidate?.type === "CredentialsSignin" ||
+    candidate?.code === "credentials" ||
+    (typeof candidate?.message === "string" && candidate.message.includes("#credentialssignin"))
+  ) {
+    return "auth";
+  }
+  if (name === "ServiceError") return "business_rule";
+  const code = getErrorCode(error);
+  if (code === "P2002" || code === "P2003" || code === "P2034") return "conflict";
+  if (code === "P2025") return "not_found";
+  return "internal";
+}
+
+function sanitizeLogMessage(message: string): string {
+  return message.replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, "[redacted-db-url]");
+}
+
+/**
+ * Logs a sanitized error server-side with category and correlation id.
+ * Connection URLs are scrubbed so credentials are never emitted to logs.
+ */
+export function logServerError(context: string, error: unknown): string {
+  const requestId = createRequestId();
+  const category = classifyServerError(error);
+  const code = getErrorCode(error);
+  const summary = error instanceof Error ? sanitizeLogMessage(error.message) : String(error);
+  console.error(
+    `[${context}] requestId=${requestId} category=${category}${code ? ` code=${code}` : ""} message=${summary}`,
+  );
+  return requestId;
+}

@@ -1,14 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { CalendarClock, CheckCircle2, ChevronDown, ChevronUp, Coins, Landmark, Percent, ReceiptIndianRupee, ShieldCheck, Wallet } from "lucide-react";
-import type {
-  PublicScheduleStatus,
-  PublicThavanaiLoan,
-  PublicTrackedLoan,
-  PublicTrackingData,
-  PublicVattiLoan,
-} from "@/lib/services/tracking";
+import { CalendarClock, CheckCircle2, Coins, Landmark, Percent, ReceiptIndianRupee, ShieldCheck, Wallet } from "lucide-react";
+import type { PublicThavanaiLoan, PublicTrackedLoan, PublicTrackingData, PublicVattiLoan } from "@/lib/services/tracking";
 import { FREQUENCY_LABELS, LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES, LOAN_STATUS_LABELS, LOAN_STATUS_TONES } from "@/lib/constants";
 import { formatDateISO } from "@/lib/dates";
 import { formatINR } from "@/lib/money";
@@ -20,110 +14,6 @@ function StatusPill({ status }: { status: string }) {
   const label = LOAN_STATUS_LABELS[status] ?? status;
   return <Badge className={tone}>{label}</Badge>;
 }
-
-const SCHEDULE_STATUS_META: Record<PublicScheduleStatus, { label: string; className: string }> = {
-  PAID: { label: "Paid", className: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300" },
-  PARTIALLY_PAID: { label: "Partially paid", className: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300" },
-  PENDING: { label: "Pending", className: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300" },
-  OVERDUE: { label: "Overdue", className: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300" },
-};
-
-const SCHEDULE_PREVIEW_COUNT = 8;
-
-function PaymentSchedule({ loan }: { loan: PublicThavanaiLoan }) {
-  const [expanded, setExpanded] = React.useState(false);
-  const { schedule, scheduleSummary } = loan;
-  const hasMore = schedule.length > SCHEDULE_PREVIEW_COUNT;
-  const visibleRows = expanded || !hasMore ? schedule : schedule.slice(0, SCHEDULE_PREVIEW_COUNT);
-
-  const summaryItems = [
-    { label: "Installments", value: String(scheduleSummary.totalInstallments) },
-    { label: "Paid", value: String(scheduleSummary.paidInstallments), tone: "text-emerald-700 dark:text-emerald-400" },
-    { label: "Pending", value: String(scheduleSummary.pendingInstallments) },
-    { label: "Overdue", value: String(scheduleSummary.overdueInstallments), tone: "text-rose-700 dark:text-rose-400" },
-    { label: "Scheduled", value: formatINR(scheduleSummary.totalScheduledAmount) },
-    { label: "Paid amount", value: formatINR(scheduleSummary.totalPaid), tone: "text-emerald-700 dark:text-emerald-400" },
-    { label: "Remaining", value: formatINR(scheduleSummary.remainingAmount), tone: "text-primary" },
-  ];
-
-  return (
-    <div>
-      <div className="mb-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Payment Schedule</h3>
-        <p className="mt-0.5 text-[11px] text-muted-foreground">View your installment due dates and payment status.</p>
-      </div>
-
-      <div className="mb-3 grid grid-cols-2 gap-2 rounded-xl bg-muted/40 p-3 sm:grid-cols-4">
-        {summaryItems.map((item) => (
-          <div key={item.label} className="min-w-0">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">{item.label}</p>
-            <p className={`num mt-0.5 truncate text-sm font-semibold ${item.tone ?? "text-foreground"}`}>{item.value}</p>
-          </div>
-        ))}
-      </div>
-
-      {schedule.length === 0 ? (
-        <p className="rounded-lg border border-dashed border-border py-4 text-center text-xs text-muted-foreground">
-          No installment schedule available yet.
-        </p>
-      ) : (
-        <>
-          <div className="overflow-hidden rounded-xl border border-border">
-            <div className="hidden grid-cols-[3rem_1fr_7rem_7rem] items-center gap-2 border-b border-border bg-muted/40 px-3.5 py-2 text-[11px] font-medium uppercase tracking-wide text-muted-foreground sm:grid">
-              <span>#</span>
-              <span>Due date</span>
-              <span className="text-right">Amount</span>
-              <span className="text-right">Status</span>
-            </div>
-            <div className="divide-y divide-border">
-              {visibleRows.map((row) => {
-                const meta = SCHEDULE_STATUS_META[row.status];
-                return (
-                  <div key={row.sequence} className="flex items-center gap-3 px-3.5 py-2.5">
-                    <span className="num w-6 shrink-0 text-xs text-muted-foreground">{row.sequence}</span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-foreground">{formatDateISO(row.dueDate)}</p>
-                      <p className="num mt-0.5 text-[11px] text-muted-foreground sm:hidden">
-                        {formatINR(row.scheduledAmount)}
-                        {row.status === "PARTIALLY_PAID" && (
-                          <span className="ml-1">· {formatINR(row.paidAmount)} paid</span>
-                        )}
-                      </p>
-                    </div>
-                    <span className="num hidden shrink-0 text-sm font-semibold text-foreground sm:block">
-                      {formatINR(row.scheduledAmount)}
-                    </span>
-                    <span className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold ${meta.className}`}>
-                      {meta.label}
-                    </span>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-          {hasMore && (
-            <button
-              type="button"
-              onClick={() => setExpanded((value) => !value)}
-              className="mt-2 flex w-full items-center justify-center gap-1 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted"
-            >
-              {expanded ? (
-                <>
-                  <ChevronUp className="h-3.5 w-3.5" /> Show less
-                </>
-              ) : (
-                <>
-                  <ChevronDown className="h-3.5 w-3.5" /> Show full schedule ({schedule.length} installments)
-                </>
-              )}
-            </button>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
-
 
 function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
   return (
@@ -222,8 +112,6 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
             </div>
           )}
         </div>
-
-        <PaymentSchedule loan={loan} />
       </CardContent>
     </Card>
   );
@@ -365,12 +253,10 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
             </Badge>
           </div>
 
-          <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-border/70 pt-4">
-            <div className="min-w-0">
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4">
+            <div>
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Customer Name</p>
-              <p className="mt-1 break-words text-2xl font-bold leading-tight tracking-tight text-foreground sm:text-3xl">
-                {data.customerName}
-              </p>
+              <p className="mt-0.5 text-base font-semibold text-foreground">{data.customerName}</p>
             </div>
             <div className="text-right">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Loans</p>

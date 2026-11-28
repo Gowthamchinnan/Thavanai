@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma, withDbRetry } from "@/lib/db";
 import type { AppSettings } from "@prisma/client";
 import type { z } from "zod";
 import type { profileSchema, settingsSchema } from "@/lib/validation";
@@ -6,20 +6,43 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 import { writeAudit } from "@/lib/audit";
 import { ServiceError } from "@/lib/services/loans";
 import { APP_NAME } from "@/lib/constants";
+import { getErrorCode, isDatabaseUnavailableError } from "@/lib/errors";
+
+const DEFAULT_SETTINGS_DATA = {
+  id: "singleton",
+  businessName: APP_NAME,
+  currency: "INR",
+  timezone: "Asia/Kolkata",
+  receiptHeader: "Thank you for your payment.",
+  receiptFooter: "This is a manually recorded payment receipt. No automatic payment was collected.",
+  updatedById: null,
+};
+
+function defaultSettings(): AppSettings {
+  return { ...DEFAULT_SETTINGS_DATA, updatedAt: new Date() };
+}
 
 export async function getSettings(): Promise<AppSettings> {
-  return prisma.appSettings.upsert({
-    where: { id: "singleton" },
-    update: {},
-    create: {
-      id: "singleton",
-      businessName: APP_NAME,
-      currency: "INR",
-      timezone: "Asia/Kolkata",
-      receiptHeader: "Thank you for your payment.",
-      receiptFooter: "This is a manually recorded payment receipt. No automatic payment was collected.",
-    },
-  });
+  try {
+    const existing = await prisma.appSettings.findUnique({ where: { id: "singleton" } });
+    if (existing) return existing;
+
+    try {
+      return await prisma.appSettings.create({ data: DEFAULT_SETTINGS_DATA });
+    } catch (error) {
+      if (getErrorCode(error) === "P2002") {
+        const created = await prisma.appSettings.findUnique({ where: { id: "singleton" } });
+        if (created) return created;
+      }
+      throw error;
+    }
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      console.error("[settings] Could not reach the database; rendering with default settings.");
+      return defaultSettings();
+    }
+    throw error;
+  }
 }
 
 export async function updateSettings(
@@ -27,33 +50,37 @@ export async function updateSettings(
   adminId: string,
   ipAddress?: string | null,
 ): Promise<AppSettings> {
-  const settings = await prisma.$transaction(async (tx) => {
-    const updated = await tx.appSettings.upsert({
-      where: { id: "singleton" },
-      update: {
-        businessName: input.businessName.trim(),
-        receiptHeader: input.receiptHeader?.trim() || "",
-        receiptFooter: input.receiptFooter?.trim() || "",
-        updatedById: adminId,
-      },
-      create: {
-        id: "singleton",
-        businessName: input.businessName.trim(),
-        receiptHeader: input.receiptHeader?.trim() || "",
-        receiptFooter: input.receiptFooter?.trim() || "",
-        updatedById: adminId,
-      },
-    });
-    await writeAudit(tx, {
-      actorId: adminId,
-      action: "SETTINGS_UPDATED",
-      entityType: "AppSettings",
-      entityId: "singleton",
-      summary: `Business settings updated (${updated.businessName})`,
-      ipAddress,
-    });
-    return updated;
-  });
+  const settings = await withDbRetry(
+    () =>
+      prisma.$transaction(async (tx) => {
+        const updated = await tx.appSettings.upsert({
+          where: { id: "singleton" },
+          update: {
+            businessName: input.businessName.trim(),
+            receiptHeader: input.receiptHeader?.trim() || "",
+            receiptFooter: input.receiptFooter?.trim() || "",
+            updatedById: adminId,
+          },
+          create: {
+            id: "singleton",
+            businessName: input.businessName.trim(),
+            receiptHeader: input.receiptHeader?.trim() || "",
+            receiptFooter: input.receiptFooter?.trim() || "",
+            updatedById: adminId,
+          },
+        });
+        await writeAudit(tx, {
+          actorId: adminId,
+          action: "SETTINGS_UPDATED",
+          entityType: "AppSettings",
+          entityId: "singleton",
+          summary: `Business settings updated (${updated.businessName})`,
+          ipAddress,
+        });
+        return updated;
+      }),
+    { context: "updateSettings" },
+  );
   return settings;
 }
 
@@ -66,20 +93,24 @@ export async function updateProfile(
   const existing = await prisma.admin.findUnique({ where: { email } });
   if (existing && existing.id !== adminId) throw new ServiceError("That email address is already in use.");
 
-  await prisma.$transaction(async (tx) => {
-    await tx.admin.update({
-      where: { id: adminId },
-      data: { name: input.name.trim(), email },
-    });
-    await writeAudit(tx, {
-      actorId: adminId,
-      action: "PROFILE_UPDATED",
-      entityType: "Admin",
-      entityId: adminId,
-      summary: `Administrator profile updated (${input.name.trim()}, ${email})`,
-      ipAddress,
-    });
-  });
+  await withDbRetry(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await tx.admin.update({
+          where: { id: adminId },
+          data: { name: input.name.trim(), email },
+        });
+        await writeAudit(tx, {
+          actorId: adminId,
+          action: "PROFILE_UPDATED",
+          entityType: "Admin",
+          entityId: adminId,
+          summary: `Administrator profile updated (${input.name.trim()}, ${email})`,
+          ipAddress,
+        });
+      }),
+    { context: "updateProfile" },
+  );
 }
 
 export async function changePassword(
@@ -93,17 +124,21 @@ export async function changePassword(
   const valid = await verifyPassword(admin.passwordHash, currentPassword);
   if (!valid) throw new ServiceError("Current password is incorrect.");
   const passwordHash = await hashPassword(newPassword);
-  await prisma.$transaction(async (tx) => {
-    await tx.admin.update({ where: { id: adminId }, data: { passwordHash } });
-    await writeAudit(tx, {
-      actorId: adminId,
-      action: "PASSWORD_CHANGED",
-      entityType: "Admin",
-      entityId: adminId,
-      summary: "Administrator password changed",
-      ipAddress,
-    });
-  });
+  await withDbRetry(
+    () =>
+      prisma.$transaction(async (tx) => {
+        await tx.admin.update({ where: { id: adminId }, data: { passwordHash } });
+        await writeAudit(tx, {
+          actorId: adminId,
+          action: "PASSWORD_CHANGED",
+          entityType: "Admin",
+          entityId: adminId,
+          summary: "Administrator password changed",
+          ipAddress,
+        });
+      }),
+    { context: "changePassword" },
+  );
 }
 
 export async function getRecentAuditLogs(limit = 25) {
@@ -112,4 +147,118 @@ export async function getRecentAuditLogs(limit = 25) {
     take: limit,
     include: { actor: { select: { name: true } } },
   });
+}
+
+export interface AdminAccountSummary {
+  id: string;
+  email: string;
+  name: string;
+  createdAt: Date;
+  lastLoginAt: Date | null;
+  loanCount: number;
+  paymentCount: number;
+  auditLogCount: number;
+}
+
+/** Lists all registered administrator accounts without ever returning password hashes. */
+export async function listAdminAccounts(): Promise<AdminAccountSummary[]> {
+  const admins = await prisma.admin.findMany({
+    orderBy: { createdAt: "asc" },
+    select: {
+      id: true,
+      email: true,
+      name: true,
+      createdAt: true,
+      lastLoginAt: true,
+      _count: { select: { loans: true, payments: true, auditLogs: true } },
+    },
+  });
+  return admins.map((a) => ({
+    id: a.id,
+    email: a.email,
+    name: a.name,
+    createdAt: a.createdAt,
+    lastLoginAt: a.lastLoginAt,
+    loanCount: a._count.loans,
+    paymentCount: a._count.payments,
+    auditLogCount: a._count.auditLogs,
+  }));
+}
+
+/**
+ * Retains exactly one administrator account, hashes its new password, preserves all
+ * financial and audit records, removes any extra admin accounts, and clears login attempts.
+ */
+export async function consolidateToSingleAdmin(
+  retainAdminId: string,
+  newPassword: string,
+  actingAdminId: string,
+  ipAddress?: string | null,
+): Promise<{ retainedEmail: string; removedEmails: string[] }> {
+  const passwordHash = await hashPassword(newPassword);
+
+  return withDbRetry(
+    () =>
+      prisma.$transaction(async (tx) => {
+        const allAdmins = await tx.admin.findMany({
+          orderBy: { createdAt: "asc" },
+          select: { id: true, email: true, name: true },
+        });
+        const retained = allAdmins.find((a) => a.id === retainAdminId);
+        if (!retained) {
+          throw new ServiceError("Selected administrator account was not found.");
+        }
+
+        const others = allAdmins.filter((a) => a.id !== retainAdminId);
+        const otherIds = others.map((a) => a.id);
+
+        if (otherIds.length > 0) {
+          await tx.loan.updateMany({
+            where: { createdById: { in: otherIds } },
+            data: { createdById: retainAdminId },
+          });
+          await tx.payment.updateMany({
+            where: { createdById: { in: otherIds } },
+            data: { createdById: retainAdminId },
+          });
+          await tx.auditLog.updateMany({
+            where: { actorId: { in: otherIds } },
+            data: { actorId: retainAdminId },
+          });
+          await tx.admin.deleteMany({
+            where: { id: { in: otherIds } },
+          });
+        }
+
+        await tx.admin.update({
+          where: { id: retainAdminId },
+          data: { passwordHash },
+        });
+
+        await tx.loginAttempt.deleteMany({});
+
+        await writeAudit(tx, {
+          actorId: retainAdminId,
+          action: "ADMIN_ACCOUNTS_CONSOLIDATED",
+          entityType: "Admin",
+          entityId: retainAdminId,
+          summary:
+            others.length > 0
+              ? `Retained single admin ${retained.email} and removed ${others.length} unwanted admin account(s)`
+              : `Updated password and cleared login attempts for single admin ${retained.email}`,
+          metadata: {
+            retainedEmail: retained.email,
+            removedEmails: others.map((o) => o.email),
+            initiatedById: actingAdminId,
+          },
+          ipAddress,
+        });
+
+        return {
+          retainedEmail: retained.email,
+          removedEmails: others.map((o) => o.email),
+        };
+      }),
+    { context: "consolidateToSingleAdmin" },
+  );
 }

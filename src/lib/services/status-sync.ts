@@ -1,44 +1,38 @@
-import { prisma } from "@/lib/db";
+import { prisma, withDbRetry } from "@/lib/db";
 import { getIndiaTodayISO, isoToUtcMidnight } from "@/lib/dates";
 
-async function runWithReconnectRetry(fn: () => Promise<void>): Promise<void> {
-  try {
-    await fn();
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : "";
-    const code = (error as { code?: string } | null)?.code;
-    if (code === "P1017" || code === "P1001" || msg.includes("Server has closed the connection")) {
-      await new Promise((resolve) => setTimeout(resolve, 150));
-      await fn();
-      return;
-    }
-    throw error;
-  }
-}
+let lastSyncedDay: string | null = null;
+let lastSyncedAtMs = 0;
+const SYNC_TTL_MS = 5 * 60_000;
 
 /**
- * Persists derived installment and interest period statuses (upcoming / due today / overdue) so that
- * indexed queries and lists stay consistent as calendar days pass.
+ * Persists derived installment and interest period statuses (upcoming / due today / overdue)
+ * strictly for open schedules on active loans.
  */
 export async function syncInstallmentStatuses(today: string = getIndiaTodayISO()): Promise<void> {
+  const now = Date.now();
+  if (lastSyncedDay === today && now - lastSyncedAtMs < SYNC_TTL_MS) return;
   const todayDate = isoToUtcMidnight(today);
-  await runWithReconnectRetry(async () => {
+  await withDbRetry(async () => {
     await prisma.$executeRaw`
       UPDATE "Installment" AS i
       SET "status" = c."computed"
       FROM (
         SELECT
-          "id",
+          i2."id",
           (
             CASE
-              WHEN "paidAmount" >= "scheduledAmount" THEN 'PAID'
-              WHEN "dueDate" < ${todayDate}::date THEN 'OVERDUE'
-              WHEN "dueDate" = ${todayDate}::date THEN 'DUE_TODAY'
-              WHEN "paidAmount" > 0 THEN 'PARTIALLY_PAID'
+              WHEN i2."paidAmount" >= i2."scheduledAmount" THEN 'PAID'
+              WHEN i2."dueDate" < ${todayDate}::date THEN 'OVERDUE'
+              WHEN i2."dueDate" = ${todayDate}::date THEN 'DUE_TODAY'
+              WHEN i2."paidAmount" > 0 THEN 'PARTIALLY_PAID'
               ELSE 'UPCOMING'
             END
           )::"InstallmentStatus" AS "computed"
-        FROM "Installment"
+        FROM "Installment" i2
+        INNER JOIN "Loan" l ON l."id" = i2."loanId"
+        WHERE l."status" = 'ACTIVE'
+          AND (i2."paidAmount" < i2."scheduledAmount" OR i2."status" <> 'PAID')
       ) AS c
       WHERE i."id" = c."id" AND i."status" <> c."computed"
     `;
@@ -48,19 +42,24 @@ export async function syncInstallmentStatuses(today: string = getIndiaTodayISO()
       SET "status" = c."computed"
       FROM (
         SELECT
-          "id",
+          p2."id",
           (
             CASE
-              WHEN "paidAmount" >= "scheduledAmount" THEN 'PAID'
-              WHEN "dueDate" < ${todayDate}::date THEN 'OVERDUE'
-              WHEN "dueDate" = ${todayDate}::date THEN 'DUE_TODAY'
-              WHEN "paidAmount" > 0 THEN 'PARTIALLY_PAID'
+              WHEN p2."paidAmount" >= p2."scheduledAmount" THEN 'PAID'
+              WHEN p2."dueDate" < ${todayDate}::date THEN 'OVERDUE'
+              WHEN p2."dueDate" = ${todayDate}::date THEN 'DUE_TODAY'
+              WHEN p2."paidAmount" > 0 THEN 'PARTIALLY_PAID'
               ELSE 'UPCOMING'
             END
           )::"InstallmentStatus" AS "computed"
-        FROM "InterestPeriod"
+        FROM "InterestPeriod" p2
+        INNER JOIN "Loan" l ON l."id" = p2."loanId"
+        WHERE l."status" = 'ACTIVE'
+          AND (p2."paidAmount" < p2."scheduledAmount" OR p2."status" <> 'PAID')
       ) AS c
       WHERE p."id" = c."id" AND p."status" <> c."computed"
     `;
-  });
+  }, { attempts: 4, context: "syncInstallmentStatuses" });
+  lastSyncedDay = today;
+  lastSyncedAtMs = now;
 }

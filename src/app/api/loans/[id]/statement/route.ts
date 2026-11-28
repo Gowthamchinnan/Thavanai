@@ -4,19 +4,21 @@ import { getLoanDetail } from "@/lib/services/loans";
 import { getSettings } from "@/lib/services/settings";
 import { buildStatementPdf } from "@/lib/pdf/statement";
 import { money } from "@/lib/money";
+import { isDatabaseUnavailableError, logServerError } from "@/lib/errors";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const admin = await getApiAdmin();
-  if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  try {
+    const admin = await getApiAdmin();
+    if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  const { id } = await params;
-  const detail = await getLoanDetail(id);
-  if (!detail) return NextResponse.json({ error: "Loan not found" }, { status: 404 });
+    const { id } = await params;
+    const detail = await getLoanDetail(id);
+    if (!detail) return NextResponse.json({ error: "Loan not found" }, { status: 404 });
 
-  const settings = await getSettings();
+    const settings = await getSettings();
   const { loan, customer, installments, interestPeriods, payments, stats } = detail;
 
   const pdf = await buildStatementPdf(
@@ -96,12 +98,19 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     settings,
   );
 
-  return new NextResponse(new Uint8Array(pdf), {
-    status: 200,
-    headers: {
-      "Content-Type": "application/pdf",
-      "Content-Disposition": `inline; filename="${loan.reference}-statement.pdf"`,
-      "Cache-Control": "no-store",
-    },
-  });
+    return new NextResponse(new Uint8Array(pdf), {
+      status: 200,
+      headers: {
+        "Content-Type": "application/pdf",
+        "Content-Disposition": `inline; filename="${loan.reference}-statement.pdf"`,
+        "Cache-Control": "no-store",
+      },
+    });
+  } catch (error) {
+    logServerError("api.loans.statement", error);
+    if (isDatabaseUnavailableError(error)) {
+      return NextResponse.json({ error: "Database temporarily unavailable. Please try again." }, { status: 503 });
+    }
+    return NextResponse.json({ error: "Failed to generate statement." }, { status: 500 });
+  }
 }

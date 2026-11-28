@@ -28,7 +28,7 @@ export function ErrorView({
       <div className="flex h-12 w-12 items-center justify-center rounded-full bg-rose-100 text-rose-600 dark:bg-rose-950/60 dark:text-rose-400">
         <AlertTriangle className="h-6 w-6" />
       </div>
-      <h1 className="mt-4 text-xl font-semibold">Something went wrong</h1>
+      <h1 className="mt-4 text-xl font-semibold">Something went wrong contact Gowtham</h1>
       <p className="mt-1 max-w-md text-sm text-muted-foreground">
         A server error occurred while loading this page. Try reloading, or sign in again if your session expired.
       </p>

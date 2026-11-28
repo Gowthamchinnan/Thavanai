@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma, withDbRetry } from "@/lib/db";
 import { Prisma } from "@prisma/client";
 import type { LoanCategory, PaymentMode, PaymentStatus } from "@prisma/client";
 import { D, money, sumMoney } from "@/lib/money";
@@ -62,8 +62,10 @@ export async function recordPayment(
   const receiptYear = Number(getIndiaTodayISO(paidAt).slice(0, 4));
 
   try {
-    const result = await prisma.$transaction(
-      async (tx) => {
+    const result = await withDbRetry(
+      () =>
+        prisma.$transaction(
+          async (tx) => {
         const locked = await tx.$queryRaw<{ id: string; status: string; category: string }[]>`
           SELECT "id", "status"::text AS "status", "category"::text AS "category" FROM "Loan" WHERE "id" = ${input.loanId} FOR UPDATE
         `;
@@ -374,7 +376,9 @@ export async function recordPayment(
           outstandingAfter: money(newRemainingPrincipal.plus(D(newInterest))),
         };
       },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+        ),
+      { context: "recordPayment" },
     );
 
     return result;
@@ -385,13 +389,14 @@ export async function recordPayment(
         include: { loan: { select: { status: true } } },
       });
       if (duplicate) {
+        const detail = await getPaymentDetail(duplicate.id);
         return {
           ok: true,
           paymentId: duplicate.id,
           receiptNumber: duplicate.receiptNumber,
           duplicate: true,
           completed: duplicate.loan.status === "COMPLETED",
-          outstandingAfter: "0.00",
+          outstandingAfter: detail?.remaining ?? "0.00",
         };
       }
     }
@@ -407,8 +412,10 @@ export async function voidPayment(
   ipAddress?: string | null,
 ): Promise<{ ok: true } | { ok: false; message: string }> {
   try {
-    await prisma.$transaction(
-      async (tx) => {
+    await withDbRetry(
+      () =>
+        prisma.$transaction(
+          async (tx) => {
         const locked = await tx.$queryRaw<{ id: string; status: string }[]>`
           SELECT "id", "status"::text AS "status" FROM "Payment" WHERE "id" = ${paymentId} FOR UPDATE
         `;
@@ -545,6 +552,8 @@ export async function voidPayment(
         });
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+        ),
+      { context: "voidPayment" },
     );
     return { ok: true };
   } catch (error) {

@@ -1,20 +1,23 @@
 import type { Metadata } from "next";
-import { DatabaseBackup, History, KeyRound, Settings2, UserRound } from "lucide-react";
+import { DatabaseBackup, History, KeyRound, Settings2, ShieldCheck, UserRound } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
-import { getRecentAuditLogs, getSettings } from "@/lib/services/settings";
+import { getRecentAuditLogs, getSettings, listAdminAccounts } from "@/lib/services/settings";
 import { formatDateTimeIndia } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
-import { BusinessSettingsForm, PasswordForm, ProfileForm } from "@/components/forms/settings-forms";
+import { AdminGovernanceForm, BusinessSettingsForm, PasswordForm, ProfileForm } from "@/components/forms/settings-forms";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
   const admin = await requireAdmin();
-  const settings = await getSettings();
-  const logs = await getRecentAuditLogs(30);
+  const [settings, logs, accounts] = await Promise.all([
+    getSettings(),
+    getRecentAuditLogs(30),
+    listAdminAccounts(),
+  ]);
 
   return (
     <div>
@@ -68,6 +71,46 @@ export default async function SettingsPage() {
           </Card>
         </div>
       </div>
+
+      <Card className="mt-4">
+        <CardHeader className="flex-row flex-wrap items-start justify-between gap-2">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-primary" /> Registered Administrator Accounts
+            </CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Stored in the <code>Admin</code> table with Argon2id password hashes (passwords are never displayed or recoverable). Retain exactly one administrator account.
+            </p>
+          </div>
+          <Badge variant={accounts.length === 1 ? "default" : "destructive"}>
+            {accounts.length} registered {accounts.length === 1 ? "account" : "accounts"}
+          </Badge>
+        </CardHeader>
+        <CardContent className="grid gap-6 lg:grid-cols-2">
+          <div className="space-y-2.5">
+            {accounts.map((account) => (
+              <div key={account.id} className="rounded-xl border border-border bg-muted/25 p-3.5 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">{account.email}</p>
+                    <p className="text-muted-foreground">{account.name} · Role: Single Admin</p>
+                  </div>
+                  <Badge variant="outline">Active</Badge>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] text-muted-foreground">
+                  <span>Created: {formatDateTimeIndia(account.createdAt)}</span>
+                  <span>Last sign-in: {account.lastLoginAt ? formatDateTimeIndia(account.lastLoginAt) : "Never"}</span>
+                  <span>
+                    Records: {account.loanCount} loans · {account.paymentCount} payments · {account.auditLogCount} audits
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <AdminGovernanceForm accounts={accounts} currentAdminId={admin.id} />
+        </CardContent>
+      </Card>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
         <Card>

@@ -1,4 +1,4 @@
-import { prisma } from "@/lib/db";
+import { prisma, withDbRetry } from "@/lib/db";
 import type { Loan, LoanCategory, LoanFrequency, LoanStatus, Prisma } from "@prisma/client";
 import { D, money, sumMoney } from "@/lib/money";
 import { computeInstallmentStatus, installmentOutstanding } from "@/lib/installments";
@@ -56,190 +56,224 @@ export function scheduleForLoanInput(input: LoanInput) {
   });
 }
 
-export async function createLoan(input: LoanInput, adminId: string, ipAddress?: string | null): Promise<Loan> {
-  const customer = await prisma.customer.findUnique({ where: { id: input.customerId } });
-  if (!customer) throw new ServiceError("Customer not found.");
-  if (customer.archivedAt) throw new ServiceError("Cannot create a loan for an archived customer.");
-
+export async function createLoanInTransaction(
+  tx: Prisma.TransactionClient,
+  input: LoanInput,
+  customer: { fullName: string },
+  adminId: string,
+  ipAddress?: string | null,
+): Promise<Loan> {
   const nominal = D(input.nominalAmount);
   const deduction = D(input.deductionAmount || "0");
   const net = nominal.minus(deduction);
   const today = getIndiaTodayISO();
   const year = Number(input.startDate.slice(0, 4));
   const category: LoanCategory = input.category ?? "THAVANAI";
+  const idempotencyKey = input.idempotencyKey?.trim() || null;
 
-  // Backend duplicate protection: check if a matching loan was submitted within the last 15 seconds
-  const recentDuplicate = await prisma.loan.findFirst({
-    where: {
+  let installmentCount = 0;
+  let thavanaiSchedule: ReturnType<typeof buildSchedule> | null = null;
+  let vattiSchedule: ReturnType<typeof buildMonthlyInterestSchedule> | null = null;
+  let runVatiSchedule: ReturnType<typeof buildWeeklyInterestSchedule> | null = null;
+
+  if (category === "THAVANAI") {
+    if (input.totalRepayment && input.totalRepayment.trim() !== "" && !D(input.totalRepayment).eq(nominal)) {
+      throw new ServiceError("Repayment amount must equal the loan amount.");
+    }
+    thavanaiSchedule = buildSchedule({
+      firstDueDate: input.firstDueDate || input.startDate,
+      frequency: input.frequency ?? "WEEKLY",
+      installmentAmount: input.installmentAmount || "0",
+      totalRepayment: money(nominal),
+      installmentCount: parseProvidedCount(input.installmentCount),
+    });
+    if (!thavanaiSchedule.ok) throw new ServiceError(thavanaiSchedule.errors[0] ?? "The installment schedule is invalid.");
+    installmentCount = thavanaiSchedule.installmentCount;
+  } else if (category === "MONTHLY_VATTI") {
+    vattiSchedule = buildMonthlyInterestSchedule({
+      startDate: input.startDate,
+      principal: input.nominalAmount,
+      rate: input.interestRate || "0",
+      method: input.interestType ?? "FLAT_SIMPLE",
+      collectionDay: input.collectionDay ? Number(input.collectionDay) : null,
+      maturityDate: input.maturityDate || null,
+    });
+    if (!vattiSchedule.ok) throw new ServiceError(vattiSchedule.errors[0] ?? "The interest schedule is invalid.");
+    installmentCount = vattiSchedule.rows.length;
+  } else if (category === "WEEKLY_RUN_VATI") {
+    runVatiSchedule = buildWeeklyInterestSchedule({
+      startDate: input.startDate,
+      principal: input.nominalAmount,
+      rate: input.interestRate || "0",
+      method: input.interestType ?? "FLAT_SIMPLE",
+      collectionDay: input.collectionDay ? Number(input.collectionDay) : null,
+      maturityDate: input.maturityDate || null,
+    });
+    if (!runVatiSchedule.ok) throw new ServiceError(runVatiSchedule.errors[0] ?? "The interest schedule is invalid.");
+    installmentCount = runVatiSchedule.rows.length;
+  }
+
+  const created = await tx.loan.create({
+    data: {
+      reference: temporaryReference("LN"),
       customerId: input.customerId,
       category,
       nominalAmount: money(nominal),
-      createdAt: { gte: new Date(Date.now() - 15_000) },
+      deductionAmount: money(deduction),
+      netDisbursed: money(net),
+      totalRepayment: money(nominal),
+      installmentAmount: category === "THAVANAI" ? money(input.installmentAmount || "0") : "0.00",
+      installmentCount,
+      frequency: category === "THAVANAI" ? input.frequency : category === "WEEKLY_RUN_VATI" ? "WEEKLY" : "MONTHLY",
+      startDate: isoToUtcMidnight(input.startDate),
+      firstDueDate: input.firstDueDate ? isoToUtcMidnight(input.firstDueDate) : null,
+      disbursementDate: isoToUtcMidnight(input.disbursementDate || input.startDate),
+      interestRate: input.interestRate ? D(input.interestRate).toFixed(3) : null,
+      interestType: input.interestType ?? "FLAT_SIMPLE",
+      collectionDay: input.collectionDay ? Number(input.collectionDay) : null,
+      maturityDate: input.maturityDate ? isoToUtcMidnight(input.maturityDate) : null,
+      principalRepaymentArrangement: input.principalRepaymentArrangement?.trim() || null,
+      unpaidInterestHandling: input.unpaidInterestHandling?.trim() || "PENDING_ACCUMULATION",
+      status: input.activate ? "ACTIVE" : "DRAFT",
+      notes: input.notes?.trim() || null,
+      terms: input.terms?.trim() || null,
+      createdById: adminId,
+      activatedAt: input.activate ? new Date() : null,
     },
   });
-  if (recentDuplicate) {
-    return recentDuplicate;
+
+  const updated = await tx.loan.update({
+    where: { id: created.id },
+    data: { reference: formatLoanReference(created.seq, year, category) },
+  });
+
+  if (input.activate) {
+    if (category === "THAVANAI" && thavanaiSchedule) {
+      await tx.installment.createMany({
+        data: thavanaiSchedule.rows.map((row) => ({
+          loanId: created.id,
+          sequence: row.sequence,
+          dueDate: isoToUtcMidnight(row.dueDate),
+          scheduledAmount: row.scheduledAmount,
+          paidAmount: "0.00",
+          status: computeInstallmentStatus({
+            dueDate: row.dueDate,
+            scheduledAmount: row.scheduledAmount,
+            paidAmount: "0",
+            today,
+          }),
+        })),
+      });
+    } else if (category === "MONTHLY_VATTI" && vattiSchedule) {
+      await tx.interestPeriod.createMany({
+        data: vattiSchedule.rows.map((row) => ({
+          loanId: created.id,
+          sequence: row.sequence,
+          fromDate: isoToUtcMidnight(row.fromDate),
+          dueDate: isoToUtcMidnight(row.dueDate),
+          principalBase: row.principalBase,
+          interestRate: row.interestRate,
+          scheduledAmount: row.scheduledAmount,
+          paidAmount: "0.00",
+          status: computeInterestPeriodStatus({
+            dueDate: row.dueDate,
+            scheduledAmount: row.scheduledAmount,
+            paidAmount: "0",
+            today,
+          }),
+        })),
+      });
+    } else if (category === "WEEKLY_RUN_VATI" && runVatiSchedule) {
+      await tx.interestPeriod.createMany({
+        data: runVatiSchedule.rows.map((row) => ({
+          loanId: created.id,
+          sequence: row.sequence,
+          fromDate: isoToUtcMidnight(row.fromDate),
+          dueDate: isoToUtcMidnight(row.dueDate),
+          principalBase: row.principalBase,
+          interestRate: row.interestRate,
+          scheduledAmount: row.scheduledAmount,
+          paidAmount: "0.00",
+          status: computeInterestPeriodStatus({
+            dueDate: row.dueDate,
+            scheduledAmount: row.scheduledAmount,
+            paidAmount: "0",
+            today,
+          }),
+        })),
+      });
+    }
   }
 
-  return prisma.$transaction(async (tx) => {
-    let installmentCount = 0;
-    let thavanaiSchedule: ReturnType<typeof buildSchedule> | null = null;
-    let vattiSchedule: ReturnType<typeof buildMonthlyInterestSchedule> | null = null;
-    let runVatiSchedule: ReturnType<typeof buildWeeklyInterestSchedule> | null = null;
+  await writeAudit(tx, {
+    actorId: adminId,
+    action: input.activate ? "LOAN_CREATED_ACTIVE" : "LOAN_CREATED_DRAFT",
+    entityType: "Loan",
+    entityId: created.id,
+    summary: `Loan ${updated.reference} (${category}) for ${customer.fullName}: ₹${money(net)} disbursed`,
+    metadata: {
+      category,
+      nominalAmount: money(nominal),
+      deductionAmount: money(deduction),
+      netDisbursed: money(net),
+      interestRate: input.interestRate,
+      interestType: input.interestType,
+      ...(idempotencyKey ? { idempotencyKey } : {}),
+    },
+    ipAddress,
+  });
 
-    if (category === "THAVANAI") {
-      if (input.totalRepayment && input.totalRepayment.trim() !== "" && !D(input.totalRepayment).eq(nominal)) {
-        throw new ServiceError("Repayment amount must equal the loan amount.");
+  return updated;
+}
+
+export async function createLoan(input: LoanInput, adminId: string, ipAddress?: string | null): Promise<Loan> {
+  const customer = await prisma.customer.findUnique({ where: { id: input.customerId } });
+  if (!customer) throw new ServiceError("Customer not found.");
+  if (customer.archivedAt) throw new ServiceError("Cannot create a loan for an archived customer.");
+
+  const nominal = D(input.nominalAmount);
+  const category: LoanCategory = input.category ?? "THAVANAI";
+  const idempotencyKey = input.idempotencyKey?.trim() || null;
+
+  return withDbRetry(async () => {
+    if (idempotencyKey) {
+      const priorAudit = await prisma.auditLog.findFirst({
+        where: {
+          action: { in: ["LOAN_CREATED_ACTIVE", "LOAN_CREATED_DRAFT"] },
+          entityType: "Loan",
+          metadata: { path: ["idempotencyKey"], equals: idempotencyKey },
+          createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      if (priorAudit) {
+        const existing = await prisma.loan.findUnique({ where: { id: priorAudit.entityId } });
+        if (existing) return existing;
       }
-      thavanaiSchedule = buildSchedule({
-        firstDueDate: input.firstDueDate || input.startDate,
-        frequency: input.frequency ?? "WEEKLY",
-        installmentAmount: input.installmentAmount || "0",
-        totalRepayment: money(nominal),
-        installmentCount: parseProvidedCount(input.installmentCount),
-      });
-      if (!thavanaiSchedule.ok) throw new ServiceError(thavanaiSchedule.errors[0] ?? "The installment schedule is invalid.");
-      installmentCount = thavanaiSchedule.installmentCount;
-    } else if (category === "MONTHLY_VATTI") {
-      vattiSchedule = buildMonthlyInterestSchedule({
-        startDate: input.startDate,
-        principal: input.nominalAmount,
-        rate: input.interestRate || "0",
-        method: input.interestType ?? "FLAT_SIMPLE",
-        collectionDay: input.collectionDay ? Number(input.collectionDay) : null,
-        maturityDate: input.maturityDate || null,
-      });
-      if (!vattiSchedule.ok) throw new ServiceError(vattiSchedule.errors[0] ?? "The interest schedule is invalid.");
-      installmentCount = vattiSchedule.rows.length;
-    } else if (category === "WEEKLY_RUN_VATI") {
-      runVatiSchedule = buildWeeklyInterestSchedule({
-        startDate: input.startDate,
-        principal: input.nominalAmount,
-        rate: input.interestRate || "0",
-        method: input.interestType ?? "FLAT_SIMPLE",
-        collectionDay: input.collectionDay ? Number(input.collectionDay) : null,
-        maturityDate: input.maturityDate || null,
-      });
-      if (!runVatiSchedule.ok) throw new ServiceError(runVatiSchedule.errors[0] ?? "The interest schedule is invalid.");
-      installmentCount = runVatiSchedule.rows.length;
     }
 
-    const created = await tx.loan.create({
-      data: {
-        reference: temporaryReference("LN"),
+    // Backend duplicate protection: check if a matching loan was submitted within the last 15 seconds
+    const recentDuplicate = await prisma.loan.findFirst({
+      where: {
         customerId: input.customerId,
         category,
         nominalAmount: money(nominal),
-        deductionAmount: money(deduction),
-        netDisbursed: money(net),
-        totalRepayment: money(nominal),
-        installmentAmount: category === "THAVANAI" ? money(input.installmentAmount || "0") : "0.00",
-        installmentCount,
-        frequency: category === "THAVANAI" ? input.frequency : category === "WEEKLY_RUN_VATI" ? "WEEKLY" : "MONTHLY",
-        startDate: isoToUtcMidnight(input.startDate),
-        firstDueDate: input.firstDueDate ? isoToUtcMidnight(input.firstDueDate) : null,
-        disbursementDate: isoToUtcMidnight(input.disbursementDate || input.startDate),
-        interestRate: input.interestRate ? D(input.interestRate).toFixed(3) : null,
-        interestType: input.interestType ?? "FLAT_SIMPLE",
-        collectionDay: input.collectionDay ? Number(input.collectionDay) : null,
-        maturityDate: input.maturityDate ? isoToUtcMidnight(input.maturityDate) : null,
-        principalRepaymentArrangement: input.principalRepaymentArrangement?.trim() || null,
-        unpaidInterestHandling: input.unpaidInterestHandling?.trim() || "PENDING_ACCUMULATION",
-        status: input.activate ? "ACTIVE" : "DRAFT",
-        notes: input.notes?.trim() || null,
-        terms: input.terms?.trim() || null,
-        createdById: adminId,
-        activatedAt: input.activate ? new Date() : null,
+        createdAt: { gte: new Date(Date.now() - 15_000) },
       },
     });
-
-    const updated = await tx.loan.update({
-      where: { id: created.id },
-      data: { reference: formatLoanReference(created.seq, year, category) },
-    });
-
-    if (input.activate) {
-      if (category === "THAVANAI" && thavanaiSchedule) {
-        await tx.installment.createMany({
-          data: thavanaiSchedule.rows.map((row) => ({
-            loanId: created.id,
-            sequence: row.sequence,
-            dueDate: isoToUtcMidnight(row.dueDate),
-            scheduledAmount: row.scheduledAmount,
-            paidAmount: "0.00",
-            status: computeInstallmentStatus({
-              dueDate: row.dueDate,
-              scheduledAmount: row.scheduledAmount,
-              paidAmount: "0",
-              today,
-            }),
-          })),
-        });
-      } else if (category === "MONTHLY_VATTI" && vattiSchedule) {
-        await tx.interestPeriod.createMany({
-          data: vattiSchedule.rows.map((row) => ({
-            loanId: created.id,
-            sequence: row.sequence,
-            fromDate: isoToUtcMidnight(row.fromDate),
-            dueDate: isoToUtcMidnight(row.dueDate),
-            principalBase: row.principalBase,
-            interestRate: row.interestRate,
-            scheduledAmount: row.scheduledAmount,
-            paidAmount: "0.00",
-            status: computeInterestPeriodStatus({
-              dueDate: row.dueDate,
-              scheduledAmount: row.scheduledAmount,
-              paidAmount: "0",
-              today,
-            }),
-          })),
-        });
-      } else if (category === "WEEKLY_RUN_VATI" && runVatiSchedule) {
-        await tx.interestPeriod.createMany({
-          data: runVatiSchedule.rows.map((row) => ({
-            loanId: created.id,
-            sequence: row.sequence,
-            fromDate: isoToUtcMidnight(row.fromDate),
-            dueDate: isoToUtcMidnight(row.dueDate),
-            principalBase: row.principalBase,
-            interestRate: row.interestRate,
-            scheduledAmount: row.scheduledAmount,
-            paidAmount: "0.00",
-            status: computeInterestPeriodStatus({
-              dueDate: row.dueDate,
-              scheduledAmount: row.scheduledAmount,
-              paidAmount: "0",
-              today,
-            }),
-          })),
-        });
-      }
+    if (recentDuplicate) {
+      return recentDuplicate;
     }
 
-    await writeAudit(tx, {
-      actorId: adminId,
-      action: input.activate ? "LOAN_CREATED_ACTIVE" : "LOAN_CREATED_DRAFT",
-      entityType: "Loan",
-      entityId: created.id,
-      summary: `Loan ${updated.reference} (${category}) for ${customer.fullName}: ₹${money(net)} disbursed`,
-      metadata: {
-        category,
-        nominalAmount: money(nominal),
-        deductionAmount: money(deduction),
-        netDisbursed: money(net),
-        interestRate: input.interestRate,
-        interestType: input.interestType,
-      },
-      ipAddress,
-    });
-
-    return updated;
-  });
+    return prisma.$transaction((tx) => createLoanInTransaction(tx, input, customer, adminId, ipAddress));
+  }, { context: "createLoan" });
 }
 
 export async function activateLoan(id: string, adminId: string, ipAddress?: string | null): Promise<Loan> {
   const today = getIndiaTodayISO();
-  return prisma.$transaction(async (tx) => {
+  return withDbRetry(
+    () =>
+      prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string; status: string; category: string }[]>`
       SELECT "id", "status"::text AS "status", "category"::text AS "category" FROM "Loan" WHERE "id" = ${id} FOR UPDATE
     `;
@@ -382,24 +416,30 @@ export async function activateLoan(id: string, adminId: string, ipAddress?: stri
       });
       return updated;
     }
-  });
+      }),
+    { context: "activateLoan" },
+  );
 }
 
 export async function cancelDraftLoan(id: string, adminId: string, ipAddress?: string | null): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    const loan = await tx.loan.findUnique({ where: { id } });
-    if (!loan) throw new ServiceError("Loan not found.");
-    if (loan.status !== "DRAFT") throw new ServiceError("Only draft loans can be cancelled.");
-    await tx.loan.update({ where: { id }, data: { status: "CANCELLED", closedAt: new Date() } });
-    await writeAudit(tx, {
-      actorId: adminId,
-      action: "LOAN_CANCELLED",
-      entityType: "Loan",
-      entityId: id,
-      summary: `Draft loan ${loan.reference} cancelled`,
-      ipAddress,
-    });
-  });
+  await withDbRetry(
+    () =>
+      prisma.$transaction(async (tx) => {
+        const loan = await tx.loan.findUnique({ where: { id } });
+        if (!loan) throw new ServiceError("Loan not found.");
+        if (loan.status !== "DRAFT") throw new ServiceError("Only draft loans can be cancelled.");
+        await tx.loan.update({ where: { id }, data: { status: "CANCELLED", closedAt: new Date() } });
+        await writeAudit(tx, {
+          actorId: adminId,
+          action: "LOAN_CANCELLED",
+          entityType: "Loan",
+          entityId: id,
+          summary: `Draft loan ${loan.reference} cancelled`,
+          ipAddress,
+        });
+      }),
+    { context: "cancelDraftLoan" },
+  );
 }
 
 export async function writeOffLoan(
@@ -408,24 +448,28 @@ export async function writeOffLoan(
   adminId: string,
   ipAddress?: string | null,
 ): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    const loan = await tx.loan.findUnique({ where: { id } });
-    if (!loan) throw new ServiceError("Loan not found.");
-    if (loan.status !== "ACTIVE") throw new ServiceError("Only active loans can be written off.");
-    await tx.loan.update({
-      where: { id },
-      data: { status: "WRITTEN_OFF", closedAt: new Date(), notes: `${loan.notes ? `${loan.notes}\n` : ""}Written off: ${reason}` },
-    });
-    await writeAudit(tx, {
-      actorId: adminId,
-      action: "LOAN_WRITTEN_OFF",
-      entityType: "Loan",
-      entityId: id,
-      summary: `Loan ${loan.reference} written off: ${reason}`,
-      metadata: { reason },
-      ipAddress,
-    });
-  });
+  await withDbRetry(
+    () =>
+      prisma.$transaction(async (tx) => {
+        const loan = await tx.loan.findUnique({ where: { id } });
+        if (!loan) throw new ServiceError("Loan not found.");
+        if (loan.status !== "ACTIVE") throw new ServiceError("Only active loans can be written off.");
+        await tx.loan.update({
+          where: { id },
+          data: { status: "WRITTEN_OFF", closedAt: new Date(), notes: `${loan.notes ? `${loan.notes}\n` : ""}Written off: ${reason}` },
+        });
+        await writeAudit(tx, {
+          actorId: adminId,
+          action: "LOAN_WRITTEN_OFF",
+          entityType: "Loan",
+          entityId: id,
+          summary: `Loan ${loan.reference} written off: ${reason}`,
+          metadata: { reason },
+          ipAddress,
+        });
+      }),
+    { context: "writeOffLoan" },
+  );
 }
 
 export interface LoanListParams {
@@ -461,8 +505,14 @@ export async function listLoans(params: LoanListParams) {
       where,
       include: {
         customer: { select: { id: true, fullName: true, mobile: true, code: true } },
-        installments: { orderBy: { dueDate: "asc" } },
-        interestPeriods: { orderBy: { dueDate: "asc" } },
+        installments: {
+          orderBy: { dueDate: "asc" },
+          select: { dueDate: true, scheduledAmount: true, paidAmount: true },
+        },
+        interestPeriods: {
+          orderBy: { dueDate: "asc" },
+          select: { dueDate: true, scheduledAmount: true, paidAmount: true },
+        },
       },
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * pageSize,

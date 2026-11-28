@@ -62,7 +62,11 @@ export function LoanForm({
 }) {
   const router = useRouter();
   const [submitting, setSubmitting] = React.useState(false);
+  const [formError, setFormError] = React.useState<string | null>(null);
   const submittingRef = React.useRef(false);
+  const [idempotencyKey, setIdempotencyKey] = React.useState(() =>
+    typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `loan-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+  );
 
   const form = useForm<LoanInput>({
     resolver: zodResolver(loanInputSchema) as Resolver<LoanInput>,
@@ -184,9 +188,9 @@ export function LoanForm({
     if (submittingRef.current) return;
     submittingRef.current = true;
     setSubmitting(true);
+    setFormError(null);
 
     try {
-      const idempotencyKey = typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `loan-${Date.now()}`;
       const payload: LoanInput = { ...values, idempotencyKey };
 
       if (payload.category === "THAVANAI") {
@@ -199,16 +203,21 @@ export function LoanForm({
 
       const result = await createLoanAction(payload);
       if (!result.ok) {
-        toast.error(result.message || "Failed to create loan");
+        const message = result.message || "Could not create the loan. Please try again.";
+        setFormError(message);
+        toast.error(message);
         if (result.fieldErrors) {
-          for (const [key, message] of Object.entries(result.fieldErrors)) {
-            setError(key as keyof LoanInput, { message });
+          for (const [key, fieldMessage] of Object.entries(result.fieldErrors)) {
+            setError(key as keyof LoanInput, { message: fieldMessage });
           }
         }
         return;
       }
 
-      toast.success("Loan created successfully");
+      setIdempotencyKey(
+        typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `loan-${Date.now()}-${Math.random().toString(36).slice(2)}`,
+      );
+      toast.success(result.message ?? "Loan created successfully");
       if (onSuccess && result.id) {
         onSuccess(result.id);
       } else {
@@ -216,7 +225,9 @@ export function LoanForm({
         router.refresh();
       }
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "An unexpected error occurred");
+      const message = err instanceof Error ? err.message : "Could not create the loan. Please try again.";
+      setFormError(message);
+      toast.error(message);
     } finally {
       submittingRef.current = false;
       setSubmitting(false);
@@ -226,6 +237,7 @@ export function LoanForm({
   const onInvalid = (fieldErrors: Record<string, { message?: string }>) => {
     const firstKey = Object.keys(fieldErrors)[0];
     const message = fieldErrors[firstKey]?.message || "Please fill in all required fields correctly.";
+    setFormError(message);
     toast.error(message);
   };
 
@@ -233,6 +245,14 @@ export function LoanForm({
 
   return (
     <form onSubmit={handleSubmit(onSubmit, onInvalid)} className="space-y-6">
+      {formError ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-sm text-rose-700 dark:border-rose-900 dark:bg-rose-950/40 dark:text-rose-300"
+        >
+          {formError}
+        </div>
+      ) : null}
       {/* Category Selection Tabs */}
       <div className="rounded-xl border border-border bg-card p-4">
         <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground mb-3">

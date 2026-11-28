@@ -1,14 +1,14 @@
-import { prisma } from "@/lib/db";
+import { prisma, withDbRetry } from "@/lib/db";
 import { Prisma, type Customer, type LoanCategory, type LoanStatus, type LoanFrequency } from "@prisma/client";
 import { D, money, sumMoney } from "@/lib/money";
 import { normalizeMobile } from "@/lib/whatsapp";
 import { formatCustomerCode, temporaryReference } from "@/lib/references";
 import { writeAudit } from "@/lib/audit";
-import type { CustomerInput } from "@/lib/validation";
+import type { CustomerInput, LoanInput } from "@/lib/validation";
 import { paymentBreakdownByLoan, outstandingFrom } from "@/lib/services/balances";
 import { syncInstallmentStatuses } from "@/lib/services/status-sync";
 import { getIndiaTodayISO } from "@/lib/dates";
-import { createLoan } from "@/lib/services/loans";
+import { createLoanInTransaction, ServiceError } from "@/lib/services/loans";
 
 export interface CustomerListParams {
   q?: string;
@@ -57,19 +57,26 @@ export async function listCustomers(params: CustomerListParams) {
     }),
   ]);
 
+  const today = getIndiaTodayISO();
   const ids = customers.map((c) => c.id);
   const loans = ids.length
     ? await prisma.loan.findMany({
         where: { customerId: { in: ids } },
-        include: {
-          installments: true,
-          interestPeriods: true,
+        select: {
+          id: true,
+          customerId: true,
+          category: true,
+          status: true,
+          totalRepayment: true,
+          nominalAmount: true,
+          interestPeriods: {
+            select: { dueDate: true, scheduledAmount: true },
+          },
         },
       })
     : [];
 
   const breakdowns = await paymentBreakdownByLoan(loans.map((l) => l.id));
-  const today = getIndiaTodayISO();
 
   const items: CustomerListRow[] = customers.map((customer) => {
     const customerLoans = loans.filter((l) => l.customerId === customer.id);
@@ -134,81 +141,113 @@ export async function searchCustomers(q: string, limit = 20) {
   });
 }
 
+function buildInitialLoanInput(customerId: string, input: CustomerInput): LoanInput {
+  const today = getIndiaTodayISO();
+  const category = input.initialLoanCategory || "THAVANAI";
+  return {
+    customerId,
+    category,
+    nominalAmount: input.initialNominalAmount || "0",
+    deductionAmount: input.initialDeductionAmount || "0",
+    totalRepayment: input.initialNominalAmount || "0",
+    installmentAmount:
+      category === "THAVANAI"
+        ? input.initialInstallmentAmount || input.initialNominalAmount || "0"
+        : "0",
+    frequency: input.initialFrequency || "WEEKLY",
+    firstDueDate: today,
+    startDate: today,
+    interestRate: input.initialInterestRate || "0",
+    interestType: input.initialInterestType || "FLAT_SIMPLE",
+    activate: true,
+    idempotencyKey: input.idempotencyKey ? `${input.idempotencyKey}:loan` : undefined,
+  };
+}
+
 export async function createCustomer(
   input: CustomerInput,
   adminId: string,
   ipAddress?: string | null,
 ): Promise<Customer> {
+  const trimmedName = input.fullName.trim();
   const mobile = normalizeMobile(input.mobile);
-  if (!mobile) throw new Error("Invalid mobile number");
+  if (!mobile) throw new ServiceError("Enter a valid 10-digit Indian mobile number.");
   const alternateMobile = input.alternateMobile ? normalizeMobile(input.alternateMobile) : null;
-
-  // Backend duplicate protection: check if same mobile customer was created within 15 seconds
-  const recentDuplicate = await prisma.customer.findFirst({
-    where: {
-      mobile,
-      createdAt: { gte: new Date(Date.now() - 15_000) },
-    },
-  });
-  if (recentDuplicate) {
-    return recentDuplicate;
+  if (input.alternateMobile && !alternateMobile) {
+    throw new ServiceError("Enter a valid 10-digit alternate mobile number.");
   }
+  const idempotencyKey = input.idempotencyKey?.trim() || null;
+  const shouldCreateInitialLoan =
+    Boolean(input.createInitialLoan) &&
+    Boolean(input.initialNominalAmount?.trim()) &&
+    Number(input.initialNominalAmount) > 0;
 
-  const customer = await prisma.$transaction(async (tx) => {
-    const created = await tx.customer.create({
-      data: {
-        code: temporaryReference("CUS"),
-        fullName: input.fullName.trim(),
+  return withDbRetry(async () => {
+    if (idempotencyKey) {
+      const priorAudit = await prisma.auditLog.findFirst({
+        where: {
+          action: "CUSTOMER_CREATED",
+          entityType: "Customer",
+          metadata: { path: ["idempotencyKey"], equals: idempotencyKey },
+          createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+        },
+        orderBy: { createdAt: "desc" },
+      });
+      if (priorAudit) {
+        const existing = await prisma.customer.findUnique({ where: { id: priorAudit.entityId } });
+        if (existing) return existing;
+      }
+    }
+
+    const recentDuplicate = await prisma.customer.findFirst({
+      where: {
+        fullName: { equals: trimmedName, mode: "insensitive" },
         mobile,
-        alternateMobile,
-        address: input.address?.trim() || null,
-        notes: input.notes?.trim() || null,
+        createdAt: { gte: new Date(Date.now() - 15_000) },
       },
     });
-    const updated = await tx.customer.update({
-      where: { id: created.id },
-      data: { code: formatCustomerCode(created.seq) },
-    });
-    await writeAudit(tx, {
-      actorId: adminId,
-      action: "CUSTOMER_CREATED",
-      entityType: "Customer",
-      entityId: updated.id,
-      summary: `Customer ${updated.code} (${updated.fullName}) created`,
-      metadata: { mobile: updated.mobile },
-      ipAddress,
-    });
-    return updated;
-  });
-
-  // Optionally create first loan immediately if requested
-  if (input.createInitialLoan && input.initialNominalAmount && Number(input.initialNominalAmount) > 0) {
-    const today = getIndiaTodayISO();
-    try {
-      await createLoan(
-        {
-          customerId: customer.id,
-          category: input.initialLoanCategory || "THAVANAI",
-          nominalAmount: input.initialNominalAmount,
-          deductionAmount: input.initialDeductionAmount || "0",
-          totalRepayment: input.initialNominalAmount,
-          installmentAmount: input.initialInstallmentAmount || input.initialNominalAmount,
-          frequency: input.initialFrequency || "WEEKLY",
-          firstDueDate: today,
-          startDate: today,
-          interestRate: input.initialInterestRate || "0",
-          interestType: input.initialInterestType || "FLAT_SIMPLE",
-          activate: true,
-        },
-        adminId,
-        ipAddress,
-      );
-    } catch {
-      // Customer is created; initial loan creation failure does not revert customer
+    if (recentDuplicate) {
+      return recentDuplicate;
     }
-  }
 
-  return customer;
+    return prisma.$transaction(async (tx) => {
+      const created = await tx.customer.create({
+        data: {
+          code: temporaryReference("CUS"),
+          fullName: trimmedName,
+          mobile,
+          alternateMobile,
+          address: input.address?.trim() || null,
+          notes: input.notes?.trim() || null,
+        },
+      });
+      const updated = await tx.customer.update({
+        where: { id: created.id },
+        data: { code: formatCustomerCode(created.seq) },
+      });
+      await writeAudit(tx, {
+        actorId: adminId,
+        action: "CUSTOMER_CREATED",
+        entityType: "Customer",
+        entityId: updated.id,
+        summary: `Customer ${updated.code} (${updated.fullName}) created`,
+        metadata: { mobile: updated.mobile, ...(idempotencyKey ? { idempotencyKey } : {}) },
+        ipAddress,
+      });
+
+      if (shouldCreateInitialLoan) {
+        await createLoanInTransaction(
+          tx,
+          buildInitialLoanInput(updated.id, input),
+          updated,
+          adminId,
+          ipAddress,
+        );
+      }
+
+      return updated;
+    });
+  }, { context: "createCustomer" });
 }
 
 export async function updateCustomer(
@@ -218,33 +257,43 @@ export async function updateCustomer(
   ipAddress?: string | null,
 ): Promise<Customer> {
   const mobile = normalizeMobile(input.mobile);
-  if (!mobile) throw new Error("Invalid mobile number");
+  if (!mobile) throw new ServiceError("Enter a valid 10-digit Indian mobile number.");
   const alternateMobile = input.alternateMobile ? normalizeMobile(input.alternateMobile) : null;
+  if (input.alternateMobile && !alternateMobile) {
+    throw new ServiceError("Enter a valid 10-digit alternate mobile number.");
+  }
 
-  return prisma.$transaction(async (tx) => {
-    const existing = await tx.customer.findUnique({ where: { id } });
-    if (!existing) throw new Error("Customer not found");
-    const updated = await tx.customer.update({
-      where: { id },
-      data: {
-        fullName: input.fullName.trim(),
-        mobile,
-        alternateMobile,
-        address: input.address?.trim() || null,
-        notes: input.notes?.trim() || null,
-      },
-    });
-    await writeAudit(tx, {
-      actorId: adminId,
-      action: "CUSTOMER_UPDATED",
-      entityType: "Customer",
-      entityId: id,
-      summary: `Customer ${updated.code} (${updated.fullName}) updated`,
-      metadata: { before: { fullName: existing.fullName, mobile: existing.mobile }, after: { fullName: updated.fullName, mobile: updated.mobile } },
-      ipAddress,
-    });
-    return updated;
-  });
+  return withDbRetry(
+    () =>
+      prisma.$transaction(async (tx) => {
+        const existing = await tx.customer.findUnique({ where: { id } });
+        if (!existing) throw new ServiceError("Customer not found.");
+        const updated = await tx.customer.update({
+          where: { id },
+          data: {
+            fullName: input.fullName.trim(),
+            mobile,
+            alternateMobile,
+            address: input.address?.trim() || null,
+            notes: input.notes?.trim() || null,
+          },
+        });
+        await writeAudit(tx, {
+          actorId: adminId,
+          action: "CUSTOMER_UPDATED",
+          entityType: "Customer",
+          entityId: id,
+          summary: `Customer ${updated.code} (${updated.fullName}) updated`,
+          metadata: {
+            before: { fullName: existing.fullName, mobile: existing.mobile },
+            after: { fullName: updated.fullName, mobile: updated.mobile },
+          },
+          ipAddress,
+        });
+        return updated;
+      }),
+    { context: "updateCustomer" },
+  );
 }
 
 export async function setCustomerArchived(
@@ -253,25 +302,29 @@ export async function setCustomerArchived(
   adminId: string,
   ipAddress?: string | null,
 ): Promise<void> {
-  const customer = await prisma.customer.findUnique({
-    where: { id },
-    include: { loans: { select: { status: true } } },
-  });
-  if (!customer) throw new Error("Customer not found");
-  if (archived && customer.loans.some((l) => l.status === "ACTIVE" || l.status === "DRAFT")) {
-    throw new Error("Cannot archive a customer with active or draft loans. Complete or cancel those loans first.");
-  }
-  await prisma.$transaction(async (tx) => {
-    await tx.customer.update({ where: { id }, data: { archivedAt: archived ? new Date() : null } });
-    await writeAudit(tx, {
-      actorId: adminId,
-      action: archived ? "CUSTOMER_ARCHIVED" : "CUSTOMER_UNARCHIVED",
-      entityType: "Customer",
-      entityId: id,
-      summary: `Customer ${customer.code} ${archived ? "archived" : "restored"}`,
-      ipAddress,
-    });
-  });
+  await withDbRetry(
+    () =>
+      prisma.$transaction(async (tx) => {
+        const customer = await tx.customer.findUnique({
+          where: { id },
+          include: { loans: { select: { status: true } } },
+        });
+        if (!customer) throw new ServiceError("Customer not found.");
+        if (archived && customer.loans.some((l) => l.status === "ACTIVE" || l.status === "DRAFT")) {
+          throw new ServiceError("Cannot archive a customer with active or draft loans. Complete or cancel those loans first.");
+        }
+        await tx.customer.update({ where: { id }, data: { archivedAt: archived ? new Date() : null } });
+        await writeAudit(tx, {
+          actorId: adminId,
+          action: archived ? "CUSTOMER_ARCHIVED" : "CUSTOMER_UNARCHIVED",
+          entityType: "Customer",
+          entityId: id,
+          summary: `Customer ${customer.code} ${archived ? "archived" : "restored"}`,
+          ipAddress,
+        });
+      }),
+    { context: "setCustomerArchived" },
+  );
 }
 
 export interface CustomerLoanSummary {

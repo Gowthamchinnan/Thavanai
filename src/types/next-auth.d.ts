@@ -4,6 +4,7 @@ declare module "next-auth" {
   interface Session {
     user: {
       id: string;
+      sessionEpoch?: string;
     } & DefaultSession["user"];
   }
 }
