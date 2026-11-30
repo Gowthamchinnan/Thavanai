@@ -8,6 +8,7 @@ import { APP_NAME } from "@/lib/constants";
 
 export const metadata: Metadata = { title: "Administrator sign in" };
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 export default async function LoginPage() {
   let session = null;

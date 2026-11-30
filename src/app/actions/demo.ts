@@ -35,8 +35,16 @@ export async function startDemoAction(): Promise<DemoState> {
       throw error;
     }
     console.error("[demo] Failed to start demo session:", error);
+    let message = "Failed to initialize demo environment.";
+    if (error instanceof Error) {
+      if (error.message.includes("DEMO_DATABASE_URL is not configured")) {
+        message = "Demo environment database is not configured. Please ensure DEMO_DATABASE_URL is set.";
+      } else {
+        message = error.message;
+      }
+    }
     return {
-      error: error instanceof Error ? error.message : "Failed to initialize demo environment.",
+      error: message,
     };
   }
 }
