@@ -39,7 +39,21 @@ export function buildDemoPrismaUrl(sessionId: string): string {
 }
 
 export function validateDemoDatabaseUrl(): string {
-  const demoUrl = process.env.DEMO_DATABASE_URL?.trim();
+  let demoUrl = (
+    process.env.DEMO_DATABASE_URL ||
+    process.env.DEMO_URL ||
+    process.env.DEMO_POSTGRES_URL ||
+    process.env.POSTGRES_DEMO_URL ||
+    process.env.NEXT_PUBLIC_DEMO_DATABASE_URL
+  )?.trim();
+
+  if (demoUrl) {
+    if (demoUrl.startsWith("DEMO_DATABASE_URL=")) {
+      demoUrl = demoUrl.slice("DEMO_DATABASE_URL=".length).trim();
+    }
+    demoUrl = demoUrl.replace(/^["']|["']$/g, "").trim();
+  }
+
   const prodUrl = process.env.DATABASE_URL?.trim();
 
   if (!demoUrl) {

@@ -151,7 +151,12 @@ globalForPrisma.productionPrisma = productionPrisma;
 export async function resolveActivePrisma(): Promise<PrismaClient> {
   const context = getDbContext();
   if (context?.isDemo && context?.demoSessionId) {
-    return await getDemoPrisma(context.demoSessionId);
+    try {
+      return await getDemoPrisma(context.demoSessionId);
+    } catch (err) {
+      console.warn("[db] Could not initialize demo prisma client for context; falling back to production:", err);
+      return productionPrisma;
+    }
   }
 
   try {
@@ -159,7 +164,11 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
     const cookieStore = await cookies();
     const demoId = cookieStore.get("siva_demo_session")?.value;
     if (demoId && isValidDemoSessionId(demoId)) {
-      return await getDemoPrisma(demoId);
+      try {
+        return await getDemoPrisma(demoId);
+      } catch (err) {
+        console.warn("[db] Demo prisma resolution failed for cookie; falling back to production:", err);
+      }
     }
   } catch {
     // Outside request context (e.g. scripts, background jobs, unit tests)
@@ -169,7 +178,11 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
     const { auth } = await import("@/auth");
     const session = await auth();
     if (session?.user?.isDemo && session?.user?.demoSessionId && isValidDemoSessionId(session.user.demoSessionId)) {
-      return await getDemoPrisma(session.user.demoSessionId);
+      try {
+        return await getDemoPrisma(session.user.demoSessionId);
+      } catch (err) {
+        console.warn("[db] Demo prisma resolution failed for session; falling back to production:", err);
+      }
     }
   } catch {
     // Session lookup failed or outside request

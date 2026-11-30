@@ -38,7 +38,7 @@ export async function startDemoAction(): Promise<DemoState> {
     let message = "Failed to initialize demo environment.";
     if (error instanceof Error) {
       if (error.message.includes("DEMO_DATABASE_URL is not configured")) {
-        message = "Demo environment database is not configured. Please ensure DEMO_DATABASE_URL is set.";
+        message = "Demo database is not configured. Please add DEMO_DATABASE_URL in Vercel Settings (Environment Variables) and redeploy.";
       } else {
         message = error.message;
       }

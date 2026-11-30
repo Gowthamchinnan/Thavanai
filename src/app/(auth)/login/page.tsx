@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
-import { Wallet, ShieldCheck, ArrowLeftRight, FileText } from "lucide-react";
-import { auth } from "@/auth";
+import { Wallet, ShieldCheck, ArrowLeftRight, FileText, AlertCircle } from "lucide-react";
+import { resolveActiveAdmin } from "@/lib/auth-guard";
 import { LoginForm } from "@/components/forms/login-form";
 import { TryDemoButton } from "@/components/forms/try-demo-button";
 import { APP_NAME } from "@/lib/constants";
@@ -10,19 +10,38 @@ export const metadata: Metadata = { title: "Administrator sign in" };
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
-export default async function LoginPage() {
-  let session = null;
+export default async function LoginPage({
+  searchParams,
+}: {
+  searchParams?: Promise<{ error?: string }>;
+}) {
+  const resolvedParams = searchParams ? await searchParams : {};
+  let activeAdmin = null;
+
   try {
-    session = await auth();
+    activeAdmin = await resolveActiveAdmin();
   } catch (error) {
     if (error instanceof Error && error.message.includes("NEXT_REDIRECT")) {
       throw error;
     }
     console.error("Session check on login page:", error);
   }
-  if (session?.user?.id) {
+
+  if (activeAdmin) {
     redirect("/dashboard");
+  } else {
+    // If there is an invalid, expired, or revoked session token, clean up stale cookies
+    // so the client browser never gets trapped in a redirect loop between /login and /dashboard.
+    try {
+      const { cookies } = await import("next/headers");
+      const cookieStore = await cookies();
+      cookieStore.delete("authjs.session-token");
+      cookieStore.delete("__Secure-authjs.session-token");
+      cookieStore.delete("siva_demo_session");
+    } catch {}
   }
+
+  const isDbUnavailable = resolvedParams?.error === "db_unavailable";
 
   return (
     <div className="grid min-h-screen lg:grid-cols-2">
@@ -83,6 +102,15 @@ export default async function LoginPage() {
             <p className="mt-1 text-sm text-muted-foreground">
               Use the single administrator account created during setup.
             </p>
+            {isDbUnavailable ? (
+              <div
+                role="alert"
+                className="mt-4 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-200"
+              >
+                <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+                <span>Database connection was temporarily interrupted or is waking up. Please sign in again.</span>
+              </div>
+            ) : null}
             <LoginForm />
 
             <div className="mt-6 border-t border-border/60 pt-6">

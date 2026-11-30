@@ -15,7 +15,7 @@ export interface AdminUser {
   demoSessionId?: string;
 }
 
-const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
+export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
   let session = null;
   try {
     session = await auth();
@@ -39,6 +39,8 @@ const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
         const { cookies } = await import("next/headers");
         const cookieStore = await cookies();
         cookieStore.delete("siva_demo_session");
+        cookieStore.delete("authjs.session-token");
+        cookieStore.delete("__Secure-authjs.session-token");
       } catch {}
       return null;
     }
@@ -94,7 +96,16 @@ const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
 });
 
 export async function requireAdmin(): Promise<AdminUser> {
-  const admin = await resolveActiveAdmin();
+  let admin: AdminUser | null = null;
+  try {
+    admin = await resolveActiveAdmin();
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      console.warn("[auth-guard] Database unavailable during requireAdmin:", error instanceof Error ? error.message : error);
+      redirect("/login?error=db_unavailable");
+    }
+    throw error;
+  }
   if (!admin) {
     redirect("/login");
   }
