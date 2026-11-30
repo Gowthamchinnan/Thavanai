@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { Wallet, ShieldCheck, ArrowLeftRight, FileText, AlertCircle } from "lucide-react";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { resolveActiveAdmin } from "@/lib/auth-guard";
 import { LoginForm } from "@/components/forms/login-form";
 import { TryDemoButton } from "@/components/forms/try-demo-button";
@@ -50,9 +51,7 @@ export default async function LoginPage({
         <div className="absolute -bottom-32 -left-16 h-96 w-96 rounded-full bg-teal-400/10 blur-3xl" />
         <div className="relative">
           <div className="flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground">
-              <Wallet className="h-6 w-6" />
-            </div>
+            <BrandLogo size="lg" className="h-11 w-11 rounded-2xl" />
             <div>
               <p className="text-lg font-semibold text-white">{APP_NAME}</p>
               <p className="text-xs text-sidebar-muted">Private collection administration</p>
@@ -89,9 +88,7 @@ export default async function LoginPage({
       <div className="flex min-h-screen flex-col items-center justify-center bg-background px-4 py-12">
         <div className="w-full max-w-md">
           <div className="mb-8 flex items-center gap-3 lg:hidden">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-              <Wallet className="h-5 w-5" />
-            </div>
+            <BrandLogo size="md" className="h-10 w-10 rounded-xl" />
             <div>
               <p className="text-base font-semibold">{APP_NAME}</p>
               <p className="text-xs text-muted-foreground">Private collection administration</p>

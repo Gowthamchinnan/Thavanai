@@ -21,6 +21,15 @@ export const metadata: Metadata = {
     template: `%s · ${APP_NAME}`,
   },
   description: "Private loan and installment collection management for a single lender. Manual cash collections, schedules, statements and reports.",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon.png", type: "image/png", sizes: "512x512" },
+    ],
+    apple: [
+      { url: "/apple-icon.png", sizes: "180x180", type: "image/png" },
+    ],
+  },
   robots: { index: false, follow: false },
 };
 

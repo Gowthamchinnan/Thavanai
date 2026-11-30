@@ -25,6 +25,7 @@ import { FREQUENCY_LABELS, LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES, LOAN_STATU
 import { formatDateISO } from "@/lib/dates";
 import { formatINR } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 
 function StatusPill({ status }: { status: string }) {
@@ -405,9 +406,7 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
         <header className="mb-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3">
-              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-sm">
-                <Wallet className="h-5 w-5" />
-              </div>
+              <BrandLogo size="md" className="h-11 w-11 rounded-2xl" />
               <div>
                 <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
                   Siva Thul Finance – Payment Status

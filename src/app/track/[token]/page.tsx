@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { ShieldOff, Wallet } from "lucide-react";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { clientIpFromHeaders } from "@/lib/rate-limit";
 import { isTrackingRateLimited, recordInvalidTrackingAttempt } from "@/lib/tracking";
 import { getPublicCustomerTracking } from "@/lib/services/tracking";
@@ -21,7 +22,7 @@ function UnavailableView({ rateLimited = false }: { rateLimited?: boolean }) {
     <div className="flex min-h-screen items-center justify-center bg-background px-4 py-10">
       <Card className="w-full max-w-md p-6 text-center sm:p-8">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-muted text-muted-foreground">
-          {rateLimited ? <Wallet className="h-6 w-6" /> : <ShieldOff className="h-6 w-6" />}
+          {rateLimited ? <BrandLogo size="md" className="h-10 w-10" /> : <ShieldOff className="h-6 w-6" />}
         </div>
         <h1 className="mt-4 text-lg font-semibold text-foreground">
           {rateLimited ? "Too many requests" : "Tracking link unavailable"}

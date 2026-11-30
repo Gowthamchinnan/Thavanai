@@ -29,6 +29,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { BrandLogo } from "@/components/shared/brand-logo";
 import { logoutAction } from "@/app/actions/auth";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "@/lib/constants";
@@ -130,9 +131,7 @@ export function AppNav({
     <>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-sidebar text-sidebar-foreground lg:flex">
         <div className="flex h-16 items-center gap-3 px-5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
-            <Wallet className="h-5 w-5" />
-          </div>
+          <BrandLogo size="sm" className="h-9 w-9 rounded-xl" />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <p className="truncate text-sm font-semibold text-white">{businessName}</p>
@@ -189,9 +188,7 @@ export function AppNav({
               <p className="text-xs text-muted-foreground">{dateLabel}</p>
             </div>
             <div className="flex items-center gap-2 sm:hidden">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Wallet className="h-4 w-4" />
-              </div>
+              <BrandLogo size="sm" className="h-8 w-8 rounded-lg" />
               <span className="truncate text-sm font-semibold">{businessName}</span>
             </div>
           </div>
