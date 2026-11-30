@@ -4,11 +4,15 @@ import { auth } from "@/auth";
 import { sessionFingerprint } from "@/lib/session-epoch";
 import { prisma } from "@/lib/db";
 import { DatabaseUnavailableError, isDatabaseUnavailableError } from "@/lib/errors";
+import { setDbContext } from "@/lib/db-context";
+import { isDemoSessionActive } from "@/lib/demo/demo-engine";
 
 export interface AdminUser {
   id: string;
   email: string;
   name: string;
+  isDemo?: boolean;
+  demoSessionId?: string;
 }
 
 const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
@@ -26,6 +30,43 @@ const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
   const userId = session?.user?.id;
   if (!userId) return null;
 
+  // Demo user session handling: strictly isolated from production DB
+  if (session?.user?.isDemo && session?.user?.demoSessionId) {
+    const sessionId = session.user.demoSessionId;
+    const active = await isDemoSessionActive(sessionId);
+    if (!active) {
+      try {
+        const { cookies } = await import("next/headers");
+        const cookieStore = await cookies();
+        cookieStore.delete("siva_demo_session");
+      } catch {}
+      return null;
+    }
+    try {
+      const { cookies } = await import("next/headers");
+      const cookieStore = await cookies();
+      if (!cookieStore.has("siva_demo_session")) {
+        cookieStore.set("siva_demo_session", sessionId, {
+          httpOnly: true,
+          secure: process.env.NODE_ENV === "production",
+          sameSite: "lax",
+          path: "/",
+          maxAge: 3600,
+        });
+      }
+    } catch {}
+    setDbContext({ isDemo: true, demoSessionId: sessionId });
+    return {
+      id: userId,
+      email: session.user.email ?? "demo@thavanai.local",
+      name: session.user.name ?? "Demo Administrator",
+      isDemo: true,
+      demoSessionId: sessionId,
+    };
+  }
+
+  // Production admin session handling
+  setDbContext({ isDemo: false });
   try {
     const admin = await prisma.admin.findUnique({
       where: { id: userId },
@@ -41,6 +82,7 @@ const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
       id: admin.id,
       email: admin.email,
       name: admin.name,
+      isDemo: false,
     };
   } catch (error) {
     if (isDatabaseUnavailableError(error)) {

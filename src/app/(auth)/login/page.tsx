@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { Wallet, ShieldCheck, ArrowLeftRight, FileText } from "lucide-react";
 import { auth } from "@/auth";
 import { LoginForm } from "@/components/forms/login-form";
+import { TryDemoButton } from "@/components/forms/try-demo-button";
 import { APP_NAME } from "@/lib/constants";
 
 export const metadata: Metadata = { title: "Administrator sign in" };
@@ -82,6 +83,21 @@ export default async function LoginPage() {
               Use the single administrator account created during setup.
             </p>
             <LoginForm />
+
+            <div className="mt-6 border-t border-border/60 pt-6">
+              <div className="relative mb-5 flex items-center justify-center">
+                <div className="absolute inset-0 flex items-center">
+                  <span className="w-full border-t border-border/60" />
+                </div>
+                <span className="relative bg-card px-3 text-xs uppercase tracking-wider text-muted-foreground">
+                  Or explore as guest
+                </span>
+              </div>
+              <TryDemoButton />
+              <p className="mt-2.5 text-center text-xs text-muted-foreground">
+                Explore all features using sample data. No registration required.
+              </p>
+            </div>
           </div>
           <p className="mt-6 text-center text-xs text-muted-foreground">
             No public registration. Sessions are protected and sign-in attempts are rate-limited.

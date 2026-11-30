@@ -39,6 +39,9 @@ export async function updateSettingsAction(values: z.infer<typeof settingsSchema
 export async function updateProfileAction(values: z.infer<typeof profileSchema>): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
+    if (admin.isDemo) {
+      return { ok: false, message: "Modifying administrator profile is not permitted in demo mode." };
+    }
     const parsed = profileSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
@@ -60,6 +63,9 @@ export async function changePasswordAction(values: {
 }): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
+    if (admin.isDemo) {
+      return { ok: false, message: "Modifying administrator credentials is not permitted in demo mode." };
+    }
     const parsed = passwordSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
@@ -81,6 +87,9 @@ export async function consolidateAdminsAction(values: {
 }): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
+    if (admin.isDemo) {
+      return { ok: false, message: "Modifying administrator accounts is not permitted in demo mode." };
+    }
     const parsed = consolidateAdminsSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };

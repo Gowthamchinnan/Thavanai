@@ -106,7 +106,7 @@ export function AppNav({
   admin,
   businessName,
 }: {
-  admin: { name: string; email: string };
+  admin: { name: string; email: string; isDemo?: boolean };
   businessName: string;
 }) {
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -134,7 +134,14 @@ export function AppNav({
             <Wallet className="h-5 w-5" />
           </div>
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-white">{businessName}</p>
+            <div className="flex items-center gap-1.5">
+              <p className="truncate text-sm font-semibold text-white">{businessName}</p>
+              {admin.isDemo ? (
+                <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-300 border border-amber-500/30">
+                  DEMO
+                </span>
+              ) : null}
+            </div>
             <p className="text-[11px] text-sidebar-muted">Loan &amp; collection management</p>
           </div>
         </div>
@@ -171,7 +178,14 @@ export function AppNav({
               <Menu className="h-4 w-4" />
             </Button>
             <div className="hidden min-w-0 sm:block">
-              <p className="truncate text-sm font-semibold">{businessName}</p>
+              <div className="flex items-center gap-1.5">
+                <p className="truncate text-sm font-semibold">{businessName}</p>
+                {admin.isDemo ? (
+                  <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                    DEMO
+                  </span>
+                ) : null}
+              </div>
               <p className="text-xs text-muted-foreground">{dateLabel}</p>
             </div>
             <div className="flex items-center gap-2 sm:hidden">

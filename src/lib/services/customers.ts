@@ -463,7 +463,7 @@ export async function getCustomerDetail(id: string) {
   const totalOutstandingBalance = money(sumMoney(activeLoans.map((l) => l.outstanding)));
   const totalOverdue = money(sumMoney(activeLoans.map((l) => l.overdueAmount)));
 
-  const payments = await prisma.payment.findMany({
+  const rawPayments = await prisma.payment.findMany({
     where: { customerId: id },
     orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
     take: 100,
@@ -474,8 +474,40 @@ export async function getCustomerDetail(id: string) {
     },
   });
 
+  const cleanCustomer = {
+    id: customer.id,
+    seq: customer.seq,
+    code: customer.code,
+    fullName: customer.fullName,
+    mobile: customer.mobile,
+    alternateMobile: customer.alternateMobile,
+    address: customer.address,
+    notes: customer.notes,
+    archivedAt: customer.archivedAt,
+    createdAt: customer.createdAt,
+    updatedAt: customer.updatedAt,
+  };
+
+  const payments = rawPayments.map((p) => ({
+    id: p.id,
+    receiptNumber: p.receiptNumber,
+    paidAt: p.paidAt,
+    amount: p.amount.toString(),
+    principalAmount: p.principalAmount ? p.principalAmount.toString() : null,
+    interestAmount: p.interestAmount ? p.interestAmount.toString() : null,
+    previousPrincipal: p.previousPrincipal ? p.previousPrincipal.toString() : null,
+    newPrincipal: p.newPrincipal ? p.newPrincipal.toString() : null,
+    previousInterest: p.previousInterest ? p.previousInterest.toString() : null,
+    newInterest: p.newInterest ? p.newInterest.toString() : null,
+    mode: p.mode,
+    status: p.status,
+    notes: p.notes,
+    loan: p.loan,
+    createdBy: p.createdBy,
+  }));
+
   return {
-    customer,
+    customer: cleanCustomer,
     loans,
     thavanaiLoans: loans.filter((l) => l.category === "THAVANAI"),
     monthlyVattiLoans: loans.filter((l) => l.category === "MONTHLY_VATTI"),

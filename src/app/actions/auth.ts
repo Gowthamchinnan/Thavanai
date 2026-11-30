@@ -1,6 +1,6 @@
 "use server";
 
-import { signIn, signOut } from "@/auth";
+import { auth, signIn, signOut } from "@/auth";
 import { loginSchema } from "@/lib/validation";
 import {
   isDatabaseUnavailableError,
@@ -61,5 +61,23 @@ export async function loginAction(_previous: LoginState, formData: FormData): Pr
 }
 
 export async function logoutAction(): Promise<void> {
+  try {
+    const { cookies } = await import("next/headers");
+    const cookieStore = await cookies();
+    const demoId = cookieStore.get("siva_demo_session")?.value;
+    if (demoId) {
+      cookieStore.delete("siva_demo_session");
+      const { cleanupDemoSession } = await import("@/lib/demo/demo-engine");
+      await cleanupDemoSession(demoId).catch(() => {});
+    } else {
+      const session = await auth();
+      if (session?.user?.isDemo && session?.user?.demoSessionId) {
+        const { cleanupDemoSession } = await import("@/lib/demo/demo-engine");
+        await cleanupDemoSession(session.user.demoSessionId).catch(() => {});
+      }
+    }
+  } catch (err) {
+    console.warn("[auth] Failed to cleanup demo session during logout:", err);
+  }
   await signOut({ redirectTo: "/login" });
 }

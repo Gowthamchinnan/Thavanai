@@ -7,6 +7,7 @@ import { verifyPassword } from "@/lib/password";
 import { sessionFingerprint } from "@/lib/session-epoch";
 import { clientIpFromHeaders, isLoginRateLimited, recordLoginAttempt } from "@/lib/rate-limit";
 import { DatabaseUnavailableError, LoginRateLimitError, isDatabaseUnavailableError } from "@/lib/errors";
+import { DEMO_ADMIN_ID, isDemoSessionActive, isValidDemoSessionId } from "@/lib/demo/demo-engine";
 
 const globalForAuth = globalThis as unknown as { __devAuthSecret?: string };
 
@@ -80,6 +81,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   pages: { signIn: "/login" },
   providers: [
     Credentials({
+      id: "credentials",
       name: "Administrator",
       credentials: {
         email: { label: "Email", type: "email" },
@@ -135,6 +137,26 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         };
       },
     }),
+    Credentials({
+      id: "demo",
+      name: "DemoGuest",
+      credentials: {
+        demoSessionId: { label: "DemoSessionId", type: "text" },
+      },
+      async authorize(credentials) {
+        const sessionId = typeof credentials?.demoSessionId === "string" ? credentials.demoSessionId : "";
+        if (!sessionId || !isValidDemoSessionId(sessionId)) return null;
+        const active = await isDemoSessionActive(sessionId);
+        if (!active) return null;
+        return {
+          id: DEMO_ADMIN_ID,
+          email: "demo@thavanai.local",
+          name: "Demo Administrator",
+          isDemo: true,
+          demoSessionId: sessionId,
+        };
+      },
+    }),
   ],
   callbacks: {
     async jwt({ token, user }) {
@@ -144,6 +166,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.email = user.email;
         token.name = user.name;
         token.sessionEpoch = (user as { sessionEpoch?: string }).sessionEpoch;
+        token.isDemo = (user as { isDemo?: boolean }).isDemo ?? false;
+        token.demoSessionId = (user as { demoSessionId?: string }).demoSessionId;
       }
       return token;
     },
@@ -153,6 +177,8 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       if (typeof token.email === "string") session.user.email = token.email;
       if (typeof token.name === "string") session.user.name = token.name;
       if (typeof token.sessionEpoch === "string") session.user.sessionEpoch = token.sessionEpoch;
+      session.user.isDemo = Boolean(token.isDemo);
+      session.user.demoSessionId = token.demoSessionId as string | undefined;
       return session;
     },
   },

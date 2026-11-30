@@ -6,7 +6,7 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 import { writeAudit } from "@/lib/audit";
 import { ServiceError } from "@/lib/services/loans";
 import { APP_NAME } from "@/lib/constants";
-import { getErrorCode, isDatabaseUnavailableError } from "@/lib/errors";
+import { isDatabaseUnavailableError } from "@/lib/errors";
 
 const DEFAULT_SETTINGS_DATA = {
   id: "singleton",
@@ -24,21 +24,25 @@ function defaultSettings(): AppSettings {
 
 export async function getSettings(): Promise<AppSettings> {
   try {
-    const existing = await prisma.appSettings.findUnique({ where: { id: "singleton" } });
-    if (existing) return existing;
+    return await withDbRetry(
+      async () => {
+        const existing = await prisma.appSettings.findUnique({ where: { id: "singleton" } });
+        if (existing) return existing;
 
-    try {
-      return await prisma.appSettings.create({ data: DEFAULT_SETTINGS_DATA });
-    } catch (error) {
-      if (getErrorCode(error) === "P2002") {
-        const created = await prisma.appSettings.findUnique({ where: { id: "singleton" } });
-        if (created) return created;
-      }
-      throw error;
-    }
+        return await prisma.appSettings.upsert({
+          where: { id: "singleton" },
+          update: {},
+          create: DEFAULT_SETTINGS_DATA,
+        });
+      },
+      { attempts: 3, baseDelayMs: 300, context: "getSettings" },
+    );
   } catch (error) {
     if (isDatabaseUnavailableError(error)) {
-      console.error("[settings] Could not reach the database; rendering with default settings.");
+      console.warn(
+        "[settings] Database unavailable while retrieving settings; falling back to default settings:",
+        error instanceof Error ? error.message : error,
+      );
       return defaultSettings();
     }
     throw error;
