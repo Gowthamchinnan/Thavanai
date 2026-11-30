@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import ws from "ws";
 import { Pool, neonConfig } from "@neondatabase/serverless";
 import { PrismaClient } from "@prisma/client";
-import { seedDemoSessionData } from "@/lib/demo/demo-seed";
+import { generateDemoSeedSQL } from "@/lib/demo/demo-seed";
 import { getCompiledMigrationDDL } from "@/lib/demo/compiled-ddl";
 
 if (typeof WebSocket === "undefined") {
@@ -16,27 +16,6 @@ let demoPool: Pool | null = null;
 const demoPrismaCache = new Map<string, PrismaClient>();
 const demoCreationRateLimitMap = new Map<string, number[]>();
 let cachedDDL: string | null = null;
-let cachedResolvedDemoHost: { ip: string; endpointId: string } | null = null;
-
-export async function warmDemoHostResolution(): Promise<void> {
-  if (cachedResolvedDemoHost) return;
-  try {
-    const demoUrl = validateDemoDatabaseUrl();
-    const parsed = new URL(demoUrl);
-    const hostname = parsed.hostname;
-    if (hostname.includes("neon.tech") && !/^\d+\.\d+\.\d+\.\d+$/.test(hostname)) {
-      const { lookup } = await import("node:dns/promises");
-      const { address } = await lookup(hostname, { family: 4 });
-      const endpointId = hostname.split(".")[0].replace("-pooler", "");
-      cachedResolvedDemoHost = { ip: address, endpointId };
-    }
-  } catch (err) {
-    console.warn("[demo] Failed to resolve IPv4 for Neon host; using hostname directly:", err);
-  }
-}
-
-// Warm up host resolution in the background on module import
-warmDemoHostResolution().catch(() => {});
 
 export function buildDemoPrismaUrl(sessionId: string): string {
   const demoUrl = validateDemoDatabaseUrl();
@@ -54,15 +33,6 @@ export function buildDemoPrismaUrl(sessionId: string): string {
   }
   if (!parsed.searchParams.has("pool_timeout")) {
     parsed.searchParams.set("pool_timeout", "20");
-  }
-
-  if (cachedResolvedDemoHost) {
-    parsed.hostname = cachedResolvedDemoHost.ip;
-    const currentOptions = parsed.searchParams.get("options") || "";
-    const projectOpt = `project=${cachedResolvedDemoHost.endpointId}`;
-    if (!currentOptions.includes("project=")) {
-      parsed.searchParams.set("options", currentOptions ? `${currentOptions} ${projectOpt}` : projectOpt);
-    }
   }
 
   return parsed.toString();
@@ -154,7 +124,6 @@ export async function getDemoPrisma(sessionId: string): Promise<PrismaClient> {
   const existing = demoPrismaCache.get(sessionId);
   if (existing) return existing;
 
-  await warmDemoHostResolution();
   const url = buildDemoPrismaUrl(sessionId);
 
   const client = new PrismaClient({
@@ -203,7 +172,7 @@ export async function createDemoSession(ipAddress?: string | null): Promise<{
     console.warn("[demo] Background cleanup of expired sessions failed:", err?.message);
   });
 
-  await Promise.all([ensureDemoRegistryTable(), warmDemoHostResolution()]);
+  await ensureDemoRegistryTable();
 
   const sessionId = `demo_${randomBytes(12).toString("hex")}`;
   const expiresAt = new Date(Date.now() + DEMO_SESSION_TTL_MS);
@@ -215,17 +184,15 @@ export async function createDemoSession(ipAddress?: string | null): Promise<{
     [sessionId, expiresAt],
   );
 
-  // 2. Provision isolated schema tables using compiled migrations
+  // 2. Provision isolated schema tables and seed sample data atomically
   cachedDDL ??= getCompiledMigrationDDL();
+  const seedSQL = generateDemoSeedSQL(DEMO_ADMIN_ID);
   await pool.query(`
     CREATE SCHEMA "${sessionId}";
     SET search_path = "${sessionId}", public;
     ${cachedDDL}
+    ${seedSQL}
   `);
-
-  // 3. Seed sample data into schema
-  const prisma = await getDemoPrisma(sessionId);
-  await seedDemoSessionData(prisma, DEMO_ADMIN_ID);
 
   return {
     sessionId,

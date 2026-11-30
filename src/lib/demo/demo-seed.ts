@@ -1,386 +1,125 @@
-import type { PrismaClient } from "@prisma/client";
-import { getIndiaTodayISO, isoToUtcMidnight, addDaysISO } from "@/lib/dates";
+import { getIndiaTodayISO, addDaysISO } from "@/lib/dates";
 
-export async function seedDemoSessionData(prisma: PrismaClient, adminId: string): Promise<void> {
+export function generateDemoSeedSQL(adminId: string): string {
   const today = getIndiaTodayISO();
-  const todayDate = isoToUtcMidnight(today);
+  const year = today.slice(0, 4);
 
-  // 1. AppSettings
-  await prisma.appSettings.upsert({
-    where: { id: "singleton" },
-    update: {},
-    create: {
-      id: "singleton",
-      businessName: "Siva Thul Finance (Demo)",
-      currency: "INR",
-      timezone: "Asia/Kolkata",
-      receiptHeader: "Thank you for your payment (Demo Environment).",
-      receiptFooter: "This is a demonstration receipt generated with sample data.",
-    },
-  });
-
-  // 2. Demo Administrator
-  await prisma.admin.upsert({
-    where: { id: adminId },
-    update: {},
-    create: {
-      id: adminId,
-      email: "demo@thavanai.local",
-      name: "Demo Administrator",
-      passwordHash: "$argon2id$v=19$m=65536,t=3,p=4$dummyhashnotusedfordemoauthentication",
-      lastLoginAt: new Date(),
-    },
-  });
-
-  // 3. Customers
-  const customer1 = await prisma.customer.create({
-    data: {
-      id: "demo_cust_1",
-      code: "TM-C0001",
-      fullName: "M. Murugan",
-      mobile: "9842112345",
-      address: "45 Big Bazaar Street, Tiruchirappalli",
-      notes: "Vegetable wholesale vendor. Regular weekly payer.",
-    },
-  });
-
-  const customer2 = await prisma.customer.create({
-    data: {
-      id: "demo_cust_2",
-      code: "TM-C0002",
-      fullName: "K. Selvam",
-      mobile: "9789023456",
-      address: "12 Gandhi Road, Madurai",
-      notes: "Textile retail shop owner. Monthly interest loan account.",
-    },
-  });
-
-  const customer3 = await prisma.customer.create({
-    data: {
-      id: "demo_cust_3",
-      code: "TM-C0003",
-      fullName: "R. Anitha",
-      mobile: "9655434567",
-      address: "78 Cross Cut Road, Coimbatore",
-      notes: "Grocery store owner. Weekly interest account.",
-    },
-  });
-
-  await prisma.customer.create({
-    data: {
-      id: "demo_cust_4",
-      code: "TM-C0004",
-      fullName: "S. Kavitha",
-      mobile: "9443245678",
-      address: "10 South Masi Street, Madurai",
-      notes: "Flower merchant. Daily installment borrower.",
-    },
-  });
-
-  // 4. Loan 1: Thavanai Weekly Loan (Murugan)
   const loan1StartISO = addDaysISO(today, -21);
   const loan1FirstDueISO = addDaysISO(today, -14);
-  const loan1Start = isoToUtcMidnight(loan1StartISO);
-  const loan1FirstDue = isoToUtcMidnight(loan1FirstDueISO);
 
-  const loan1 = await prisma.loan.create({
-    data: {
-      id: "demo_loan_1",
-      reference: `TM-L${today.slice(0, 4)}-00001`,
-      category: "THAVANAI",
-      customerId: customer1.id,
-      nominalAmount: "10000.00",
-      deductionAmount: "1000.00",
-      netDisbursed: "9000.00",
-      totalRepayment: "12000.00",
-      installmentAmount: "1200.00",
-      installmentCount: 10,
-      frequency: "WEEKLY",
-      startDate: loan1Start,
-      firstDueDate: loan1FirstDue,
-      disbursementDate: loan1Start,
-      status: "ACTIVE",
-      notes: "Sample weekly installment loan.",
-      createdById: adminId,
-      activatedAt: loan1Start,
-    },
-  });
-
-  // Installments for Loan 1
-  const inst1_1 = await prisma.installment.create({
-    data: {
-      id: "demo_inst_1_1",
-      loanId: loan1.id,
-      sequence: 1,
-      dueDate: loan1FirstDue,
-      scheduledAmount: "1200.00",
-      paidAmount: "1200.00",
-      status: "PAID",
-    },
-  });
-
-  const inst1_2 = await prisma.installment.create({
-    data: {
-      id: "demo_inst_1_2",
-      loanId: loan1.id,
-      sequence: 2,
-      dueDate: isoToUtcMidnight(addDaysISO(loan1FirstDueISO, 7)),
-      scheduledAmount: "1200.00",
-      paidAmount: "1200.00",
-      status: "PAID",
-    },
-  });
-
-  // Due today
-  await prisma.installment.create({
-    data: {
-      id: "demo_inst_1_3",
-      loanId: loan1.id,
-      sequence: 3,
-      dueDate: todayDate,
-      scheduledAmount: "1200.00",
-      paidAmount: "0.00",
-      status: "DUE_TODAY",
-    },
-  });
-
-  // Remaining upcoming installments
-  for (let i = 4; i <= 10; i++) {
-    const dueISO = addDaysISO(today, (i - 3) * 7);
-    await prisma.installment.create({
-      data: {
-        id: `demo_inst_1_${i}`,
-        loanId: loan1.id,
-        sequence: i,
-        dueDate: isoToUtcMidnight(dueISO),
-        scheduledAmount: "1200.00",
-        paidAmount: "0.00",
-        status: "UPCOMING",
-      },
-    });
-  }
-
-  // Posted payments for Loan 1
-  const pay1_1 = await prisma.payment.create({
-    data: {
-      id: "demo_pay_1_1",
-      receiptNumber: `TM-R${today.slice(0, 4)}-00001`,
-      loanId: loan1.id,
-      customerId: customer1.id,
-      amount: "1200.00",
-      principalAmount: "1000.00",
-      interestAmount: "200.00",
-      paidAt: loan1FirstDue,
-      mode: "CASH",
-      status: "POSTED",
-      notes: "Week 1 installment payment in cash.",
-      createdById: adminId,
-    },
-  });
-
-  await prisma.paymentAllocation.create({
-    data: {
-      id: "demo_alloc_1_1",
-      paymentId: pay1_1.id,
-      installmentId: inst1_1.id,
-      amount: "1200.00",
-    },
-  });
-
-  const pay1_2 = await prisma.payment.create({
-    data: {
-      id: "demo_pay_1_2",
-      receiptNumber: `TM-R${today.slice(0, 4)}-00002`,
-      loanId: loan1.id,
-      customerId: customer1.id,
-      amount: "1200.00",
-      principalAmount: "1000.00",
-      interestAmount: "200.00",
-      paidAt: isoToUtcMidnight(addDaysISO(loan1FirstDueISO, 7)),
-      mode: "UPI",
-      status: "POSTED",
-      notes: "Week 2 installment payment via UPI.",
-      createdById: adminId,
-    },
-  });
-
-  await prisma.paymentAllocation.create({
-    data: {
-      id: "demo_alloc_1_2",
-      paymentId: pay1_2.id,
-      installmentId: inst1_2.id,
-      amount: "1200.00",
-    },
-  });
-
-  // 5. Loan 2: Monthly Vatti Loan (Selvam)
   const loan2StartISO = addDaysISO(today, -60);
-  const loan2Start = isoToUtcMidnight(loan2StartISO);
   const loan2Cycle1EndISO = addDaysISO(loan2StartISO, 30);
   const loan2Cycle2EndISO = addDaysISO(today, -5);
 
-  const loan2 = await prisma.loan.create({
-    data: {
-      id: "demo_loan_2",
-      reference: `TM-V${today.slice(0, 4)}-00002`,
-      category: "MONTHLY_VATTI",
-      customerId: customer2.id,
-      nominalAmount: "50000.00",
-      deductionAmount: "1250.00",
-      netDisbursed: "48750.00",
-      totalRepayment: "50000.00",
-      installmentAmount: "1250.00",
-      installmentCount: 12,
-      frequency: "MONTHLY",
-      interestRate: "2.500",
-      collectionDay: 15,
-      interestType: "FLAT_SIMPLE",
-      startDate: loan2Start,
-      firstDueDate: isoToUtcMidnight(loan2Cycle1EndISO),
-      disbursementDate: loan2Start,
-      status: "ACTIVE",
-      notes: "Monthly interest loan. 50k principal @ 2.5% p.m.",
-      createdById: adminId,
-      activatedAt: loan2Start,
-    },
-  });
-
-  // Cycle 1: Paid
-  const cycle1 = await prisma.interestPeriod.create({
-    data: {
-      id: "demo_ip_2_1",
-      loanId: loan2.id,
-      sequence: 1,
-      fromDate: loan2Start,
-      dueDate: isoToUtcMidnight(loan2Cycle1EndISO),
-      principalBase: "50000.00",
-      interestRate: "2.500",
-      scheduledAmount: "1250.00",
-      paidAmount: "1250.00",
-      status: "PAID",
-    },
-  });
-
-  // Cycle 2: Overdue (ended 5 days ago)
-  await prisma.interestPeriod.create({
-    data: {
-      id: "demo_ip_2_2",
-      loanId: loan2.id,
-      sequence: 2,
-      fromDate: isoToUtcMidnight(loan2Cycle1EndISO),
-      dueDate: isoToUtcMidnight(loan2Cycle2EndISO),
-      principalBase: "50000.00",
-      interestRate: "2.500",
-      scheduledAmount: "1250.00",
-      paidAmount: "0.00",
-      status: "OVERDUE",
-    },
-  });
-
-  // Payment for cycle 1
-  const pay2_1 = await prisma.payment.create({
-    data: {
-      id: "demo_pay_2_1",
-      receiptNumber: `TM-R${today.slice(0, 4)}-00003`,
-      loanId: loan2.id,
-      customerId: customer2.id,
-      amount: "1250.00",
-      principalAmount: "0.00",
-      interestAmount: "1250.00",
-      paidAt: isoToUtcMidnight(loan2Cycle1EndISO),
-      mode: "CASH",
-      status: "POSTED",
-      notes: "Month 1 interest payment.",
-      createdById: adminId,
-    },
-  });
-
-  await prisma.interestAllocation.create({
-    data: {
-      id: "demo_ia_2_1",
-      paymentId: pay2_1.id,
-      interestPeriodId: cycle1.id,
-      amount: "1250.00",
-    },
-  });
-
-  // 6. Loan 3: Weekly Run Vati Loan (Anitha)
   const loan3StartISO = addDaysISO(today, -28);
-  const loan3Start = isoToUtcMidnight(loan3StartISO);
+  const loan3FirstDueISO = addDaysISO(loan3StartISO, 7);
 
-  await prisma.loan.create({
-    data: {
-      id: "demo_loan_3",
-      reference: `TM-RV${today.slice(0, 4)}-00003`,
-      category: "WEEKLY_RUN_VATI",
-      customerId: customer3.id,
-      nominalAmount: "20000.00",
-      deductionAmount: "500.00",
-      netDisbursed: "19500.00",
-      totalRepayment: "20000.00",
-      installmentAmount: "200.00",
-      installmentCount: 52,
-      frequency: "WEEKLY",
-      interestRate: "1.000",
-      collectionDay: 2,
-      interestType: "REDUCING_BALANCE",
-      startDate: loan3Start,
-      firstDueDate: isoToUtcMidnight(addDaysISO(loan3StartISO, 7)),
-      disbursementDate: loan3Start,
-      status: "ACTIVE",
-      notes: "Weekly Run Vati loan.",
-      createdById: adminId,
-      activatedAt: loan3Start,
-    },
-  });
+  // Generate 10 installments for Loan 1
+  const instValues: string[] = [
+    `('demo_inst_1_1', 'demo_loan_1', 1, '${loan1FirstDueISO}', 1200.00, 1200.00, 'PAID')`,
+    `('demo_inst_1_2', 'demo_loan_1', 2, '${addDaysISO(loan1FirstDueISO, 7)}', 1200.00, 1200.00, 'PAID')`,
+    `('demo_inst_1_3', 'demo_loan_1', 3, '${today}', 1200.00, 0.00, 'DUE_TODAY')`,
+  ];
+  for (let i = 4; i <= 10; i++) {
+    const due = addDaysISO(today, (i - 3) * 7);
+    instValues.push(`('demo_inst_1_${i}', 'demo_loan_1', ${i}, '${due}', 1200.00, 0.00, 'UPCOMING')`);
+  }
 
-  // 7. Tracking link for Customer 1
-  await prisma.customerTrackingLink.create({
-    data: {
-      id: "demo_track_1",
-      tokenHash: "demo_hash_sample_murugan",
-      encryptedToken: "demo_enc_sample_murugan",
-      customerId: customer1.id,
-      status: "ACTIVE",
-    },
-  });
+  return `
+    INSERT INTO "AppSettings" ("id", "businessName", "currency", "timezone", "receiptHeader", "receiptFooter", "updatedAt")
+    VALUES ('singleton', 'Siva Thul Finance (Demo)', 'INR', 'Asia/Kolkata', 'Thank you for your payment (Demo Environment).', 'This is a demonstration receipt generated with sample data.', NOW())
+    ON CONFLICT ("id") DO NOTHING;
 
-  // 8. Audit log entries
-  await prisma.auditLog.createMany({
-    data: [
-      {
-        id: "demo_audit_1",
-        actorId: adminId,
-        action: "CUSTOMER_CREATED",
-        entityType: "Customer",
-        entityId: customer1.id,
-        summary: `Created customer ${customer1.fullName} (${customer1.code})`,
-        metadata: { code: customer1.code, fullName: customer1.fullName },
-        ipAddress: "127.0.0.1",
-        createdAt: loan1Start,
-      },
-      {
-        id: "demo_audit_2",
-        actorId: adminId,
-        action: "LOAN_CREATED",
-        entityType: "Loan",
-        entityId: loan1.id,
-        summary: `Created THAVANAI loan ${loan1.reference}`,
-        metadata: { reference: loan1.reference, nominalAmount: "10000.00" },
-        ipAddress: "127.0.0.1",
-        createdAt: loan1Start,
-      },
-      {
-        id: "demo_audit_3",
-        actorId: adminId,
-        action: "PAYMENT_RECORDED",
-        entityType: "Payment",
-        entityId: pay1_1.id,
-        summary: `Recorded cash payment ${pay1_1.receiptNumber}`,
-        metadata: { receiptNumber: pay1_1.receiptNumber, amount: "1200.00" },
-        ipAddress: "127.0.0.1",
-        createdAt: loan1FirstDue,
-      },
-    ],
-  });
+    INSERT INTO "Admin" ("id", "email", "name", "passwordHash", "lastLoginAt", "createdAt", "updatedAt")
+    VALUES ('${adminId}', 'demo@thavanai.local', 'Demo Administrator', '$argon2id$v=19$m=65536,t=3,p=4$dummyhashnotusedfordemoauthentication', NOW(), NOW(), NOW())
+    ON CONFLICT ("id") DO NOTHING;
+
+    INSERT INTO "Customer" ("id", "code", "fullName", "mobile", "address", "notes", "createdAt", "updatedAt")
+    VALUES
+      ('demo_cust_1', 'TM-C0001', 'M. Murugan', '9842112345', '45 Big Bazaar Street, Tiruchirappalli', 'Vegetable wholesale vendor. Regular weekly payer.', NOW(), NOW()),
+      ('demo_cust_2', 'TM-C0002', 'K. Selvam', '9789023456', '12 Gandhi Road, Madurai', 'Textile retail shop owner. Monthly interest loan account.', NOW(), NOW()),
+      ('demo_cust_3', 'TM-C0003', 'R. Anitha', '9655434567', '78 Cross Cut Road, Coimbatore', 'Grocery store owner. Weekly interest account.', NOW(), NOW()),
+      ('demo_cust_4', 'TM-C0004', 'S. Kavitha', '9443245678', '10 South Masi Street, Madurai', 'Flower merchant. Daily installment borrower.', NOW(), NOW());
+
+    INSERT INTO "Loan" (
+      "id", "reference", "category", "customerId", "nominalAmount", "deductionAmount",
+      "netDisbursed", "totalRepayment", "installmentAmount", "installmentCount",
+      "frequency", "startDate", "firstDueDate", "disbursementDate", "status",
+      "notes", "createdById", "activatedAt", "createdAt", "updatedAt"
+    ) VALUES (
+      'demo_loan_1', 'TM-L${year}-00001', 'THAVANAI', 'demo_cust_1', 10000.00, 1000.00,
+      9000.00, 12000.00, 1200.00, 10,
+      'WEEKLY', '${loan1StartISO}', '${loan1FirstDueISO}', '${loan1StartISO}', 'ACTIVE',
+      'Sample weekly installment loan.', '${adminId}', '${loan1StartISO}T00:00:00.000Z', NOW(), NOW()
+    );
+
+    INSERT INTO "Installment" ("id", "loanId", "sequence", "dueDate", "scheduledAmount", "paidAmount", "status")
+    VALUES ${instValues.join(",\n")};
+
+    INSERT INTO "Payment" (
+      "id", "receiptNumber", "loanId", "customerId", "amount", "principalAmount",
+      "interestAmount", "paidAt", "mode", "status", "notes", "createdById", "createdAt"
+    ) VALUES
+      ('demo_pay_1_1', 'TM-R${year}-00001', 'demo_loan_1', 'demo_cust_1', 1200.00, 1000.00, 200.00, '${loan1FirstDueISO}T00:00:00.000Z', 'CASH', 'POSTED', 'Week 1 installment payment in cash.', '${adminId}', NOW()),
+      ('demo_pay_1_2', 'TM-R${year}-00002', 'demo_loan_1', 'demo_cust_1', 1200.00, 1000.00, 200.00, '${addDaysISO(loan1FirstDueISO, 7)}T00:00:00.000Z', 'UPI', 'POSTED', 'Week 2 installment payment via UPI.', '${adminId}', NOW());
+
+    INSERT INTO "PaymentAllocation" ("id", "paymentId", "installmentId", "amount", "createdAt")
+    VALUES
+      ('demo_alloc_1_1', 'demo_pay_1_1', 'demo_inst_1_1', 1200.00, NOW()),
+      ('demo_alloc_1_2', 'demo_pay_1_2', 'demo_inst_1_2', 1200.00, NOW());
+
+    INSERT INTO "Loan" (
+      "id", "reference", "category", "customerId", "nominalAmount", "deductionAmount",
+      "netDisbursed", "totalRepayment", "installmentAmount", "installmentCount",
+      "frequency", "interestRate", "collectionDay", "interestType",
+      "startDate", "firstDueDate", "disbursementDate", "status",
+      "notes", "createdById", "activatedAt", "createdAt", "updatedAt"
+    ) VALUES (
+      'demo_loan_2', 'TM-V${year}-00002', 'MONTHLY_VATTI', 'demo_cust_2', 50000.00, 1250.00,
+      48750.00, 50000.00, 1250.00, 12,
+      'MONTHLY', 2.500, 15, 'FLAT_SIMPLE',
+      '${loan2StartISO}', '${loan2Cycle1EndISO}', '${loan2StartISO}', 'ACTIVE',
+      'Monthly interest loan. 50k principal @ 2.5% p.m.', '${adminId}', '${loan2StartISO}T00:00:00.000Z', NOW(), NOW()
+    );
+
+    INSERT INTO "InterestPeriod" (
+      "id", "loanId", "sequence", "fromDate", "dueDate", "principalBase",
+      "interestRate", "scheduledAmount", "paidAmount", "status", "createdAt", "updatedAt"
+    ) VALUES
+      ('demo_ip_2_1', 'demo_loan_2', 1, '${loan2StartISO}', '${loan2Cycle1EndISO}', 50000.00, 2.500, 1250.00, 1250.00, 'PAID', NOW(), NOW()),
+      ('demo_ip_2_2', 'demo_loan_2', 2, '${loan2Cycle1EndISO}', '${loan2Cycle2EndISO}', 50000.00, 2.500, 1250.00, 0.00, 'OVERDUE', NOW(), NOW());
+
+    INSERT INTO "Payment" (
+      "id", "receiptNumber", "loanId", "customerId", "amount", "principalAmount",
+      "interestAmount", "paidAt", "mode", "status", "notes", "createdById", "createdAt"
+    ) VALUES (
+      'demo_pay_2_1', 'TM-R${year}-00003', 'demo_loan_2', 'demo_cust_2', 1250.00, 0.00, 1250.00, '${loan2Cycle1EndISO}T00:00:00.000Z', 'CASH', 'POSTED', 'Month 1 interest payment.', '${adminId}', NOW()
+    );
+
+    INSERT INTO "InterestAllocation" ("id", "paymentId", "interestPeriodId", "amount", "createdAt")
+    VALUES ('demo_ia_2_1', 'demo_pay_2_1', 'demo_ip_2_1', 1250.00, NOW());
+
+    INSERT INTO "Loan" (
+      "id", "reference", "category", "customerId", "nominalAmount", "deductionAmount",
+      "netDisbursed", "totalRepayment", "installmentAmount", "installmentCount",
+      "frequency", "interestRate", "collectionDay", "interestType",
+      "startDate", "firstDueDate", "disbursementDate", "status",
+      "notes", "createdById", "activatedAt", "createdAt", "updatedAt"
+    ) VALUES (
+      'demo_loan_3', 'TM-RV${year}-00003', 'WEEKLY_RUN_VATI', 'demo_cust_3', 20000.00, 500.00,
+      19500.00, 20000.00, 200.00, 52,
+      'WEEKLY', 1.000, 2, 'REDUCING_BALANCE',
+      '${loan3StartISO}', '${loan3FirstDueISO}', '${loan3StartISO}', 'ACTIVE',
+      'Weekly Run Vati loan.', '${adminId}', '${loan3StartISO}T00:00:00.000Z', NOW(), NOW()
+    );
+
+    INSERT INTO "CustomerTrackingLink" ("id", "tokenHash", "encryptedToken", "customerId", "status", "createdAt", "updatedAt")
+    VALUES ('demo_track_1', 'demo_hash_sample_murugan', 'demo_enc_sample_murugan', 'demo_cust_1', 'ACTIVE', NOW(), NOW());
+
+    INSERT INTO "AuditLog" ("id", "actorId", "action", "entityType", "entityId", "summary", "metadata", "ipAddress", "createdAt")
+    VALUES
+      ('demo_audit_1', '${adminId}', 'CUSTOMER_CREATED', 'Customer', 'demo_cust_1', 'Created customer M. Murugan (TM-C0001)', '{"code":"TM-C0001","fullName":"M. Murugan"}'::jsonb, '127.0.0.1', '${loan1StartISO}T00:00:00.000Z'),
+      ('demo_audit_2', '${adminId}', 'LOAN_CREATED', 'Loan', 'demo_loan_1', 'Created THAVANAI loan TM-L${year}-00001', '{"reference":"TM-L${year}-00001","nominalAmount":"10000.00"}'::jsonb, '127.0.0.1', '${loan1StartISO}T00:00:00.000Z'),
+      ('demo_audit_3', '${adminId}', 'PAYMENT_RECORDED', 'Payment', 'demo_pay_1_1', 'Recorded cash payment TM-R${year}-00001', '{"receiptNumber":"TM-R${year}-00001","amount":"1200.00"}'::jsonb, '127.0.0.1', '${loan1FirstDueISO}T00:00:00.000Z');
+  `;
 }
