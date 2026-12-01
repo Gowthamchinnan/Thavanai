@@ -1,7 +1,6 @@
 "use client";
 
 import * as React from "react";
-import dynamic from "next/dynamic";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ReceiptIndianRupee } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -13,12 +12,7 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { RoyalLoader } from "@/components/shared/royal-loader";
-
-const PaymentForm = dynamic(
-  () => import("@/components/forms/payment-form").then((m) => m.PaymentForm),
-  { loading: () => <RoyalLoader compact label="Loading payment form…" /> },
-);
+import { PaymentForm } from "@/components/forms/payment-form";
 
 export interface PaymentDialogProps {
   loanId: string;
@@ -43,9 +37,13 @@ export function PaymentDialog(props: PaymentDialogProps) {
   const autoHandledRef = React.useRef(false);
 
   React.useEffect(() => {
-    if (props.loanStatus !== "ACTIVE") return;
     const wantsPay = searchParams.get("pay") === "1" || (typeof window !== "undefined" && window.location.hash === "#record");
-    if (wantsPay && !autoHandledRef.current) {
+    if (!wantsPay) {
+      autoHandledRef.current = false;
+      return;
+    }
+    if (props.loanStatus !== "ACTIVE") return;
+    if (!autoHandledRef.current) {
       autoHandledRef.current = true;
       setOpen(true);
     }
@@ -57,6 +55,15 @@ export function PaymentDialog(props: PaymentDialogProps) {
       if (searchParams.get("pay") === "1" || window.location.hash === "#record") {
         router.replace(`/loans/${props.loanId}`, { scroll: false });
       }
+    }
+  }
+
+  function handleSuccess() {
+    setOpen(false);
+    if (typeof window !== "undefined" && (searchParams.get("pay") === "1" || window.location.hash === "#record")) {
+      router.replace(`/loans/${props.loanId}`, { scroll: false });
+    } else {
+      router.refresh();
     }
   }
 
@@ -82,6 +89,7 @@ export function PaymentDialog(props: PaymentDialogProps) {
           <PaymentForm
             {...props}
             onCancel={() => handleOpenChange(false)}
+            onSuccess={handleSuccess}
           />
         ) : null}
       </DialogContent>

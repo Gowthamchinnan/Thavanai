@@ -69,11 +69,11 @@ test.describe("single-admin loan workflow", () => {
     await expect(page.locator("#amount")).toHaveValue("");
     await snap(page, "04-payment-modal-placeholder");
 
-    // Record partial payment of 500.00
+    // Record partial payment of 500.00 -> dialog closes automatically
     await page.locator("#amount").fill("500.00");
     await page.getByRole("button", { name: /record payment/i }).click();
     await expect(page.getByText(/Payment recorded/i).first()).toBeVisible({ timeout: 30_000 });
-    await page.getByRole("button", { name: /back to loan/i }).first().click();
+    await expect(page.getByRole("dialog")).toBeHidden({ timeout: 15_000 });
 
     // Navigate from Customer Detail -> Pay button (?pay=1) directly opens modal with remaining placeholder "500"
     await page.goto(customerUrl);

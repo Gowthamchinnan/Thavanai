@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { prisma, withDbRetry } from "@/lib/db";
 import type { AppSettings } from "@prisma/client";
 import type { z } from "zod";
@@ -22,7 +23,7 @@ function defaultSettings(): AppSettings {
   return { ...DEFAULT_SETTINGS_DATA, updatedAt: new Date() };
 }
 
-export async function getSettings(): Promise<AppSettings> {
+export const getSettings = cache(async (): Promise<AppSettings> => {
   try {
     return await withDbRetry(
       async () => {
@@ -47,7 +48,7 @@ export async function getSettings(): Promise<AppSettings> {
     }
     throw error;
   }
-}
+});
 
 export async function updateSettings(
   input: z.infer<typeof settingsSchema>,

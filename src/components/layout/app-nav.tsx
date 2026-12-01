@@ -165,7 +165,7 @@ export function AppNav({
         </div>
       </aside>
 
-      <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur lg:pl-64">
+      <header className="sticky top-0 z-20 border-b border-border bg-background lg:pl-64">
         <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:h-16 lg:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <Button
@@ -274,7 +274,7 @@ export function AppNav({
         </DialogContent>
       </Dialog>
 
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 backdrop-blur lg:hidden">
+      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card pb-[env(safe-area-inset-bottom)] lg:hidden">
         <div className="grid grid-cols-5">
           {[
             { href: "/dashboard", label: "Home", icon: LayoutDashboard },
@@ -289,7 +289,7 @@ export function AppNav({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium",
+                  "flex touch-manipulation select-none flex-col items-center gap-1 py-2.5 text-[10px] font-medium transition-transform duration-75 active:scale-95 active:bg-muted/60",
                   active ? "text-primary" : "text-muted-foreground",
                 )}
               >
@@ -301,7 +301,7 @@ export function AppNav({
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            className="flex flex-col items-center gap-1 py-2.5 text-[10px] font-medium text-muted-foreground"
+            className="flex touch-manipulation select-none flex-col items-center gap-1 py-2.5 text-[10px] font-medium text-muted-foreground transition-transform duration-75 active:scale-95 active:bg-muted/60"
           >
             <MoreHorizontal className="h-5 w-5" />
             More

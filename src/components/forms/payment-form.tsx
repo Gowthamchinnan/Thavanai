@@ -192,8 +192,11 @@ export function PaymentForm({
         notes: "",
         idempotencyKey: crypto.randomUUID(),
       });
-      router.refresh();
-      onSuccess?.();
+      if (onSuccess) {
+        onSuccess();
+      } else {
+        router.refresh();
+      }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not record the payment. Please try again.";
       setFormError(message);
