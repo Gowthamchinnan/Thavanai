@@ -2,9 +2,15 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth-guard";
-import { paymentInputSchema, voidPaymentSchema, type PaymentInput } from "@/lib/validation";
+import {
+  correctPaymentSchema,
+  paymentInputSchema,
+  voidPaymentSchema,
+  type CorrectPaymentInput,
+  type PaymentInput,
+} from "@/lib/validation";
 import { actionError, fieldErrorsFromZod } from "@/lib/action-result";
-import { recordPayment, voidPayment } from "@/lib/services/payments";
+import { correctPayment, recordPayment, voidPayment } from "@/lib/services/payments";
 import { getActionIp } from "@/lib/request-ip";
 
 export type PaymentActionResult =
@@ -27,6 +33,7 @@ function refresh() {
   revalidatePath("/collections/today");
   revalidatePath("/collections/overdue");
   revalidatePath("/collections/upcoming");
+  revalidatePath("/settings/entries");
 }
 
 export async function recordPaymentAction(values: PaymentInput): Promise<PaymentActionResult> {
@@ -81,5 +88,32 @@ export async function voidPaymentAction(values: { paymentId: string; reason: str
     };
   } catch (error) {
     return actionError("voidPaymentAction", error, "Could not void the payment. Please try again.");
+  }
+}
+
+export async function correctPaymentAction(values: CorrectPaymentInput): Promise<PaymentActionResult> {
+  try {
+    const admin = await requireAdmin();
+    const parsed = correctPaymentSchema.safeParse(values);
+    if (!parsed.success) {
+      return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
+    }
+
+    const result = await correctPayment(parsed.data, admin.id, await getActionIp());
+    if (!result.ok) return result;
+    refresh();
+    revalidatePath(`/payments/${result.originalPaymentId}`);
+    revalidatePath(`/payments/${result.newPaymentId}`);
+    return {
+      ok: true,
+      paymentId: result.newPaymentId,
+      receiptNumber: result.newReceiptNumber,
+      duplicate: false,
+      completed: Number(result.outstandingAfter) <= 0,
+      outstandingAfter: result.outstandingAfter,
+      message: `Payment corrected. Original receipt voided and new receipt ${result.newReceiptNumber} issued.`,
+    };
+  } catch (error) {
+    return actionError("correctPaymentAction", error, "Could not correct the payment. Please try again.");
   }
 }

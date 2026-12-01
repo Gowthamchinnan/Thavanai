@@ -219,14 +219,14 @@ export async function CollectionsView({
                   {result.items.map((item) => (
                     <tr key={item.id} className={item.status === "OVERDUE" ? "bg-rose-50/40 dark:bg-rose-950/10" : undefined}>
                       <td className="px-4 py-3">
-                        <Link href={`/customers/${item.customer.id}`} className="font-semibold hover:underline">
+                        <Link href={`/customers/${item.customer.id}`} className="font-semibold text-foreground hover:underline">
                           {item.customer.fullName}
                         </Link>
                         <p className="num text-[11px] text-muted-foreground">{item.customer.mobile}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <Link href={`/loans/${item.loan.id}`} className="text-xs font-semibold hover:underline">
-                          {item.loan.reference}
+                        <Link href={`/loans/${item.loan.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline">
+                          Loan No: {item.loan.reference}
                         </Link>
                         <p className="num text-[11px] text-muted-foreground">Balance {formatINR(item.loanBalance)}</p>
                       </td>
@@ -251,7 +251,7 @@ export async function CollectionsView({
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-2">
                           <Button asChild size="sm">
-                            <Link href={`/loans/${item.loan.id}#record`}>Collect</Link>
+                            <Link href={`/loans/${item.loan.id}?pay=1`}>Collect</Link>
                           </Button>
                           <Button asChild variant="outline" size="sm">
                             <Link href={`/loans/${item.loan.id}`}>Open</Link>
@@ -278,8 +278,8 @@ export async function CollectionsView({
                   <InstallmentStatusBadge status={item.status} />
                 </div>
                 <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <Link href={`/loans/${item.loan.id}`} className="num font-semibold text-foreground hover:underline">
-                    {item.loan.reference}
+                  <Link href={`/loans/${item.loan.id}`} className="num text-xs text-muted-foreground hover:underline">
+                    Loan No: {item.loan.reference}
                   </Link>
                   <LoanCategoryBadge category={item.category} className="text-[10px]" />
                   <span>
@@ -299,7 +299,7 @@ export async function CollectionsView({
                     </p>
                   </div>
                   <Button asChild size="sm">
-                    <Link href={`/loans/${item.loan.id}#record`}>Collect</Link>
+                    <Link href={`/loans/${item.loan.id}?pay=1`}>Collect</Link>
                   </Button>
                 </div>
               </Card>

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { LoanForm } from "@/components/forms/loan-form";
+import { RoyalLoader } from "@/components/shared/royal-loader";
+
+const LoanForm = dynamic(
+  () => import("@/components/forms/loan-form").then((m) => m.LoanForm),
+  { loading: () => <RoyalLoader compact label="Loading loan form…" /> },
+);
 
 interface CustomerOption {
   id: string;

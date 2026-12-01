@@ -2,13 +2,14 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth-guard";
-import { loanInputSchema, writeOffSchema, type LoanInput } from "@/lib/validation";
+import { loanInputSchema, loanUpdateSchema, writeOffSchema, type LoanInput, type LoanUpdateInput } from "@/lib/validation";
 import type { ActionResult } from "@/lib/action-result";
 import { actionError, fieldErrorsFromZod } from "@/lib/action-result";
 import {
   activateLoan,
   cancelDraftLoan,
   createLoan,
+  updateLoan,
   writeOffLoan,
 } from "@/lib/services/loans";
 import { getActionIp } from "@/lib/request-ip";
@@ -21,9 +22,9 @@ function revalidateLoanPaths(id?: string) {
   revalidatePath("/collections/overdue");
   revalidatePath("/collections/upcoming");
   revalidatePath("/payments");
+  revalidatePath("/settings/entries");
   if (id) {
     revalidatePath(`/loans/${id}`);
-    revalidatePath(`/customers`);
   }
 }
 
@@ -82,5 +83,21 @@ export async function writeOffLoanAction(values: { loanId: string; reason: strin
     return { ok: true, id: parsed.data.loanId, message: "Loan written off." };
   } catch (error) {
     return actionError("writeOffLoanAction", error, "Could not write off the loan. Please try again.");
+  }
+}
+
+export async function updateLoanAction(values: LoanUpdateInput): Promise<ActionResult> {
+  try {
+    const admin = await requireAdmin();
+    const parsed = loanUpdateSchema.safeParse(values);
+    if (!parsed.success) {
+      return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
+    }
+
+    const updated = await updateLoan(parsed.data, admin.id, await getActionIp());
+    revalidateLoanPaths(updated.id);
+    return { ok: true, id: updated.id, message: `Loan ${updated.reference} updated.` };
+  } catch (error) {
+    return actionError("updateLoanAction", error, "Could not update the loan. Please try again.");
   }
 }

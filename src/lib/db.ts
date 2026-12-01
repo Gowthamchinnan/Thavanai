@@ -158,6 +158,9 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
       return productionPrisma;
     }
   }
+  if (context && !context.isDemo) {
+    return productionPrisma;
+  }
 
   try {
     const { cookies } = await import("next/headers");

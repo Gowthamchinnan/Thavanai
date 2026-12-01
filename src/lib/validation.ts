@@ -222,8 +222,6 @@ export const loanInputSchema = z
       }
       if (!value.firstDueDate || !isValidISODate(value.firstDueDate)) {
         ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["firstDueDate"], message: "First due date is required" });
-      } else if (value.firstDueDate < value.startDate) {
-        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ["firstDueDate"], message: "First due date cannot be before the start date" });
       }
 
       if (!isValidMoneyInput(value.totalRepayment) || !isValidMoneyInput(value.installmentAmount) || !value.firstDueDate || !isValidISODate(value.firstDueDate)) {
@@ -298,6 +296,74 @@ export const voidPaymentSchema = z.object({
   paymentId: z.string().trim().min(1),
   reason: z.string().trim().min(5, "Give a clear reason (at least 5 characters)").max(500),
 });
+
+export const correctPaymentSchema = z
+  .object({
+    paymentId: z.string().trim().min(1, "Payment is required"),
+    reason: z.string().trim().min(5, "Give a clear reason (at least 5 characters)").max(500),
+    amount: positiveMoney,
+    paidAt: z
+      .string()
+      .trim()
+      .refine((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value), "Enter a valid payment date and time"),
+    mode: z.enum(["CASH", "BANK_TRANSFER", "UPI", "OTHER"]).default("CASH"),
+    notes: optionalText(1000),
+    interestAmount: nonNegativeMoney.optional().default("0"),
+    principalAmount: nonNegativeMoney.optional().default("0"),
+  })
+  .superRefine((val, ctx) => {
+    const total = D(val.amount);
+    const interest = D(val.interestAmount || "0");
+    const principal = D(val.principalAmount || "0");
+    if (interest.gt(0) || principal.gt(0)) {
+      if (!interest.plus(principal).eq(total)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["amount"],
+          message: `Breakdown (Interest ₹${money(interest)} + Principal ₹${money(principal)}) must equal total payment of ₹${money(total)}`,
+        });
+      }
+    }
+  });
+export type CorrectPaymentInput = z.input<typeof correctPaymentSchema>;
+
+export const loanUpdateSchema = z.object({
+  loanId: z.string().trim().min(1, "Loan is required"),
+  reason: z.string().trim().min(5, "Give a clear reason (at least 5 characters)").max(500),
+  nominalAmount: positiveMoney.optional(),
+  deductionAmount: nonNegativeMoney.optional(),
+  installmentAmount: nonNegativeMoney.optional(),
+  frequency: z.enum(["DAILY", "WEEKLY", "MONTHLY"]).optional(),
+  firstDueDate: optionalDate,
+  installmentCount: installmentCountField,
+  interestRate: z
+    .string()
+    .trim()
+    .optional()
+    .default("")
+    .refine((val) => {
+      if (!val) return true;
+      const n = Number(val);
+      return !isNaN(n) && n > 0 && n <= 100;
+    }, "Enter a valid interest percentage between 0.01% and 100%"),
+  interestType: z.enum(["FLAT_SIMPLE", "REDUCING_BALANCE"]).optional(),
+  collectionDay: z
+    .string()
+    .trim()
+    .optional()
+    .default("")
+    .refine((val) => {
+      if (!val) return true;
+      const n = Number(val);
+      return Number.isInteger(n) && n >= 0 && n <= 31;
+    }, "Enter a valid collection day"),
+  maturityDate: optionalDate,
+  startDate: optionalDate,
+  disbursementDate: optionalDate,
+  notes: optionalText(2000),
+  terms: optionalText(5000),
+});
+export type LoanUpdateInput = z.input<typeof loanUpdateSchema>;
 
 export const writeOffSchema = z.object({
   loanId: z.string().trim().min(1),

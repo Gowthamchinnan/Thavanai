@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { ShieldOff, Wallet } from "lucide-react";
+import { ShieldOff } from "lucide-react";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { clientIpFromHeaders } from "@/lib/rate-limit";
 import { isTrackingRateLimited, recordInvalidTrackingAttempt } from "@/lib/tracking";

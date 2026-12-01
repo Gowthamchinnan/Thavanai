@@ -37,6 +37,7 @@ export async function updateCustomerAction(id: string, values: CustomerInput): P
     revalidatePath("/customers");
     revalidatePath(`/customers/${id}`);
     revalidatePath("/dashboard");
+    revalidatePath("/settings/entries");
     return { ok: true, id, message: "Customer updated." };
   } catch (error) {
     return actionError("updateCustomerAction", error, "Could not update the customer. Please try again.");
@@ -50,6 +51,7 @@ export async function setCustomerArchivedAction(id: string, archived: boolean): 
     revalidatePath("/customers");
     revalidatePath(`/customers/${id}`);
     revalidatePath("/dashboard");
+    revalidatePath("/settings/entries");
     return { ok: true, id, message: archived ? "Customer archived." : "Customer restored." };
   } catch (error) {
     return actionError("setCustomerArchivedAction", error, "Could not update the customer. Please try again.");

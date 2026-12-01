@@ -3,8 +3,6 @@
 import {
   Area,
   AreaChart,
-  Bar,
-  BarChart,
   CartesianGrid,
   Cell,
   Legend,
@@ -96,53 +94,6 @@ export function LoanStatusChart({ statusCounts }: { statusCounts: Record<string,
             formatter={(value) => <span style={{ fontSize: 11, color: "var(--muted-foreground)" }}>{value}</span>}
           />
         </PieChart>
-      </ResponsiveContainer>
-    </div>
-  );
-}
-
-export function RepaymentCompositionChart({
-  data,
-}: {
-  data: { contractualRepayment: number; netDisbursed: number; lifetimeCollected: number; expectedMargin: number };
-}) {
-  const rows = [
-    { name: "Contractual repayment", value: data.contractualRepayment, fill: "#0f766e" },
-    { name: "Net cash disbursed", value: data.netDisbursed, fill: "#334155" },
-    { name: "Cash collected (all time)", value: data.lifetimeCollected, fill: "#2563eb" },
-    { name: "Expected gross margin", value: data.expectedMargin, fill: "#14b8a6" },
-  ];
-
-  return (
-    <div className="h-64 w-full">
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={rows} layout="vertical" margin={{ top: 4, right: 16, left: 8, bottom: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" horizontal={false} />
-          <XAxis
-            type="number"
-            tickFormatter={(value: number) => (value >= 1000 ? `${Math.round(value / 1000)}k` : String(value))}
-            tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <YAxis
-            type="category"
-            dataKey="name"
-            width={132}
-            tick={{ fontSize: 10, fill: "var(--muted-foreground)" }}
-            tickLine={false}
-            axisLine={false}
-          />
-          <Tooltip
-            formatter={(value) => [formatINR(Number(value ?? 0)), "Amount"]}
-            contentStyle={{ borderRadius: 10, border: "1px solid var(--border)", fontSize: 12, background: "var(--card)" }}
-          />
-          <Bar dataKey="value" radius={[0, 6, 6, 0]} barSize={18}>
-            {rows.map((row) => (
-              <Cell key={row.name} fill={row.fill} />
-            ))}
-          </Bar>
-        </BarChart>
       </ResponsiveContainer>
     </div>
   );

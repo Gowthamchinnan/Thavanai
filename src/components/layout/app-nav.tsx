@@ -62,6 +62,7 @@ function isActive(pathname: string, href: string): boolean {
   if (href === "/dashboard") return pathname === "/dashboard";
   if (href === "/customers") return pathname === "/customers" || (pathname.startsWith("/customers/") && pathname !== "/customers/new");
   if (href === "/loans") return pathname === "/loans" || pathname.startsWith("/loans/");
+  if (href === "/settings") return pathname === "/settings" || pathname.startsWith("/settings/");
   return pathname === href;
 }
 

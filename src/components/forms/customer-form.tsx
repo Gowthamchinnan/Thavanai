@@ -37,7 +37,6 @@ export function CustomerForm({
   customer?: CustomerFormValues;
   onSuccess?: (id: string) => void;
   onCancel?: () => void;
-  isDialog?: boolean;
 }) {
   const router = useRouter();
   const [submitting, setSubmitting] = React.useState(false);
@@ -111,9 +110,9 @@ export function CustomerForm({
       }
       if (onSuccess && result.id) {
         onSuccess(result.id);
-      } else {
-        router.push(`/customers/${result.id}`);
-        router.refresh();
+      } else if (result.id) {
+        window.location.assign(`/customers/${result.id}`);
+        return;
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not save the customer. Please try again.";

@@ -51,8 +51,8 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
   return (
     <div className="space-y-5">
       <PageHeader
-        title={`Receipt ${payment.receiptNumber}`}
-        description={`${customer.fullName} · loan ${loan.reference}`}
+        title={customer.fullName}
+        description={`Loan No: ${loan.reference} · Receipt ${payment.receiptNumber}`}
         actions={
           <>
             <Button asChild variant="ghost" size="sm">
@@ -136,7 +136,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Customer</p>
-                <Link href={`/customers/${customer.id}`} className="font-medium hover:underline">
+                <Link href={`/customers/${customer.id}`} className="text-base font-semibold hover:underline">
                   {customer.fullName}
                 </Link>
                 <p className="num text-xs text-muted-foreground">{customer.code}</p>
@@ -145,8 +145,8 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
               </div>
               <div>
                 <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Loan</p>
-                <Link href={`/loans/${loan.id}`} className="font-medium hover:underline">
-                  {loan.reference}
+                <Link href={`/loans/${loan.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline">
+                  Loan No: {loan.reference}
                 </Link>
                 {isVatti ? (
                   <>

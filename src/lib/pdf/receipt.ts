@@ -150,7 +150,7 @@ export async function buildReceiptPdf(data: ReceiptPdfData, settings: AppSetting
     doc.save().roundedRect(left + halfWidth + 16, y, halfWidth, 86, 6).lineWidth(0.8).strokeColor(PDF_COLORS.line).stroke().restore();
 
     doc.font("Body").fontSize(7.5).fillColor(PDF_COLORS.muted).text("CUSTOMER", left + 12, y + 12, { lineBreak: false });
-    doc.font("Heading").fontSize(10).fillColor(PDF_COLORS.ink).text(data.customer.fullName, left + 12, y + 24, {
+    doc.font("Heading").fontSize(11).fillColor(PDF_COLORS.ink).text(data.customer.fullName, left + 12, y + 24, {
       width: halfWidth - 24,
       lineBreak: false,
       ellipsis: true,
@@ -165,10 +165,10 @@ export async function buildReceiptPdf(data: ReceiptPdfData, settings: AppSetting
 
     doc.font("Body").fontSize(7.5).fillColor(PDF_COLORS.muted).text("LOAN ACCOUNT", left + halfWidth + 28, y + 12, { lineBreak: false });
     doc
-      .font("Heading")
-      .fontSize(10)
+      .font("Body")
+      .fontSize(9)
       .fillColor(PDF_COLORS.ink)
-      .text(`${data.loan.reference} (${LOAN_CATEGORY_LABELS[category] ?? category})`, left + halfWidth + 28, y + 24, {
+      .text(`Loan No: ${data.loan.reference} (${LOAN_CATEGORY_LABELS[category] ?? category})`, left + halfWidth + 28, y + 24, {
         width: halfWidth - 24,
         lineBreak: false,
       });

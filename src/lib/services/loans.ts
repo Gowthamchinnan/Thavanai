@@ -1,5 +1,5 @@
 import { prisma, withDbRetry } from "@/lib/db";
-import type { Loan, LoanCategory, LoanFrequency, LoanStatus, Prisma } from "@prisma/client";
+import { Prisma, type Loan, type LoanCategory, type LoanFrequency, type LoanStatus } from "@prisma/client";
 import { D, money, sumMoney } from "@/lib/money";
 import { computeInstallmentStatus, installmentOutstanding } from "@/lib/installments";
 import { buildSchedule } from "@/lib/schedule";
@@ -8,7 +8,7 @@ import { buildWeeklyInterestSchedule } from "@/lib/run-vati-engine";
 import { formatLoanReference, temporaryReference } from "@/lib/references";
 import { getIndiaTodayISO, isoToUtcMidnight, type ISODate } from "@/lib/dates";
 import { writeAudit } from "@/lib/audit";
-import type { LoanInput } from "@/lib/validation";
+import type { LoanInput, LoanUpdateInput } from "@/lib/validation";
 import { paymentBreakdownByLoan, outstandingFrom } from "@/lib/services/balances";
 import { syncInstallmentStatuses } from "@/lib/services/status-sync";
 
@@ -469,6 +469,302 @@ export async function writeOffLoan(
         });
       }),
     { context: "writeOffLoan" },
+  );
+}
+
+export async function updateLoan(
+  input: LoanUpdateInput,
+  adminId: string,
+  ipAddress?: string | null,
+): Promise<Loan> {
+  const today = getIndiaTodayISO();
+  const reason = input.reason.trim();
+
+  return withDbRetry(
+    () =>
+      prisma.$transaction(
+        async (tx) => {
+          const locked = await tx.$queryRaw<{ id: string }[]>`
+            SELECT "id" FROM "Loan" WHERE "id" = ${input.loanId} FOR UPDATE
+          `;
+          if (!locked[0]) throw new ServiceError("Loan not found.");
+
+          const loan = await tx.loan.findUnique({ where: { id: input.loanId } });
+          if (!loan) throw new ServiceError("Loan not found.");
+
+          const postedPaymentsCount = await tx.payment.count({
+            where: { loanId: loan.id, status: "POSTED" },
+          });
+          const canEditFinancials =
+            postedPaymentsCount === 0 && (loan.status === "DRAFT" || loan.status === "ACTIVE");
+
+          const existingStartDate = loan.startDate.toISOString().slice(0, 10);
+          const existingFirstDue = loan.firstDueDate ? loan.firstDueDate.toISOString().slice(0, 10) : "";
+          const existingMaturity = loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : "";
+
+          const nextNominal = input.nominalAmount ? D(input.nominalAmount) : D(loan.nominalAmount);
+          const nextDeduction = input.deductionAmount !== undefined ? D(input.deductionAmount) : D(loan.deductionAmount);
+          const nextInstallmentAmount =
+            input.installmentAmount !== undefined ? D(input.installmentAmount) : D(loan.installmentAmount);
+          const nextFrequency = input.frequency ?? loan.frequency;
+          const nextStartDate = input.startDate || existingStartDate;
+          const nextFirstDue = input.firstDueDate !== undefined ? input.firstDueDate : existingFirstDue;
+          const nextInterestRate =
+            input.interestRate !== undefined && input.interestRate !== ""
+              ? D(input.interestRate).toFixed(3)
+              : loan.interestRate
+                ? loan.interestRate.toFixed(3)
+                : null;
+          const nextInterestType = input.interestType ?? loan.interestType ?? "FLAT_SIMPLE";
+          const nextCollectionDay =
+            input.collectionDay !== undefined
+              ? input.collectionDay === ""
+                ? null
+                : Number(input.collectionDay)
+              : loan.collectionDay;
+          const nextMaturity = input.maturityDate !== undefined ? input.maturityDate : existingMaturity;
+
+          const financialChanged =
+            !nextNominal.eq(D(loan.nominalAmount)) ||
+            !nextDeduction.eq(D(loan.deductionAmount)) ||
+            nextFrequency !== loan.frequency ||
+            nextStartDate !== existingStartDate ||
+            (loan.category === "THAVANAI" &&
+              (!nextInstallmentAmount.eq(D(loan.installmentAmount)) ||
+                nextFirstDue !== existingFirstDue ||
+                (input.installmentCount !== undefined &&
+                  input.installmentCount !== "" &&
+                  Number(input.installmentCount) !== loan.installmentCount))) ||
+            (loan.category !== "THAVANAI" &&
+              (nextInterestRate !== (loan.interestRate ? loan.interestRate.toFixed(3) : null) ||
+                nextInterestType !== (loan.interestType ?? "FLAT_SIMPLE") ||
+                nextCollectionDay !== loan.collectionDay ||
+                nextMaturity !== existingMaturity));
+
+          if (!canEditFinancials) {
+            if (financialChanged) {
+              throw new ServiceError(
+                "Financial terms are locked because posted payments exist or the loan is closed. Void existing payments first, or update notes and terms only.",
+              );
+            }
+
+            const updated = await tx.loan.update({
+              where: { id: loan.id },
+              data: {
+                disbursementDate: input.disbursementDate
+                  ? isoToUtcMidnight(input.disbursementDate)
+                  : loan.disbursementDate,
+                notes: input.notes !== undefined ? input.notes.trim() || null : loan.notes,
+                terms: input.terms !== undefined ? input.terms.trim() || null : loan.terms,
+              },
+            });
+
+            await writeAudit(tx, {
+              actorId: adminId,
+              action: "LOAN_METADATA_UPDATED",
+              entityType: "Loan",
+              entityId: loan.id,
+              summary: `Loan ${loan.reference} details updated: ${reason}`,
+              metadata: {
+                reason,
+                before: { notes: loan.notes, terms: loan.terms },
+                after: { notes: updated.notes, terms: updated.terms },
+              },
+              ipAddress,
+            });
+            return updated;
+          }
+
+          if (nextDeduction.gte(nextNominal)) {
+            throw new ServiceError("Deduction must be less than the loan amount.");
+          }
+          const nextNet = nextNominal.minus(nextDeduction);
+
+          let nextInstallmentCount = loan.installmentCount;
+          let thavanaiSchedule: ReturnType<typeof buildSchedule> | null = null;
+          let vattiSchedule: ReturnType<typeof buildMonthlyInterestSchedule> | null = null;
+          let runVatiSchedule: ReturnType<typeof buildWeeklyInterestSchedule> | null = null;
+
+          if (loan.category === "THAVANAI") {
+            const effectiveFirstDue = nextFirstDue || nextStartDate;
+            const amountOrInstallmentChanged =
+              !nextNominal.eq(D(loan.nominalAmount)) || !nextInstallmentAmount.eq(D(loan.installmentAmount));
+            const providedCount =
+              input.installmentCount !== undefined
+                ? parseProvidedCount(input.installmentCount)
+                : amountOrInstallmentChanged
+                  ? null
+                  : loan.installmentCount;
+
+            thavanaiSchedule = buildSchedule({
+              firstDueDate: effectiveFirstDue,
+              frequency: nextFrequency,
+              installmentAmount: money(nextInstallmentAmount),
+              totalRepayment: money(nextNominal),
+              installmentCount: providedCount,
+            });
+            if (!thavanaiSchedule.ok) {
+              throw new ServiceError(thavanaiSchedule.errors[0] ?? "The installment schedule is invalid.");
+            }
+            nextInstallmentCount = thavanaiSchedule.installmentCount;
+          } else if (loan.category === "MONTHLY_VATTI") {
+            if (!nextInterestRate || Number(nextInterestRate) <= 0) {
+              throw new ServiceError("Interest percentage is required.");
+            }
+            if (nextMaturity && nextMaturity < nextStartDate) {
+              throw new ServiceError("Maturity date cannot be before the start date.");
+            }
+            vattiSchedule = buildMonthlyInterestSchedule({
+              startDate: nextStartDate,
+              principal: money(nextNominal),
+              rate: nextInterestRate,
+              method: nextInterestType,
+              collectionDay: nextCollectionDay,
+              maturityDate: nextMaturity || null,
+            });
+            if (!vattiSchedule.ok) {
+              throw new ServiceError(vattiSchedule.errors[0] ?? "The interest schedule is invalid.");
+            }
+            nextInstallmentCount = vattiSchedule.rows.length;
+          } else {
+            if (!nextInterestRate || Number(nextInterestRate) <= 0) {
+              throw new ServiceError("Interest percentage is required.");
+            }
+            if (nextMaturity && nextMaturity < nextStartDate) {
+              throw new ServiceError("Maturity date cannot be before the start date.");
+            }
+            runVatiSchedule = buildWeeklyInterestSchedule({
+              startDate: nextStartDate,
+              principal: money(nextNominal),
+              rate: nextInterestRate,
+              method: nextInterestType,
+              collectionDay: nextCollectionDay,
+              maturityDate: nextMaturity || null,
+            });
+            if (!runVatiSchedule.ok) {
+              throw new ServiceError(runVatiSchedule.errors[0] ?? "The interest schedule is invalid.");
+            }
+            nextInstallmentCount = runVatiSchedule.rows.length;
+          }
+
+          const updated = await tx.loan.update({
+            where: { id: loan.id },
+            data: {
+              nominalAmount: money(nextNominal),
+              deductionAmount: money(nextDeduction),
+              netDisbursed: money(nextNet),
+              totalRepayment: money(nextNominal),
+              installmentAmount: loan.category === "THAVANAI" ? money(nextInstallmentAmount) : "0.00",
+              installmentCount: nextInstallmentCount,
+              frequency: loan.category === "THAVANAI" ? nextFrequency : loan.category === "WEEKLY_RUN_VATI" ? "WEEKLY" : "MONTHLY",
+              startDate: isoToUtcMidnight(nextStartDate),
+              firstDueDate: loan.category === "THAVANAI" ? isoToUtcMidnight(nextFirstDue || nextStartDate) : null,
+              disbursementDate: input.disbursementDate
+                ? isoToUtcMidnight(input.disbursementDate)
+                : loan.disbursementDate,
+              interestRate: nextInterestRate,
+              interestType: nextInterestType,
+              collectionDay: nextCollectionDay,
+              maturityDate: nextMaturity ? isoToUtcMidnight(nextMaturity) : null,
+              notes: input.notes !== undefined ? input.notes.trim() || null : loan.notes,
+              terms: input.terms !== undefined ? input.terms.trim() || null : loan.terms,
+            },
+          });
+
+          if (loan.status === "ACTIVE") {
+            if (loan.category === "THAVANAI" && thavanaiSchedule) {
+              await tx.installment.deleteMany({ where: { loanId: loan.id } });
+              await tx.installment.createMany({
+                data: thavanaiSchedule.rows.map((row) => ({
+                  loanId: loan.id,
+                  sequence: row.sequence,
+                  dueDate: isoToUtcMidnight(row.dueDate),
+                  scheduledAmount: row.scheduledAmount,
+                  paidAmount: "0.00",
+                  status: computeInstallmentStatus({
+                    dueDate: row.dueDate,
+                    scheduledAmount: row.scheduledAmount,
+                    paidAmount: "0",
+                    today,
+                  }),
+                })),
+              });
+            } else if (loan.category === "MONTHLY_VATTI" && vattiSchedule) {
+              await tx.interestPeriod.deleteMany({ where: { loanId: loan.id } });
+              await tx.interestPeriod.createMany({
+                data: vattiSchedule.rows.map((row) => ({
+                  loanId: loan.id,
+                  sequence: row.sequence,
+                  fromDate: isoToUtcMidnight(row.fromDate),
+                  dueDate: isoToUtcMidnight(row.dueDate),
+                  principalBase: row.principalBase,
+                  interestRate: row.interestRate,
+                  scheduledAmount: row.scheduledAmount,
+                  paidAmount: "0.00",
+                  status: computeInterestPeriodStatus({
+                    dueDate: row.dueDate,
+                    scheduledAmount: row.scheduledAmount,
+                    paidAmount: "0",
+                    today,
+                  }),
+                })),
+              });
+            } else if (loan.category === "WEEKLY_RUN_VATI" && runVatiSchedule) {
+              await tx.interestPeriod.deleteMany({ where: { loanId: loan.id } });
+              await tx.interestPeriod.createMany({
+                data: runVatiSchedule.rows.map((row) => ({
+                  loanId: loan.id,
+                  sequence: row.sequence,
+                  fromDate: isoToUtcMidnight(row.fromDate),
+                  dueDate: isoToUtcMidnight(row.dueDate),
+                  principalBase: row.principalBase,
+                  interestRate: row.interestRate,
+                  scheduledAmount: row.scheduledAmount,
+                  paidAmount: "0.00",
+                  status: computeInterestPeriodStatus({
+                    dueDate: row.dueDate,
+                    scheduledAmount: row.scheduledAmount,
+                    paidAmount: "0",
+                    today,
+                  }),
+                })),
+              });
+            }
+          }
+
+          await writeAudit(tx, {
+            actorId: adminId,
+            action: "LOAN_UPDATED",
+            entityType: "Loan",
+            entityId: loan.id,
+            summary: `Loan ${loan.reference} corrected: ${reason}`,
+            metadata: {
+              reason,
+              before: {
+                nominalAmount: money(loan.nominalAmount),
+                deductionAmount: money(loan.deductionAmount),
+                installmentAmount: money(loan.installmentAmount),
+                installmentCount: loan.installmentCount,
+                frequency: loan.frequency,
+                interestRate: loan.interestRate?.toString() ?? null,
+              },
+              after: {
+                nominalAmount: money(updated.nominalAmount),
+                deductionAmount: money(updated.deductionAmount),
+                installmentAmount: money(updated.installmentAmount),
+                installmentCount: updated.installmentCount,
+                frequency: updated.frequency,
+                interestRate: updated.interestRate?.toString() ?? null,
+              },
+            },
+            ipAddress,
+          });
+
+          return updated;
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+      ),
+    { context: "updateLoan" },
   );
 }
 

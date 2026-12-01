@@ -11,7 +11,6 @@ import {
   Percent,
   ReceiptIndianRupee,
   ShieldCheck,
-  Wallet,
 } from "lucide-react";
 import type {
   PublicScheduleRow,

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -12,7 +13,12 @@ import {
   DialogTitle,
   DialogTrigger,
 } from "@/components/ui/dialog";
-import { CustomerForm } from "@/components/forms/customer-form";
+import { RoyalLoader } from "@/components/shared/royal-loader";
+
+const CustomerForm = dynamic(
+  () => import("@/components/forms/customer-form").then((m) => m.CustomerForm),
+  { loading: () => <RoyalLoader compact label="Loading customer form…" /> },
+);
 
 export interface CustomerCreateDialogProps {
   trigger?: React.ReactNode;
@@ -76,7 +82,6 @@ export function CustomerCreateDialog({
           {open && (
             <CustomerForm
               mode="create"
-              isDialog={true}
               onSuccess={handleSuccess}
               onCancel={() => setOpen(false)}
             />

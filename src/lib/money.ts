@@ -60,3 +60,19 @@ export function percent(part: MoneyInput, total: MoneyInput): number {
   if (t.lte(0)) return 0;
   return Number(D(part).div(t).times(100).toFixed(1));
 }
+
+/**
+ * Formats an applicable installment or due amount as a clean numeric placeholder
+ * (e.g. "1500.00" -> "1500", "1250.50" -> "1250.50"). Returns "" if zero/invalid.
+ */
+export function formatInstallmentPlaceholder(value?: MoneyInput | null): string {
+  if (value === null || value === undefined || value === "") return "";
+  try {
+    const d = D(value);
+    if (!d.isFinite() || d.lte(0)) return "";
+    const fixed = d.toFixed(2);
+    return fixed.endsWith(".00") ? fixed.slice(0, -3) : fixed;
+  } catch {
+    return "";
+  }
+}

@@ -152,8 +152,7 @@ export default async function LoansPage({
               <table className="w-full text-sm">
                 <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wide text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-3 text-left">Loan</th>
-                    <th className="px-4 py-3 text-left">Customer</th>
+                    <th className="px-4 py-3 text-left">Customer / Loan No</th>
                     <th className="px-4 py-3 text-left">Category</th>
                     <th className="px-4 py-3 text-left">Status</th>
                     <th className="px-4 py-3 text-right">Disbursed</th>
@@ -167,22 +166,15 @@ export default async function LoansPage({
                 <tbody className="divide-y divide-border">
                   {result.items.map((loan) => (
                     <tr key={loan.id} className="hover:bg-muted/30">
-                      <td className="px-4 py-3 font-medium">
-                        <Link href={`/loans/${loan.id}`} className="hover:underline">
-                          {loan.reference}
-                        </Link>
-                        <p className="text-[11px] text-muted-foreground">
-                          {FREQUENCY_LABELS[loan.frequency] ?? loan.frequency}
-                          {loan.installmentCount ? ` · ${loan.installmentCount} inst.` : ""}
-                        </p>
-                      </td>
                       <td className="px-4 py-3">
-                        <Link href={`/customers/${loan.customer.id}`} className="hover:underline">
+                        <Link href={`/loans/${loan.id}`} className="font-semibold text-foreground hover:underline">
                           {loan.customer.fullName}
                         </Link>
-                        <p className="text-[11px] text-muted-foreground">
-                          {loan.customer.code} · {loan.customer.mobile}
+                        <p className="text-xs text-muted-foreground">
+                          Loan No: {loan.reference} · {FREQUENCY_LABELS[loan.frequency] ?? loan.frequency}
+                          {loan.installmentCount ? ` · ${loan.installmentCount} inst.` : ""}
                         </p>
+                        <p className="num text-[11px] text-muted-foreground">{loan.customer.mobile}</p>
                       </td>
                       <td className="px-4 py-3">
                         <LoanCategoryBadge category={loan.category} />
@@ -205,9 +197,16 @@ export default async function LoansPage({
                         )}
                       </td>
                       <td className="px-4 py-3 text-right">
-                        <Button asChild variant="outline" size="sm">
-                          <Link href={`/loans/${loan.id}`}>View</Link>
-                        </Button>
+                        <div className="flex items-center justify-end gap-1.5">
+                          {loan.status === "ACTIVE" ? (
+                            <Button asChild size="sm">
+                              <Link href={`/loans/${loan.id}?pay=1`}>Pay</Link>
+                            </Button>
+                          ) : null}
+                          <Button asChild variant="outline" size="sm">
+                            <Link href={`/loans/${loan.id}`}>View</Link>
+                          </Button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -220,13 +219,13 @@ export default async function LoansPage({
             {result.items.map((loan) => (
               <Link key={loan.id} href={`/loans/${loan.id}`} className="card-surface block p-4 transition-colors hover:bg-muted/30">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <p className="font-semibold text-foreground">{loan.reference}</p>
+                  <div className="min-w-0">
+                    <p className="truncate font-semibold text-foreground">{loan.customer.fullName}</p>
                     <p className="text-xs text-muted-foreground">
-                      {loan.customer.fullName} · {loan.customer.mobile}
+                      Loan No: {loan.reference} · {loan.customer.mobile}
                     </p>
                   </div>
-                  <div className="flex items-center gap-1.5">
+                  <div className="flex shrink-0 items-center gap-1.5">
                     <LoanCategoryBadge category={loan.category} />
                     <LoanStatusBadge status={loan.status} />
                   </div>

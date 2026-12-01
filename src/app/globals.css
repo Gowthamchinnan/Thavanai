@@ -126,3 +126,24 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   opacity: 0.6;
   cursor: pointer;
 }
+
+@keyframes royal-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.royal-ring {
+  animation: royal-spin 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  .royal-ring,
+  .animate-pulse,
+  .animate-spin {
+    animation: none !important;
+  }
+}

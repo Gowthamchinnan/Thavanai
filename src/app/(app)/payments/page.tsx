@@ -80,8 +80,8 @@ export default async function PaymentsPage({
       </div>
 
       <Card className="mb-4 p-4">
-        <form method="get" className="flex flex-col gap-3 lg:flex-row lg:items-end">
-          <div className="flex-1 space-y-1.5">
+        <form method="get" className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
+          <div className="min-w-[220px] flex-1 space-y-1.5">
             <label htmlFor="payment-search" className="text-xs font-medium text-muted-foreground">
               Search
             </label>
@@ -173,10 +173,9 @@ export default async function PaymentsPage({
               <table className="w-full text-sm">
                 <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wide text-muted-foreground">
                   <tr>
-                    <th className="px-4 py-3 text-left">Receipt</th>
-                    <th className="px-4 py-3 text-left">Category</th>
                     <th className="px-4 py-3 text-left">Customer</th>
-                    <th className="px-4 py-3 text-left">Loan</th>
+                    <th className="px-4 py-3 text-left">Loan / Receipt</th>
+                    <th className="px-4 py-3 text-left">Category</th>
                     <th className="px-4 py-3 text-left">Paid at</th>
                     <th className="px-4 py-3 text-right">Amount</th>
                     <th className="px-4 py-3 text-left">Mode</th>
@@ -188,23 +187,23 @@ export default async function PaymentsPage({
                   {result.items.map((payment) => (
                     <tr key={payment.id} className={payment.status === "VOIDED" ? "text-muted-foreground opacity-70" : undefined}>
                       <td className="px-4 py-3">
-                        <Link href={`/payments/${payment.id}`} className="num text-xs font-semibold hover:underline">
-                          {payment.receiptNumber}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3">
-                        <LoanCategoryBadge category={payment.loan.category} className="text-[10px]" />
-                      </td>
-                      <td className="px-4 py-3">
-                        <Link href={`/customers/${payment.customer.id}`} className="hover:underline">
+                        <Link href={`/customers/${payment.customer.id}`} className="font-semibold text-foreground hover:underline">
                           {payment.customer.fullName}
                         </Link>
                         <p className="num text-[11px] text-muted-foreground">{payment.customer.mobile}</p>
                       </td>
                       <td className="px-4 py-3">
-                        <Link href={`/loans/${payment.loan.id}`} className="text-xs font-medium hover:underline">
-                          {payment.loan.reference}
+                        <Link href={`/loans/${payment.loan.id}`} className="text-xs font-medium text-foreground/80 hover:underline">
+                          Loan No: {payment.loan.reference}
                         </Link>
+                        <p>
+                          <Link href={`/payments/${payment.id}`} className="num text-[11px] text-muted-foreground hover:underline">
+                            Receipt: {payment.receiptNumber}
+                          </Link>
+                        </p>
+                      </td>
+                      <td className="px-4 py-3">
+                        <LoanCategoryBadge category={payment.loan.category} className="text-[10px]" />
                       </td>
                       <td className="px-4 py-3 text-xs">{formatDateTimeIndia(payment.paidAt)}</td>
                       <td className={`num px-4 py-3 text-right font-semibold ${payment.status === "VOIDED" ? "line-through text-muted-foreground" : ""}`}>
@@ -235,13 +234,15 @@ export default async function PaymentsPage({
             {result.items.map((payment) => (
               <Link key={payment.id} href={`/payments/${payment.id}`} className="card-surface block p-4 hover:bg-muted/30">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <p className="num text-xs font-semibold">{payment.receiptNumber}</p>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-foreground">{payment.customer.fullName}</p>
+                    <p className="num text-xs text-muted-foreground">
+                      Loan No: {payment.loan.reference} · {payment.customer.mobile}
+                    </p>
+                    <div className="mt-1 flex items-center gap-2">
+                      <span className="num text-[11px] text-muted-foreground">{payment.receiptNumber}</span>
                       <LoanCategoryBadge category={payment.loan.category} className="text-[10px]" />
                     </div>
-                    <p className="mt-0.5 text-sm font-medium">{payment.customer.fullName}</p>
-                    <p className="num text-[11px] text-muted-foreground">{payment.customer.mobile}</p>
                   </div>
                   <PaymentStatusBadge status={payment.status} />
                 </div>

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { prisma, withDbRetry } from "@/lib/db";
 import { Prisma } from "@prisma/client";
 import type { LoanCategory, PaymentMode, PaymentStatus } from "@prisma/client";
@@ -9,7 +10,7 @@ import { calculateWeeklyInterest } from "@/lib/run-vati-engine";
 import { formatReceiptNumber, temporaryReference } from "@/lib/references";
 import { getIndiaTodayISO, indiaDayRangeUTC, indiaLocalInputToDate, isValidISODate } from "@/lib/dates";
 import { writeAudit } from "@/lib/audit";
-import type { PaymentInput } from "@/lib/validation";
+import type { CorrectPaymentInput, PaymentInput } from "@/lib/validation";
 import { ServiceError } from "@/lib/services/loans";
 import { outstandingFrom } from "@/lib/services/balances";
 
@@ -25,6 +26,481 @@ export type RecordPaymentResult =
   | { ok: false; message: string };
 
 const FUTURE_TOLERANCE_MS = 5 * 60_000;
+
+export type CorrectPaymentResult =
+  | {
+      ok: true;
+      originalPaymentId: string;
+      newPaymentId: string;
+      newReceiptNumber: string;
+      outstandingAfter: string;
+    }
+  | { ok: false; message: string };
+
+async function postPaymentInTx(
+  tx: Prisma.TransactionClient,
+  input: PaymentInput,
+  paidAt: Date,
+  amount: ReturnType<typeof D>,
+  idempotencyKey: string,
+  adminId: string,
+  options: { skipAudit?: boolean; ipAddress?: string | null } = {},
+) {
+  const today = getIndiaTodayISO();
+  const receiptYear = Number(getIndiaTodayISO(paidAt).slice(0, 4));
+
+  const locked = await tx.$queryRaw<{ id: string; status: string; category: string }[]>`
+    SELECT "id", "status"::text AS "status", "category"::text AS "category" FROM "Loan" WHERE "id" = ${input.loanId} FOR UPDATE
+  `;
+  if (!locked[0]) throw new ServiceError("Loan not found.");
+  if (locked[0].status !== "ACTIVE") {
+    throw new ServiceError("Payments can only be recorded against an active loan.");
+  }
+
+  const loan = await tx.loan.findUnique({
+    where: { id: input.loanId },
+    include: {
+      installments: { orderBy: { sequence: "asc" } },
+      interestPeriods: { orderBy: { sequence: "asc" } },
+      customer: true,
+    },
+  });
+  if (!loan) throw new ServiceError("Loan not found.");
+
+  if (loan.category === "THAVANAI") {
+    const outstanding = sumMoney(
+      loan.installments.map((i) => D(i.scheduledAmount).minus(D(i.paidAmount))),
+    );
+    if (amount.gt(outstanding)) {
+      throw new ServiceError(
+        `Payment of ₹${money(amount)} exceeds the outstanding balance of ₹${money(outstanding)}. Overpayments are not accepted.`,
+      );
+    }
+
+    const allocation = allocateToInstallments(
+      money(amount),
+      loan.installments.map((i) => ({
+        id: i.id,
+        sequence: i.sequence,
+        dueDate: i.dueDate.toISOString().slice(0, 10),
+        scheduledAmount: money(i.scheduledAmount),
+        paidAmount: money(i.paidAmount),
+      })),
+    );
+    if (D(allocation.unallocated).gt(0)) {
+      throw new ServiceError("The payment could not be fully allocated to outstanding installments.");
+    }
+
+    const payment = await tx.payment.create({
+      data: {
+        receiptNumber: temporaryReference("RCPT"),
+        loanId: loan.id,
+        customerId: loan.customerId,
+        amount: money(amount),
+        principalAmount: money(amount),
+        interestAmount: "0.00",
+        previousPrincipal: money(outstanding),
+        newPrincipal: money(outstanding.minus(amount)),
+        previousInterest: "0.00",
+        newInterest: "0.00",
+        paidAt,
+        mode: input.mode,
+        notes: input.notes?.trim() || null,
+        idempotencyKey,
+        createdById: adminId,
+      },
+    });
+
+    const receiptNumber = formatReceiptNumber(payment.seq, receiptYear);
+    await tx.payment.update({ where: { id: payment.id }, data: { receiptNumber } });
+
+    for (const alloc of allocation.allocations) {
+      const installment = loan.installments.find((i) => i.id === alloc.installmentId);
+      if (!installment) continue;
+      const newPaid = D(installment.paidAmount).plus(D(alloc.amount));
+      await tx.paymentAllocation.create({
+        data: {
+          paymentId: payment.id,
+          installmentId: installment.id,
+          amount: alloc.amount,
+        },
+      });
+      await tx.installment.update({
+        where: { id: installment.id },
+        data: {
+          paidAmount: money(newPaid),
+          status: computeInstallmentStatus({
+            dueDate: installment.dueDate.toISOString().slice(0, 10),
+            scheduledAmount: installment.scheduledAmount,
+            paidAmount: newPaid,
+            today,
+          }),
+        },
+      });
+    }
+
+    const newCollected = sumMoney(loan.installments.map((i) => i.paidAmount)).plus(amount);
+    const completed = newCollected.gte(D(loan.totalRepayment));
+    if (completed) {
+      await tx.loan.update({ where: { id: loan.id }, data: { status: "COMPLETED", closedAt: new Date() } });
+    }
+
+    if (!options.skipAudit) {
+      await writeAudit(tx, {
+        actorId: adminId,
+        action: "PAYMENT_RECORDED",
+        entityType: "Payment",
+        entityId: payment.id,
+        summary: `Payment ${receiptNumber} of ₹${money(amount)} recorded for loan ${loan.reference}`,
+        metadata: {
+          loanId: loan.id,
+          receiptNumber,
+          amount: money(amount),
+          mode: input.mode,
+          paidAt: paidAt.toISOString(),
+          allocations: allocation.allocations.map((a) => ({ sequence: a.sequence, amount: a.amount })),
+          completed,
+        },
+        ipAddress: options.ipAddress,
+      });
+    }
+
+    return {
+      ok: true as const,
+      paymentId: payment.id,
+      receiptNumber,
+      duplicate: false,
+      completed,
+      outstandingAfter: outstandingFrom(loan.totalRepayment, newCollected),
+      loanReference: loan.reference,
+    };
+  }
+
+  // MONTHLY_VATTI or WEEKLY_RUN_VATI
+  const postedPayments = await tx.payment.findMany({
+    where: { loanId: loan.id, status: "POSTED" },
+    select: { principalAmount: true, interestAmount: true },
+  });
+  const currentPrincipalPaid = sumMoney(postedPayments.map((p) => p.principalAmount));
+  const currentRemainingPrincipal = D(loan.nominalAmount).minus(currentPrincipalPaid);
+
+  const openPeriods = loan.interestPeriods
+    .filter((p) => D(p.paidAmount).lt(D(p.scheduledAmount)))
+    .map((p) => ({
+      id: p.id,
+      sequence: p.sequence,
+      dueDate: p.dueDate.toISOString().slice(0, 10),
+      scheduledAmount: money(p.scheduledAmount),
+      paidAmount: money(p.paidAmount),
+    }));
+
+  const totalPendingInterest = sumMoney(openPeriods.map((p) => D(p.scheduledAmount).minus(D(p.paidAmount))));
+
+  let principalPortion = D(0);
+  let interestPortion = D(0);
+
+  if (input.paymentType === "FULL_SETTLEMENT") {
+    interestPortion = totalPendingInterest;
+    principalPortion = currentRemainingPrincipal;
+  } else if (input.paymentType === "INTEREST_ONLY") {
+    interestPortion = amount;
+    principalPortion = D(0);
+  } else if (input.paymentType === "PRINCIPAL_ONLY") {
+    principalPortion = amount;
+    interestPortion = D(0);
+  } else if (
+    input.interestAmount &&
+    input.principalAmount &&
+    (D(input.interestAmount).gt(0) || D(input.principalAmount).gt(0))
+  ) {
+    interestPortion = D(input.interestAmount);
+    principalPortion = D(input.principalAmount);
+  } else if (input.interestAmount && D(input.interestAmount).gt(0)) {
+    interestPortion = D(input.interestAmount);
+    principalPortion = D(0);
+  } else if (input.principalAmount && D(input.principalAmount).gt(0)) {
+    principalPortion = D(input.principalAmount);
+    interestPortion = D(0);
+  } else {
+    if (amount.eq(currentRemainingPrincipal.plus(totalPendingInterest))) {
+      interestPortion = totalPendingInterest;
+      principalPortion = currentRemainingPrincipal;
+    } else if (amount.lte(totalPendingInterest)) {
+      interestPortion = amount;
+      principalPortion = D(0);
+    } else {
+      interestPortion = totalPendingInterest;
+      principalPortion = amount.minus(totalPendingInterest);
+    }
+  }
+
+  if (principalPortion.gt(currentRemainingPrincipal)) {
+    throw new ServiceError(
+      `Principal payment of ₹${money(principalPortion)} exceeds remaining principal of ₹${money(currentRemainingPrincipal)}.`,
+    );
+  }
+
+  const newRemainingPrincipal = currentRemainingPrincipal.minus(principalPortion);
+
+  let interestAllocationResults: { interestPeriodId: string; sequence: number; amount: string }[] = [];
+  if (interestPortion.gt(0)) {
+    const allocation = allocateInterestToPeriods(interestPortion, openPeriods);
+    interestAllocationResults = allocation.allocations;
+  }
+
+  const previousInterest = money(totalPendingInterest);
+  const newInterest = money(totalPendingInterest.minus(interestPortion).clamp(0, Infinity));
+
+  const payment = await tx.payment.create({
+    data: {
+      receiptNumber: temporaryReference("RCPT"),
+      loanId: loan.id,
+      customerId: loan.customerId,
+      amount: money(amount),
+      principalAmount: money(principalPortion),
+      interestAmount: money(interestPortion),
+      previousPrincipal: money(currentRemainingPrincipal),
+      newPrincipal: money(newRemainingPrincipal),
+      previousInterest,
+      newInterest,
+      paidAt,
+      mode: input.mode,
+      notes: input.notes?.trim() || null,
+      idempotencyKey,
+      createdById: adminId,
+    },
+  });
+
+  const receiptNumber = formatReceiptNumber(payment.seq, receiptYear);
+  await tx.payment.update({ where: { id: payment.id }, data: { receiptNumber } });
+
+  for (const alloc of interestAllocationResults) {
+    const period = loan.interestPeriods.find((p) => p.id === alloc.interestPeriodId);
+    if (!period) continue;
+    const newPaid = D(period.paidAmount).plus(D(alloc.amount));
+    await tx.interestAllocation.create({
+      data: {
+        paymentId: payment.id,
+        interestPeriodId: period.id,
+        amount: alloc.amount,
+      },
+    });
+    await tx.interestPeriod.update({
+      where: { id: period.id },
+      data: {
+        paidAmount: money(newPaid),
+        status: computeInterestPeriodStatus({
+          dueDate: period.dueDate.toISOString().slice(0, 10),
+          scheduledAmount: period.scheduledAmount,
+          paidAmount: newPaid,
+          today,
+        }),
+      },
+    });
+  }
+
+  if (loan.interestType === "REDUCING_BALANCE" && principalPortion.gt(0)) {
+    const futurePeriods = loan.interestPeriods.filter(
+      (p) => p.dueDate.toISOString().slice(0, 10) > today && D(p.paidAmount).eq(0),
+    );
+
+    const rate = loan.interestRate?.toString() || "0";
+    for (const fp of futurePeriods) {
+      const newScheduled =
+        loan.category === "MONTHLY_VATTI"
+          ? calculateMonthlyInterest({ principal: newRemainingPrincipal, rate, method: "REDUCING_BALANCE" })
+          : calculateWeeklyInterest({ principal: newRemainingPrincipal, rate, method: "REDUCING_BALANCE" });
+
+      await tx.interestPeriod.update({
+        where: { id: fp.id },
+        data: {
+          principalBase: money(newRemainingPrincipal),
+          scheduledAmount: newScheduled,
+        },
+      });
+    }
+  }
+
+  const isCompleted = newRemainingPrincipal.lte(0) && D(newInterest).lte(0);
+  if (isCompleted) {
+    await tx.loan.update({ where: { id: loan.id }, data: { status: "COMPLETED", closedAt: new Date() } });
+  }
+
+  if (!options.skipAudit) {
+    await writeAudit(tx, {
+      actorId: adminId,
+      action: "PAYMENT_RECORDED",
+      entityType: "Payment",
+      entityId: payment.id,
+      summary: `Payment ${receiptNumber} of ₹${money(amount)} (Principal: ₹${money(principalPortion)}, Interest: ₹${money(interestPortion)}) recorded for loan ${loan.reference}`,
+      metadata: {
+        loanId: loan.id,
+        receiptNumber,
+        amount: money(amount),
+        principalAmount: money(principalPortion),
+        interestAmount: money(interestPortion),
+        newPrincipal: money(newRemainingPrincipal),
+        newInterest,
+        completed: isCompleted,
+      },
+      ipAddress: options.ipAddress,
+    });
+  }
+
+  return {
+    ok: true as const,
+    paymentId: payment.id,
+    receiptNumber,
+    duplicate: false,
+    completed: isCompleted,
+    outstandingAfter: money(newRemainingPrincipal.plus(D(newInterest))),
+    loanReference: loan.reference,
+  };
+}
+
+async function voidPaymentInTx(
+  tx: Prisma.TransactionClient,
+  paymentId: string,
+  reason: string,
+  adminId: string,
+  options: { skipAudit?: boolean; ipAddress?: string | null } = {},
+) {
+  const locked = await tx.$queryRaw<{ id: string; status: string }[]>`
+    SELECT "id", "status"::text AS "status" FROM "Payment" WHERE "id" = ${paymentId} FOR UPDATE
+  `;
+  if (!locked[0]) throw new ServiceError("Payment not found.");
+  if (locked[0].status !== "POSTED") throw new ServiceError("This payment has already been voided.");
+
+  const payment = await tx.payment.findUnique({
+    where: { id: paymentId },
+    include: {
+      loan: { include: { installments: true, interestPeriods: true } },
+      allocations: true,
+      interestAllocations: true,
+      customer: { select: { fullName: true } },
+    },
+  });
+  if (!payment) throw new ServiceError("Payment not found.");
+
+  await tx.payment.update({
+    where: { id: paymentId },
+    data: { status: "VOIDED", voidedAt: new Date(), voidReason: reason.trim() },
+  });
+  await tx.paymentReversal.create({
+    data: {
+      paymentId,
+      amount: payment.amount,
+      reason: reason.trim(),
+      reversedById: adminId,
+    },
+  });
+
+  const today = getIndiaTodayISO();
+
+  if (payment.loan.category === "THAVANAI") {
+    for (const allocation of payment.allocations) {
+      const installment = payment.loan.installments.find((i) => i.id === allocation.installmentId);
+      if (!installment) continue;
+      const subtracted = D(installment.paidAmount).minus(D(allocation.amount));
+      const newPaid = subtracted.lt(0) ? D(0) : subtracted;
+      await tx.installment.update({
+        where: { id: installment.id },
+        data: {
+          paidAmount: money(newPaid),
+          status: computeInstallmentStatus({
+            dueDate: installment.dueDate.toISOString().slice(0, 10),
+            scheduledAmount: installment.scheduledAmount,
+            paidAmount: newPaid,
+            today,
+          }),
+        },
+      });
+    }
+
+    if (payment.loan.status === "COMPLETED") {
+      const updatedInstallments = await tx.installment.findMany({
+        where: { loanId: payment.loanId },
+        select: { paidAmount: true, scheduledAmount: true },
+      });
+      const outstanding = sumMoney(
+        updatedInstallments.map((i) => D(i.scheduledAmount).minus(D(i.paidAmount))),
+      );
+      if (outstanding.gt(0)) {
+        await tx.loan.update({ where: { id: payment.loanId }, data: { status: "ACTIVE", closedAt: null } });
+      }
+    }
+  } else {
+    for (const alloc of payment.interestAllocations) {
+      const period = payment.loan.interestPeriods.find((p) => p.id === alloc.interestPeriodId);
+      if (!period) continue;
+      const subtracted = D(period.paidAmount).minus(D(alloc.amount));
+      const newPaid = subtracted.lt(0) ? D(0) : subtracted;
+      await tx.interestPeriod.update({
+        where: { id: period.id },
+        data: {
+          paidAmount: money(newPaid),
+          status: computeInterestPeriodStatus({
+            dueDate: period.dueDate.toISOString().slice(0, 10),
+            scheduledAmount: period.scheduledAmount,
+            paidAmount: newPaid,
+            today,
+          }),
+        },
+      });
+    }
+
+    if (payment.loan.interestType === "REDUCING_BALANCE" && D(payment.principalAmount).gt(0)) {
+      const remainingPayments = await tx.payment.findMany({
+        where: { loanId: payment.loanId, status: "POSTED", id: { not: paymentId } },
+        select: { principalAmount: true },
+      });
+      const restoredPaidPrincipal = sumMoney(remainingPayments.map((p) => p.principalAmount));
+      const restoredRemainingPrincipal = D(payment.loan.nominalAmount).minus(restoredPaidPrincipal);
+
+      const futurePeriods = payment.loan.interestPeriods.filter(
+        (p) => p.dueDate.toISOString().slice(0, 10) > today && D(p.paidAmount).eq(0),
+      );
+      const rate = payment.loan.interestRate?.toString() || "0";
+      for (const fp of futurePeriods) {
+        const newScheduled =
+          payment.loan.category === "MONTHLY_VATTI"
+            ? calculateMonthlyInterest({ principal: restoredRemainingPrincipal, rate, method: "REDUCING_BALANCE" })
+            : calculateWeeklyInterest({ principal: restoredRemainingPrincipal, rate, method: "REDUCING_BALANCE" });
+
+        await tx.interestPeriod.update({
+          where: { id: fp.id },
+          data: {
+            principalBase: money(restoredRemainingPrincipal),
+            scheduledAmount: newScheduled,
+          },
+        });
+      }
+    }
+
+    if (payment.loan.status === "COMPLETED") {
+      await tx.loan.update({ where: { id: payment.loanId }, data: { status: "ACTIVE", closedAt: null } });
+    }
+  }
+
+  if (!options.skipAudit) {
+    await writeAudit(tx, {
+      actorId: adminId,
+      action: "PAYMENT_VOIDED",
+      entityType: "Payment",
+      entityId: paymentId,
+      summary: `Payment ${payment.receiptNumber} of ₹${money(payment.amount)} voided: ${reason.trim()}`,
+      metadata: {
+        loanId: payment.loanId,
+        receiptNumber: payment.receiptNumber,
+        amount: money(payment.amount),
+        reason: reason.trim(),
+      },
+      ipAddress: options.ipAddress,
+    });
+  }
+
+  return payment;
+}
 
 export async function recordPayment(
   input: PaymentInput,
@@ -58,330 +534,24 @@ export async function recordPayment(
   if (amount.lte(0)) return { ok: false, message: "Payment amount must be greater than zero." };
   if (!amount.eq(D(input.amount))) return { ok: false, message: "Payment amount can have at most two decimals." };
 
-  const today = getIndiaTodayISO();
-  const receiptYear = Number(getIndiaTodayISO(paidAt).slice(0, 4));
-
   try {
     const result = await withDbRetry(
       () =>
         prisma.$transaction(
-          async (tx) => {
-        const locked = await tx.$queryRaw<{ id: string; status: string; category: string }[]>`
-          SELECT "id", "status"::text AS "status", "category"::text AS "category" FROM "Loan" WHERE "id" = ${input.loanId} FOR UPDATE
-        `;
-        if (!locked[0]) throw new ServiceError("Loan not found.");
-        if (locked[0].status !== "ACTIVE") {
-          throw new ServiceError("Payments can only be recorded against an active loan.");
-        }
-
-        const loan = await tx.loan.findUnique({
-          where: { id: input.loanId },
-          include: {
-            installments: { orderBy: { sequence: "asc" } },
-            interestPeriods: { orderBy: { sequence: "asc" } },
-            customer: true,
-          },
-        });
-        if (!loan) throw new ServiceError("Loan not found.");
-
-        if (loan.category === "THAVANAI") {
-          const outstanding = sumMoney(
-            loan.installments.map((i) => D(i.scheduledAmount).minus(D(i.paidAmount))),
-          );
-          if (amount.gt(outstanding)) {
-            throw new ServiceError(
-              `Payment of ₹${money(amount)} exceeds the outstanding balance of ₹${money(outstanding)}. Overpayments are not accepted.`,
-            );
-          }
-
-          const allocation = allocateToInstallments(
-            money(amount),
-            loan.installments.map((i) => ({
-              id: i.id,
-              sequence: i.sequence,
-              dueDate: i.dueDate.toISOString().slice(0, 10),
-              scheduledAmount: money(i.scheduledAmount),
-              paidAmount: money(i.paidAmount),
-            })),
-          );
-          if (D(allocation.unallocated).gt(0)) {
-            throw new ServiceError("The payment could not be fully allocated to outstanding installments.");
-          }
-
-          const payment = await tx.payment.create({
-            data: {
-              receiptNumber: temporaryReference("RCPT"),
-              loanId: loan.id,
-              customerId: loan.customerId,
-              amount: money(amount),
-              principalAmount: money(amount),
-              interestAmount: "0.00",
-              previousPrincipal: money(outstanding),
-              newPrincipal: money(outstanding.minus(amount)),
-              previousInterest: "0.00",
-              newInterest: "0.00",
-              paidAt,
-              mode: input.mode,
-              notes: input.notes?.trim() || null,
-              idempotencyKey,
-              createdById: adminId,
-            },
-          });
-
-          const receiptNumber = formatReceiptNumber(payment.seq, receiptYear);
-          await tx.payment.update({ where: { id: payment.id }, data: { receiptNumber } });
-
-          for (const alloc of allocation.allocations) {
-            const installment = loan.installments.find((i) => i.id === alloc.installmentId);
-            if (!installment) continue;
-            const newPaid = D(installment.paidAmount).plus(D(alloc.amount));
-            await tx.paymentAllocation.create({
-              data: {
-                paymentId: payment.id,
-                installmentId: installment.id,
-                amount: alloc.amount,
-              },
-            });
-            await tx.installment.update({
-              where: { id: installment.id },
-              data: {
-                paidAmount: money(newPaid),
-                status: computeInstallmentStatus({
-                  dueDate: installment.dueDate.toISOString().slice(0, 10),
-                  scheduledAmount: installment.scheduledAmount,
-                  paidAmount: newPaid,
-                  today,
-                }),
-              },
-            });
-          }
-
-          const newCollected = sumMoney(loan.installments.map((i) => i.paidAmount)).plus(amount);
-          const completed = newCollected.gte(D(loan.totalRepayment));
-          if (completed) {
-            await tx.loan.update({ where: { id: loan.id }, data: { status: "COMPLETED", closedAt: new Date() } });
-          }
-
-          await writeAudit(tx, {
-            actorId: adminId,
-            action: "PAYMENT_RECORDED",
-            entityType: "Payment",
-            entityId: payment.id,
-            summary: `Payment ${receiptNumber} of ₹${money(amount)} recorded for loan ${loan.reference}`,
-            metadata: {
-              loanId: loan.id,
-              receiptNumber,
-              amount: money(amount),
-              mode: input.mode,
-              paidAt: paidAt.toISOString(),
-              allocations: allocation.allocations.map((a) => ({ sequence: a.sequence, amount: a.amount })),
-              completed,
-            },
-            ipAddress,
-          });
-
-          return {
-            ok: true as const,
-            paymentId: payment.id,
-            receiptNumber,
-            duplicate: false,
-            completed,
-            outstandingAfter: outstandingFrom(loan.totalRepayment, newCollected),
-          };
-        }
-
-        // MONTHLY_VATTI or WEEKLY_RUN_VATI
-        const postedPayments = await tx.payment.findMany({
-          where: { loanId: loan.id, status: "POSTED" },
-          select: { principalAmount: true, interestAmount: true },
-        });
-        const currentPrincipalPaid = sumMoney(postedPayments.map((p) => p.principalAmount));
-        const currentRemainingPrincipal = D(loan.nominalAmount).minus(currentPrincipalPaid);
-
-        const openPeriods = loan.interestPeriods
-          .filter((p) => D(p.paidAmount).lt(D(p.scheduledAmount)))
-          .map((p) => ({
-            id: p.id,
-            sequence: p.sequence,
-            dueDate: p.dueDate.toISOString().slice(0, 10),
-            scheduledAmount: money(p.scheduledAmount),
-            paidAmount: money(p.paidAmount),
-          }));
-
-        const totalPendingInterest = sumMoney(openPeriods.map((p) => D(p.scheduledAmount).minus(D(p.paidAmount))));
-
-        let principalPortion = D(0);
-        let interestPortion = D(0);
-
-        if (input.paymentType === "FULL_SETTLEMENT") {
-          interestPortion = totalPendingInterest;
-          principalPortion = currentRemainingPrincipal;
-        } else if (input.paymentType === "INTEREST_ONLY") {
-          // Strictly interest-only payment: NEVER reduces principal
-          interestPortion = amount;
-          principalPortion = D(0);
-        } else if (input.paymentType === "PRINCIPAL_ONLY") {
-          // Strictly principal repayment: NEVER reduces interest
-          principalPortion = amount;
-          interestPortion = D(0);
-        } else if (
-          input.interestAmount &&
-          input.principalAmount &&
-          (D(input.interestAmount).gt(0) || D(input.principalAmount).gt(0))
-        ) {
-          interestPortion = D(input.interestAmount);
-          principalPortion = D(input.principalAmount);
-        } else if (input.interestAmount && D(input.interestAmount).gt(0)) {
-          interestPortion = D(input.interestAmount);
-          principalPortion = D(0);
-        } else if (input.principalAmount && D(input.principalAmount).gt(0)) {
-          principalPortion = D(input.principalAmount);
-          interestPortion = D(0);
-        } else {
-          // If no breakdown or type specified:
-          if (amount.eq(currentRemainingPrincipal.plus(totalPendingInterest))) {
-            interestPortion = totalPendingInterest;
-            principalPortion = currentRemainingPrincipal;
-          } else if (amount.lte(totalPendingInterest)) {
-            // Treat as interest-only collection
-            interestPortion = amount;
-            principalPortion = D(0);
-          } else {
-            interestPortion = totalPendingInterest;
-            principalPortion = amount.minus(totalPendingInterest);
-          }
-        }
-
-        if (principalPortion.gt(currentRemainingPrincipal)) {
-          throw new ServiceError(
-            `Principal payment of ₹${money(principalPortion)} exceeds remaining principal of ₹${money(currentRemainingPrincipal)}.`,
-          );
-        }
-
-        const newRemainingPrincipal = currentRemainingPrincipal.minus(principalPortion);
-
-        // Allocate interest to open periods
-        let interestAllocationResults: { interestPeriodId: string; sequence: number; amount: string }[] = [];
-        if (interestPortion.gt(0)) {
-          const allocation = allocateInterestToPeriods(interestPortion, openPeriods);
-          interestAllocationResults = allocation.allocations;
-        }
-
-        const previousInterest = money(totalPendingInterest);
-        const newInterest = money(totalPendingInterest.minus(interestPortion).clamp(0, Infinity));
-
-        const payment = await tx.payment.create({
-          data: {
-            receiptNumber: temporaryReference("RCPT"),
-            loanId: loan.id,
-            customerId: loan.customerId,
-            amount: money(amount),
-            principalAmount: money(principalPortion),
-            interestAmount: money(interestPortion),
-            previousPrincipal: money(currentRemainingPrincipal),
-            newPrincipal: money(newRemainingPrincipal),
-            previousInterest,
-            newInterest,
-            paidAt,
-            mode: input.mode,
-            notes: input.notes?.trim() || null,
-            idempotencyKey,
-            createdById: adminId,
-          },
-        });
-
-        const receiptNumber = formatReceiptNumber(payment.seq, receiptYear);
-        await tx.payment.update({ where: { id: payment.id }, data: { receiptNumber } });
-
-        // Record interest allocations
-        for (const alloc of interestAllocationResults) {
-          const period = loan.interestPeriods.find((p) => p.id === alloc.interestPeriodId);
-          if (!period) continue;
-          const newPaid = D(period.paidAmount).plus(D(alloc.amount));
-          await tx.interestAllocation.create({
-            data: {
-              paymentId: payment.id,
-              interestPeriodId: period.id,
-              amount: alloc.amount,
-            },
-          });
-          await tx.interestPeriod.update({
-            where: { id: period.id },
-            data: {
-              paidAmount: money(newPaid),
-              status: computeInterestPeriodStatus({
-                dueDate: period.dueDate.toISOString().slice(0, 10),
-                scheduledAmount: period.scheduledAmount,
-                paidAmount: newPaid,
-                today,
-              }),
-            },
-          });
-        }
-
-        // If reducing balance and principal was repaid, recalculate future interest periods
-        if (loan.interestType === "REDUCING_BALANCE" && principalPortion.gt(0)) {
-          const futurePeriods = loan.interestPeriods.filter(
-            (p) => p.dueDate.toISOString().slice(0, 10) > today && D(p.paidAmount).eq(0),
-          );
-
-          const rate = loan.interestRate?.toString() || "0";
-          for (const fp of futurePeriods) {
-            const newScheduled =
-              loan.category === "MONTHLY_VATTI"
-                ? calculateMonthlyInterest({ principal: newRemainingPrincipal, rate, method: "REDUCING_BALANCE" })
-                : calculateWeeklyInterest({ principal: newRemainingPrincipal, rate, method: "REDUCING_BALANCE" });
-
-            await tx.interestPeriod.update({
-              where: { id: fp.id },
-              data: {
-                principalBase: money(newRemainingPrincipal),
-                scheduledAmount: newScheduled,
-              },
-            });
-          }
-        }
-
-        // Check if fully settled: principal is 0 and pending interest is 0
-        const isCompleted = newRemainingPrincipal.lte(0) && D(newInterest).lte(0);
-        if (isCompleted) {
-          await tx.loan.update({ where: { id: loan.id }, data: { status: "COMPLETED", closedAt: new Date() } });
-        }
-
-        await writeAudit(tx, {
-          actorId: adminId,
-          action: "PAYMENT_RECORDED",
-          entityType: "Payment",
-          entityId: payment.id,
-          summary: `Payment ${receiptNumber} of ₹${money(amount)} (Principal: ₹${money(principalPortion)}, Interest: ₹${money(interestPortion)}) recorded for loan ${loan.reference}`,
-          metadata: {
-            loanId: loan.id,
-            receiptNumber,
-            amount: money(amount),
-            principalAmount: money(principalPortion),
-            interestAmount: money(interestPortion),
-            newPrincipal: money(newRemainingPrincipal),
-            newInterest,
-            completed: isCompleted,
-          },
-          ipAddress,
-        });
-
-        return {
-          ok: true as const,
-          paymentId: payment.id,
-          receiptNumber,
-          duplicate: false,
-          completed: isCompleted,
-          outstandingAfter: money(newRemainingPrincipal.plus(D(newInterest))),
-        };
-      },
+          (tx) => postPaymentInTx(tx, input, paidAt, amount, idempotencyKey, adminId, { ipAddress }),
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
         ),
       { context: "recordPayment" },
     );
 
-    return result;
+    return {
+      ok: result.ok,
+      paymentId: result.paymentId,
+      receiptNumber: result.receiptNumber,
+      duplicate: result.duplicate,
+      completed: result.completed,
+      outstandingAfter: result.outstandingAfter,
+    };
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const duplicate = await prisma.payment.findUnique({
@@ -416,146 +586,110 @@ export async function voidPayment(
       () =>
         prisma.$transaction(
           async (tx) => {
-        const locked = await tx.$queryRaw<{ id: string; status: string }[]>`
-          SELECT "id", "status"::text AS "status" FROM "Payment" WHERE "id" = ${paymentId} FOR UPDATE
-        `;
-        if (!locked[0]) throw new ServiceError("Payment not found.");
-        if (locked[0].status !== "POSTED") throw new ServiceError("This payment has already been voided.");
-
-        const payment = await tx.payment.findUnique({
-          where: { id: paymentId },
-          include: {
-            loan: { include: { installments: true, interestPeriods: true } },
-            allocations: true,
-            interestAllocations: true,
-            customer: { select: { fullName: true } },
+            await voidPaymentInTx(tx, paymentId, reason, adminId, { ipAddress });
           },
-        });
-        if (!payment) throw new ServiceError("Payment not found.");
-
-        await tx.payment.update({
-          where: { id: paymentId },
-          data: { status: "VOIDED", voidedAt: new Date(), voidReason: reason.trim() },
-        });
-        await tx.paymentReversal.create({
-          data: {
-            paymentId,
-            amount: payment.amount,
-            reason: reason.trim(),
-            reversedById: adminId,
-          },
-        });
-
-        const today = getIndiaTodayISO();
-
-        if (payment.loan.category === "THAVANAI") {
-          for (const allocation of payment.allocations) {
-            const installment = payment.loan.installments.find((i) => i.id === allocation.installmentId);
-            if (!installment) continue;
-            const subtracted = D(installment.paidAmount).minus(D(allocation.amount));
-            const newPaid = subtracted.lt(0) ? D(0) : subtracted;
-            await tx.installment.update({
-              where: { id: installment.id },
-              data: {
-                paidAmount: money(newPaid),
-                status: computeInstallmentStatus({
-                  dueDate: installment.dueDate.toISOString().slice(0, 10),
-                  scheduledAmount: installment.scheduledAmount,
-                  paidAmount: newPaid,
-                  today,
-                }),
-              },
-            });
-          }
-
-          if (payment.loan.status === "COMPLETED") {
-            const updatedInstallments = await tx.installment.findMany({
-              where: { loanId: payment.loanId },
-              select: { paidAmount: true, scheduledAmount: true },
-            });
-            const outstanding = sumMoney(
-              updatedInstallments.map((i) => D(i.scheduledAmount).minus(D(i.paidAmount))),
-            );
-            if (outstanding.gt(0)) {
-              await tx.loan.update({ where: { id: payment.loanId }, data: { status: "ACTIVE", closedAt: null } });
-            }
-          }
-        } else {
-          // MONTHLY_VATTI or WEEKLY_RUN_VATI
-          // Roll back interest allocations
-          for (const alloc of payment.interestAllocations) {
-            const period = payment.loan.interestPeriods.find((p) => p.id === alloc.interestPeriodId);
-            if (!period) continue;
-            const subtracted = D(period.paidAmount).minus(D(alloc.amount));
-            const newPaid = subtracted.lt(0) ? D(0) : subtracted;
-            await tx.interestPeriod.update({
-              where: { id: period.id },
-              data: {
-                paidAmount: money(newPaid),
-                status: computeInterestPeriodStatus({
-                  dueDate: period.dueDate.toISOString().slice(0, 10),
-                  scheduledAmount: period.scheduledAmount,
-                  paidAmount: newPaid,
-                  today,
-                }),
-              },
-            });
-          }
-
-          // If principal was paid in this payment, restore principal in future reducing balance periods
-          if (payment.loan.interestType === "REDUCING_BALANCE" && D(payment.principalAmount).gt(0)) {
-            const remainingPayments = await tx.payment.findMany({
-              where: { loanId: payment.loanId, status: "POSTED", id: { not: paymentId } },
-              select: { principalAmount: true },
-            });
-            const restoredPaidPrincipal = sumMoney(remainingPayments.map((p) => p.principalAmount));
-            const restoredRemainingPrincipal = D(payment.loan.nominalAmount).minus(restoredPaidPrincipal);
-
-            const futurePeriods = payment.loan.interestPeriods.filter(
-              (p) => p.dueDate.toISOString().slice(0, 10) > today && D(p.paidAmount).eq(0),
-            );
-            const rate = payment.loan.interestRate?.toString() || "0";
-            for (const fp of futurePeriods) {
-              const newScheduled =
-                payment.loan.category === "MONTHLY_VATTI"
-                  ? calculateMonthlyInterest({ principal: restoredRemainingPrincipal, rate, method: "REDUCING_BALANCE" })
-                  : calculateWeeklyInterest({ principal: restoredRemainingPrincipal, rate, method: "REDUCING_BALANCE" });
-
-              await tx.interestPeriod.update({
-                where: { id: fp.id },
-                data: {
-                  principalBase: money(restoredRemainingPrincipal),
-                  scheduledAmount: newScheduled,
-                },
-              });
-            }
-          }
-
-          if (payment.loan.status === "COMPLETED") {
-            await tx.loan.update({ where: { id: payment.loanId }, data: { status: "ACTIVE", closedAt: null } });
-          }
-        }
-
-        await writeAudit(tx, {
-          actorId: adminId,
-          action: "PAYMENT_VOIDED",
-          entityType: "Payment",
-          entityId: paymentId,
-          summary: `Payment ${payment.receiptNumber} of ₹${money(payment.amount)} voided: ${reason.trim()}`,
-          metadata: {
-            loanId: payment.loanId,
-            receiptNumber: payment.receiptNumber,
-            amount: money(payment.amount),
-            reason: reason.trim(),
-          },
-          ipAddress,
-        });
-      },
-      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
         ),
       { context: "voidPayment" },
     );
     return { ok: true };
+  } catch (error) {
+    if (error instanceof ServiceError) return { ok: false, message: error.message };
+    throw error;
+  }
+}
+
+export async function correctPayment(
+  input: CorrectPaymentInput,
+  adminId: string,
+  ipAddress?: string | null,
+): Promise<CorrectPaymentResult> {
+  const paidAt = indiaLocalInputToDate(input.paidAt);
+  if (!paidAt) return { ok: false, message: "Enter a valid payment date and time." };
+  if (paidAt.getTime() > Date.now() + FUTURE_TOLERANCE_MS) {
+    return { ok: false, message: "Payment date cannot be in the future." };
+  }
+
+  const amount = D(input.amount).toDecimalPlaces(2);
+  if (amount.lte(0)) return { ok: false, message: "Payment amount must be greater than zero." };
+  if (!amount.eq(D(input.amount))) return { ok: false, message: "Payment amount can have at most two decimals." };
+
+  const reason = input.reason.trim();
+
+  try {
+    return await withDbRetry(
+      () =>
+        prisma.$transaction(
+          async (tx) => {
+            const original = await voidPaymentInTx(
+              tx,
+              input.paymentId,
+              `Corrected: ${reason}`,
+              adminId,
+              { skipAudit: true, ipAddress },
+            );
+
+            const replacementKey = `correction:${original.id}:${randomUUID()}`;
+            const replacement = await postPaymentInTx(
+              tx,
+              {
+                loanId: original.loanId,
+                amount: money(amount),
+                paidAt: input.paidAt,
+                mode: input.mode,
+                notes: input.notes ?? "",
+                idempotencyKey: replacementKey,
+                interestAmount: input.interestAmount ?? "0",
+                principalAmount: input.principalAmount ?? "0",
+              },
+              paidAt,
+              amount,
+              replacementKey,
+              adminId,
+              { skipAudit: true, ipAddress },
+            );
+
+            await writeAudit(tx, {
+              actorId: adminId,
+              action: "PAYMENT_CORRECTED",
+              entityType: "Payment",
+              entityId: replacement.paymentId,
+              summary: `Payment ${original.receiptNumber} (₹${money(original.amount)}) corrected to ${replacement.receiptNumber} (₹${money(amount)}): ${reason}`,
+              metadata: {
+                loanId: original.loanId,
+                loanReference: replacement.loanReference,
+                originalPaymentId: original.id,
+                originalReceiptNumber: original.receiptNumber,
+                newPaymentId: replacement.paymentId,
+                newReceiptNumber: replacement.receiptNumber,
+                reason,
+                correctedAt: new Date().toISOString(),
+                before: {
+                  amount: money(original.amount),
+                  mode: original.mode,
+                  paidAt: original.paidAt.toISOString(),
+                },
+                after: {
+                  amount: money(amount),
+                  mode: input.mode,
+                  paidAt: paidAt.toISOString(),
+                },
+              },
+              ipAddress,
+            });
+
+            return {
+              ok: true as const,
+              originalPaymentId: original.id,
+              newPaymentId: replacement.paymentId,
+              newReceiptNumber: replacement.receiptNumber,
+              outstandingAfter: replacement.outstandingAfter,
+            };
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+        ),
+      { context: "correctPayment" },
+    );
   } catch (error) {
     if (error instanceof ServiceError) return { ok: false, message: error.message };
     throw error;

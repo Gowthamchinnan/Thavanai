@@ -2,8 +2,8 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { createCustomer } from "@/lib/services/customers";
-import { createLoan, getLoanDetail } from "@/lib/services/loans";
-import { recordPayment, voidPayment, getPaymentDetail, listPayments } from "@/lib/services/payments";
+import { createLoan, getLoanDetail, updateLoan } from "@/lib/services/loans";
+import { recordPayment, voidPayment, correctPayment, getPaymentDetail, listPayments } from "@/lib/services/payments";
 import { listCollections } from "@/lib/services/collections";
 import {
   getCustomerTrackingStatus,
@@ -288,5 +288,83 @@ describe("loan and collection lifecycle", () => {
     expect(token2).not.toBe(token1);
     expect((await getPublicCustomerTracking(token1)).ok).toBe(false);
     expect((await getPublicCustomerTracking(token2)).ok).toBe(true);
+  });
+
+  it("supports partial payment, payment correction, and guarded loan updates", async () => {
+    const today = getIndiaTodayISO();
+    const freshLoan = await createLoan(
+      {
+        customerId,
+        category: "THAVANAI",
+        nominalAmount: "3000.00",
+        deductionAmount: "0.00",
+        totalRepayment: "3000.00",
+        installmentAmount: "1500.00",
+        frequency: "WEEKLY",
+        startDate: today,
+        firstDueDate: today,
+        activate: true,
+      },
+      adminId,
+    );
+
+    // 0 payments -> financial edit allowed and recalculates schedule
+    const edited = await updateLoan(
+      {
+        loanId: freshLoan.id,
+        reason: "Adjusted installment to 1000",
+        nominalAmount: "3000.00",
+        deductionAmount: "0.00",
+        installmentAmount: "1000.00",
+        frequency: "WEEKLY",
+      },
+      adminId,
+    );
+    expect(edited.installmentCount).toBe(3);
+
+    // Partial payment of 500
+    const partial = await recordPayment(
+      {
+        loanId: freshLoan.id,
+        amount: "500.00",
+        paidAt: indiaDateTimeInputNow(),
+        mode: "CASH",
+        idempotencyKey: "integration-partial-001",
+      },
+      adminId,
+    );
+    expect(partial.ok).toBe(true);
+    if (!partial.ok) return;
+
+    // Loan financial terms are now locked
+    await expect(
+      updateLoan(
+        {
+          loanId: freshLoan.id,
+          reason: "Should fail because payment exists",
+          nominalAmount: "6000.00",
+        },
+        adminId,
+      ),
+    ).rejects.toThrow(/Financial terms are locked/i);
+
+    // Correct payment from 500 to 1000
+    const corrected = await correctPayment(
+      {
+        paymentId: partial.paymentId,
+        reason: "Entered 500 instead of 1000",
+        amount: "1000.00",
+        paidAt: indiaDateTimeInputNow(),
+        mode: "UPI",
+      },
+      adminId,
+    );
+    expect(corrected.ok).toBe(true);
+    if (!corrected.ok) return;
+    expect(corrected.outstandingAfter).toBe("2000.00");
+
+    const updatedDetail = await getLoanDetail(freshLoan.id);
+    expect(updatedDetail?.stats.collected).toBe("1000.00");
+    expect(updatedDetail?.installments[0].status).toBe("PAID");
   });
 });

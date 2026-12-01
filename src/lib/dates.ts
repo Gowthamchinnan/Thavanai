@@ -81,6 +81,13 @@ export function daysBetweenISO(from: ISODate, to: ISODate): number {
   return Math.round(diff / 86_400_000);
 }
 
+export function computeDefaultFirstDueDate(startDate: ISODate, frequency: Frequency): ISODate {
+  if (!isValidISODate(startDate)) return startDate;
+  if (frequency === "DAILY") return addDaysISO(startDate, 1);
+  if (frequency === "WEEKLY") return addDaysISO(startDate, 7);
+  return addMonthsClampedISO(startDate, 1);
+}
+
 export function generateDueDates(firstDueDate: ISODate, frequency: Frequency, count: number): ISODate[] {
   const dates: ISODate[] = [];
   for (let i = 0; i < count; i += 1) {

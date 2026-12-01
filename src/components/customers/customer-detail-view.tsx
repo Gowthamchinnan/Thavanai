@@ -267,12 +267,15 @@ export function CustomerDetailView({
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        <Link href={`/loans/${loan.id}`} className="font-semibold hover:underline">
-                          {loan.reference}
-                        </Link>
                         <LoanCategoryBadge category={loan.category} />
+                        <Link href={`/loans/${loan.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline">
+                          Loan No: {loan.reference}
+                        </Link>
                       </div>
-                      <p className="mt-1 text-xs text-muted-foreground">
+                      <p className="mt-1.5 text-sm font-semibold text-foreground">
+                        {customer.fullName}
+                      </p>
+                      <p className="mt-0.5 text-xs text-muted-foreground">
                         {loan.category === "THAVANAI"
                           ? `${FREQUENCY_LABELS[loan.frequency]} · ${loan.installmentCount} × ${formatINR(loan.installmentAmount)}`
                           : loan.category === "MONTHLY_VATTI"
@@ -346,7 +349,7 @@ export function CustomerDetailView({
                     </Button>
                     {loan.status === "ACTIVE" && (
                       <Button asChild size="sm">
-                        <Link href={`/loans/${loan.id}#record`}>
+                        <Link href={`/loans/${loan.id}?pay=1`}>
                           <ReceiptIndianRupee className="h-3.5 w-3.5" /> Pay
                         </Link>
                       </Button>
@@ -391,7 +394,7 @@ export function CustomerDetailView({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {payments.map((payment) => {
-                    const isVatti = payment.loan.category === "MONTHLY_VATTI" || payment.loan.category === "WEEKLY_RUN_VATI" || payment.loan.category === "WEEKLY_RENDU_VATTI";
+                    const isVatti = payment.loan.category === "MONTHLY_VATTI" || payment.loan.category === "WEEKLY_RUN_VATI";
                     return (
                       <tr key={payment.id} className={payment.status === "VOIDED" ? "text-muted-foreground opacity-70" : undefined}>
                         <td className="px-2 py-2.5">

@@ -2,10 +2,11 @@
 
 import * as React from "react";
 import { useActionState } from "react";
-import { Loader2, LogIn } from "lucide-react";
+import { LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { RoyalInlineSpinner } from "@/components/shared/royal-loader";
 import { loginAction, type LoginState } from "@/app/actions/auth";
 
 const initialState: LoginState = {};
@@ -47,7 +48,7 @@ export function LoginForm() {
         </div>
       ) : null}
       <Button type="submit" className="w-full" disabled={pending}>
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <LogIn className="h-4 w-4" />}
+        {pending ? <RoyalInlineSpinner /> : <LogIn className="h-4 w-4" />}
         {pending ? "Signing in…" : "Sign in"}
       </Button>
     </form>

@@ -23,7 +23,7 @@ import { buildSchedule } from "@/lib/schedule";
 import { calculateMonthlyInterest, buildMonthlyInterestSchedule } from "@/lib/vatti-engine";
 import { calculateWeeklyInterest, buildWeeklyInterestSchedule } from "@/lib/run-vati-engine";
 import { D, formatINR, money } from "@/lib/money";
-import { formatDateISO, type Frequency } from "@/lib/dates";
+import { computeDefaultFirstDueDate, formatDateISO, isValidISODate, type Frequency } from "@/lib/dates";
 import { createLoanAction } from "@/app/actions/loans";
 import { LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES } from "@/lib/constants";
 
@@ -64,6 +64,7 @@ export function LoanForm({
   const [submitting, setSubmitting] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
   const submittingRef = React.useRef(false);
+  const firstDueSyncedRef = React.useRef(true);
   const [idempotencyKey, setIdempotencyKey] = React.useState(() =>
     typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `loan-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   );
@@ -79,7 +80,7 @@ export function LoanForm({
       installmentAmount: "",
       frequency: "WEEKLY",
       startDate: today,
-      firstDueDate: today,
+      firstDueDate: computeDefaultFirstDueDate(today, "WEEKLY"),
       disbursementDate: "",
       installmentCount: "",
       interestRate: initialCategory === "MONTHLY_VATTI" ? "3.0" : initialCategory === "WEEKLY_RUN_VATI" ? "2.0" : "",
@@ -190,6 +191,7 @@ export function LoanForm({
     setSubmitting(true);
     setFormError(null);
 
+    let navigating = false;
     try {
       const payload: LoanInput = { ...values, idempotencyKey };
 
@@ -220,17 +222,19 @@ export function LoanForm({
       toast.success(result.message ?? "Loan created successfully");
       if (onSuccess && result.id) {
         onSuccess(result.id);
-      } else {
-        router.push(`/loans/${result.id}`);
-        router.refresh();
+      } else if (result.id) {
+        navigating = true;
+        window.location.assign(`/loans/${result.id}`);
       }
     } catch (err) {
       const message = err instanceof Error ? err.message : "Could not create the loan. Please try again.";
       setFormError(message);
       toast.error(message);
     } finally {
-      submittingRef.current = false;
-      setSubmitting(false);
+      if (!navigating) {
+        submittingRef.current = false;
+        setSubmitting(false);
+      }
     }
   }
 
@@ -377,8 +381,28 @@ export function LoanForm({
                 <Input id="netDisbursed" value={net ? formatINR(net) : ""} placeholder="—" readOnly className="bg-muted/50 num" tabIndex={-1} />
               </FormField>
 
-              <FormField label="Loan start date" htmlFor="startDate" error={errors.startDate?.message} required>
-                <Input id="startDate" type="date" disabled={isBusy} {...register("startDate")} />
+              <FormField
+                label="Loan start date"
+                htmlFor="startDate"
+                error={errors.startDate?.message}
+                hint="Date loan was given to client (past dates allowed)."
+                required
+              >
+                <Input
+                  id="startDate"
+                  type="date"
+                  disabled={isBusy}
+                  {...register("startDate", {
+                    onChange: (event) => {
+                      const nextStart = String(event.target.value || "");
+                      if (firstDueSyncedRef.current && isValidISODate(nextStart)) {
+                        setValue("firstDueDate", computeDefaultFirstDueDate(nextStart, (frequency ?? "WEEKLY") as Frequency), {
+                          shouldValidate: formState.isSubmitted,
+                        });
+                      }
+                    },
+                  })}
+                />
               </FormField>
             </CardContent>
           </Card>
@@ -394,15 +418,46 @@ export function LoanForm({
               </CardHeader>
               <CardContent className="grid gap-5 sm:grid-cols-2">
                 <FormField label="Frequency" htmlFor="frequency" error={errors.frequency?.message} required>
-                  <SelectNative id="frequency" disabled={isBusy} {...register("frequency")}>
+                  <SelectNative
+                    id="frequency"
+                    disabled={isBusy}
+                    {...register("frequency", {
+                      onChange: (event) => {
+                        const nextFrequency = event.target.value as Frequency;
+                        if (firstDueSyncedRef.current && isValidISODate(startDate)) {
+                          setValue("firstDueDate", computeDefaultFirstDueDate(startDate, nextFrequency), {
+                            shouldValidate: formState.isSubmitted,
+                          });
+                        }
+                      },
+                    })}
+                  >
                     <option value="DAILY">Daily</option>
                     <option value="WEEKLY">Weekly</option>
                     <option value="MONTHLY">Monthly</option>
                   </SelectNative>
                 </FormField>
 
-                <FormField label="First due date" htmlFor="firstDueDate" error={errors.firstDueDate?.message} required>
-                  <Input id="firstDueDate" type="date" disabled={isBusy} {...register("firstDueDate")} />
+                <FormField
+                  label="First due date"
+                  htmlFor="firstDueDate"
+                  error={errors.firstDueDate?.message}
+                  hint="Auto-set +1 day / +1 week / +1 month from start date, or pick any client date."
+                  required
+                >
+                  <Input
+                    id="firstDueDate"
+                    type="date"
+                    disabled={isBusy}
+                    {...register("firstDueDate", {
+                      onChange: (event) => {
+                        const expected = isValidISODate(startDate)
+                          ? computeDefaultFirstDueDate(startDate, (frequency ?? "WEEKLY") as Frequency)
+                          : startDate;
+                        firstDueSyncedRef.current = event.target.value === expected;
+                      },
+                    })}
+                  />
                 </FormField>
 
                 <FormField

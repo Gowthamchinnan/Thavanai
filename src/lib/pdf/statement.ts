@@ -127,7 +127,7 @@ export async function buildStatementPdf(data: StatementPdfData, settings: AppSet
     doc.save().roundedRect(left + halfWidth + 16, y, halfWidth, 74, 6).lineWidth(0.8).strokeColor(PDF_COLORS.line).stroke().restore();
 
     doc.font("Body").fontSize(7.5).fillColor(PDF_COLORS.muted).text("CUSTOMER", left + 12, y + 10, { lineBreak: false });
-    doc.font("Heading").fontSize(10.5).fillColor(PDF_COLORS.ink).text(data.customer.fullName, left + 12, y + 22, {
+    doc.font("Heading").fontSize(11).fillColor(PDF_COLORS.ink).text(data.customer.fullName, left + 12, y + 22, {
       width: halfWidth - 24,
       lineBreak: false,
       ellipsis: true,
@@ -151,10 +151,10 @@ export async function buildStatementPdf(data: StatementPdfData, settings: AppSet
 
     doc.font("Body").fontSize(7.5).fillColor(PDF_COLORS.muted).text("LOAN ACCOUNT", left + halfWidth + 28, y + 10, { lineBreak: false });
     doc
-      .font("Heading")
-      .fontSize(10.5)
+      .font("Body")
+      .fontSize(9)
       .fillColor(PDF_COLORS.ink)
-      .text(`${data.loan.reference} · ${LOAN_STATUS_LABELS[data.loan.status] ?? data.loan.status}`, left + halfWidth + 28, y + 22, {
+      .text(`Loan No: ${data.loan.reference} · ${LOAN_STATUS_LABELS[data.loan.status] ?? data.loan.status}`, left + halfWidth + 28, y + 22, {
         width: halfWidth - 24,
         lineBreak: false,
         ellipsis: true,

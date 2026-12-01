@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
-import { DatabaseBackup, History, KeyRound, Settings2, ShieldCheck, UserRound } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, DatabaseBackup, FileEdit, History, KeyRound, Settings2, ShieldCheck, UserRound } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { getRecentAuditLogs, getSettings, listAdminAccounts } from "@/lib/services/settings";
 import { formatDateTimeIndia } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { AdminGovernanceForm, BusinessSettingsForm, PasswordForm, ProfileForm } from "@/components/forms/settings-forms";
@@ -23,8 +25,26 @@ export default async function SettingsPage() {
     <div>
       <PageHeader
         title="Settings"
-        description="Business identity, administrator access, audit history and backup guidance for this single-admin installation."
+        description="Business identity, entry corrections, administrator access, audit history and backup guidance."
       />
+
+      <Card className="mb-4">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2 text-base">
+              <FileEdit className="h-4 w-4 text-primary" /> Entry Management (Fix Wrong Entries)
+            </CardTitle>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Safely edit customer details, correct loan entries, or reverse/correct payment records with full audit history.
+            </p>
+          </div>
+          <Button asChild size="sm">
+            <Link href="/settings/entries">
+              Open Entry Management <ArrowRight className="h-4 w-4" />
+            </Link>
+          </Button>
+        </CardHeader>
+      </Card>
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>
