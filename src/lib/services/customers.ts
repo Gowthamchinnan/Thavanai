@@ -278,15 +278,31 @@ export async function updateCustomer(
             notes: input.notes?.trim() || null,
           },
         });
+        const cleanReason = input.reason?.trim() || null;
         await writeAudit(tx, {
           actorId: adminId,
           action: "CUSTOMER_UPDATED",
           entityType: "Customer",
           entityId: id,
-          summary: `Customer ${updated.code} (${updated.fullName}) updated`,
+          summary: cleanReason
+            ? `Customer ${updated.code} (${updated.fullName}) updated: ${cleanReason}`
+            : `Customer ${updated.code} (${updated.fullName}) updated`,
           metadata: {
-            before: { fullName: existing.fullName, mobile: existing.mobile },
-            after: { fullName: updated.fullName, mobile: updated.mobile },
+            ...(cleanReason ? { reason: cleanReason } : {}),
+            before: {
+              fullName: existing.fullName,
+              mobile: existing.mobile,
+              alternateMobile: existing.alternateMobile,
+              address: existing.address,
+              notes: existing.notes,
+            },
+            after: {
+              fullName: updated.fullName,
+              mobile: updated.mobile,
+              alternateMobile: updated.alternateMobile,
+              address: updated.address,
+              notes: updated.notes,
+            },
           },
           ipAddress,
         });

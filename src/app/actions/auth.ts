@@ -29,6 +29,14 @@ export async function loginAction(_previous: LoginState, formData: FormData): Pr
   if (!parsed.success) return { error: "Enter a valid email address and password." };
 
   try {
+    try {
+      const { cookies } = await import("next/headers");
+      const cookieStore = await cookies();
+      if (cookieStore.has("siva_demo_session")) {
+        cookieStore.delete("siva_demo_session");
+      }
+    } catch {}
+
     await signIn("credentials", {
       email: parsed.data.email,
       password: parsed.data.password,

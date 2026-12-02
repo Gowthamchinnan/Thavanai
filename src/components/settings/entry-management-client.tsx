@@ -4,309 +4,1017 @@ import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  CheckCircle2,
+  ArrowRight,
+  FolderOpen,
   History,
-  Loader2,
   Lock,
   Pencil,
   ReceiptIndianRupee,
+  RotateCcw,
+  Search,
   Users,
   Wallet,
 } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input, SelectNative, Textarea } from "@/components/ui/input";
-import { IndianCurrencyInput } from "@/components/ui/indian-currency-input";
+import { Input, SelectNative } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { FormField } from "@/components/forms/form-field";
 import { LoanCategoryBadge, LoanStatusBadge, PaymentStatusBadge } from "@/components/shared/status-badge";
 import { VoidPaymentButton } from "@/components/shared/void-payment-button";
+import { FREQUENCY_LABELS, PAYMENT_MODE_LABELS } from "@/lib/constants";
+import { formatDateISO } from "@/lib/dates";
 import { formatINR } from "@/lib/money";
-import { PAYMENT_MODE_LABELS } from "@/lib/constants";
-import { updateCustomerAction } from "@/app/actions/customers";
-import { updateLoanAction } from "@/app/actions/loans";
-import { correctPaymentAction } from "@/app/actions/payments";
-
-export interface EntryCustomerRow {
-  id: string;
-  code: string;
-  fullName: string;
-  mobile: string;
-  alternateMobile: string | null;
-  address: string | null;
-  notes: string | null;
-  archivedAt: string | null;
-  totalLoans: number;
-}
-
-export interface EntryLoanRow {
-  id: string;
-  reference: string;
-  category: "THAVANAI" | "MONTHLY_VATTI" | "WEEKLY_RUN_VATI";
-  status: string;
-  customerId: string;
-  customerName: string;
-  customerMobile: string;
-  nominalAmount: string;
-  deductionAmount: string;
-  installmentAmount: string;
-  installmentCount: number;
-  frequency: "DAILY" | "WEEKLY" | "MONTHLY";
-  startDate: string;
-  firstDueDate: string;
-  disbursementDate: string;
-  interestRate: string;
-  interestType: "FLAT_SIMPLE" | "REDUCING_BALANCE";
-  collectionDay: string;
-  maturityDate: string;
-  notes: string;
-  terms: string;
-  postedPaymentsCount: number;
-}
-
-export interface EntryPaymentRow {
-  id: string;
-  receiptNumber: string;
-  loanId: string;
-  loanReference: string;
-  loanCategory: string;
-  customerId: string;
-  customerName: string;
-  amount: string;
-  principalAmount: string;
-  interestAmount: string;
-  paidAtDisplay: string;
-  paidAtInput: string;
-  mode: "CASH" | "BANK_TRANSFER" | "UPI" | "OTHER";
-  status: "POSTED" | "VOIDED";
-  notes: string;
-  voidReason: string | null;
-}
-
-export interface CorrectionLogRow {
-  id: string;
-  action: string;
-  summary: string;
-  actorName: string;
-  createdAtDisplay: string;
-}
+import {
+  AUDIT_ACTION_LABELS,
+  AuditHistoryDialog,
+  CustomerEditDialog,
+  CustomerRecordsDialog,
+  LoanEditDialog,
+  PaymentCorrectDialog,
+} from "@/components/settings/entry-edit-dialogs";
+import type {
+  EntryAuditLogRow,
+  EntryCustomerRow,
+  EntryLoanRow,
+  EntryPaymentRow,
+} from "@/lib/services/entries";
 
 export function EntryManagementClient({
   initialTab,
+  initialQuery,
   customers,
   loans,
   payments,
-  correctionLogs,
+  auditLogs,
 }: {
   initialTab: "customers" | "loans" | "payments";
+  initialQuery: string;
   customers: EntryCustomerRow[];
   loans: EntryLoanRow[];
   payments: EntryPaymentRow[];
-  correctionLogs: CorrectionLogRow[];
+  auditLogs: EntryAuditLogRow[];
 }) {
   const router = useRouter();
   const [tab, setTab] = React.useState<"customers" | "loans" | "payments">(initialTab);
+  const [search, setSearch] = React.useState(initialQuery);
+
+  // Customer filters
+  const [customerStatus, setCustomerStatus] = React.useState<"ALL" | "ACTIVE" | "ARCHIVED">("ALL");
+
+  // Loan filters
+  const [loanCustomerId, setLoanCustomerId] = React.useState("ALL");
+  const [loanCategory, setLoanCategory] = React.useState("ALL");
+  const [loanStatus, setLoanStatus] = React.useState("ALL");
+
+  // Payment filters
+  const [paymentCustomerId, setPaymentCustomerId] = React.useState("ALL");
+  const [paymentLoanId, setPaymentLoanId] = React.useState("ALL");
+  const [paymentStatus, setPaymentStatus] = React.useState("ALL");
+  const [paymentFrom, setPaymentFrom] = React.useState("");
+  const [paymentTo, setPaymentTo] = React.useState("");
+
+  // Active modals
   const [editingCustomer, setEditingCustomer] = React.useState<EntryCustomerRow | null>(null);
+  const [viewingCustomer, setViewingCustomer] = React.useState<EntryCustomerRow | null>(null);
   const [editingLoan, setEditingLoan] = React.useState<EntryLoanRow | null>(null);
   const [editingPayment, setEditingPayment] = React.useState<EntryPaymentRow | null>(null);
+  const [historyTarget, setHistoryTarget] = React.useState<{
+    entityType: "Customer" | "Loan" | "Payment" | "ALL";
+    entityId: string;
+    title: string;
+  } | null>(null);
+
+  const normalizedSearch = search.trim().toLowerCase();
+
+  const filteredCustomers = React.useMemo(() => {
+    return customers.filter((c) => {
+      if (customerStatus === "ACTIVE" && c.archivedAt) return false;
+      if (customerStatus === "ARCHIVED" && !c.archivedAt) return false;
+      if (!normalizedSearch) return true;
+      return (
+        c.fullName.toLowerCase().includes(normalizedSearch) ||
+        c.code.toLowerCase().includes(normalizedSearch) ||
+        c.mobile.includes(normalizedSearch) ||
+        (c.alternateMobile ?? "").includes(normalizedSearch)
+      );
+    });
+  }, [customers, customerStatus, normalizedSearch]);
+
+  const filteredLoans = React.useMemo(() => {
+    return loans.filter((l) => {
+      if (loanCustomerId !== "ALL" && l.customerId !== loanCustomerId) return false;
+      if (loanCategory !== "ALL" && l.category !== loanCategory) return false;
+      if (loanStatus !== "ALL" && l.status !== loanStatus) return false;
+      if (!normalizedSearch) return true;
+      return (
+        l.reference.toLowerCase().includes(normalizedSearch) ||
+        l.customerName.toLowerCase().includes(normalizedSearch) ||
+        l.customerCode.toLowerCase().includes(normalizedSearch) ||
+        l.customerMobile.includes(normalizedSearch)
+      );
+    });
+  }, [loans, loanCustomerId, loanCategory, loanStatus, normalizedSearch]);
+
+  const loanOptionsForPaymentFilter = React.useMemo(() => {
+    if (paymentCustomerId === "ALL") return loans;
+    return loans.filter((l) => l.customerId === paymentCustomerId);
+  }, [loans, paymentCustomerId]);
+
+  const filteredPayments = React.useMemo(() => {
+    return payments.filter((p) => {
+      if (paymentCustomerId !== "ALL" && p.customerId !== paymentCustomerId) return false;
+      if (paymentLoanId !== "ALL" && p.loanId !== paymentLoanId) return false;
+      if (paymentStatus !== "ALL" && p.status !== paymentStatus) return false;
+      if (paymentFrom && p.paidDateISO < paymentFrom) return false;
+      if (paymentTo && p.paidDateISO > paymentTo) return false;
+      if (!normalizedSearch) return true;
+      return (
+        p.receiptNumber.toLowerCase().includes(normalizedSearch) ||
+        p.loanReference.toLowerCase().includes(normalizedSearch) ||
+        p.customerName.toLowerCase().includes(normalizedSearch) ||
+        p.customerCode.toLowerCase().includes(normalizedSearch)
+      );
+    });
+  }, [payments, paymentCustomerId, paymentLoanId, paymentStatus, paymentFrom, paymentTo, normalizedSearch]);
+
+  const modalAuditLogs = React.useMemo(() => {
+    if (!historyTarget) return [];
+    if (historyTarget.entityType === "ALL") return auditLogs.slice(0, 50);
+    if (historyTarget.entityType === "Customer") {
+      const custLoanIds = new Set(loans.filter((l) => l.customerId === historyTarget.entityId).map((l) => l.id));
+      const custPaymentIds = new Set(payments.filter((p) => p.customerId === historyTarget.entityId).map((p) => p.id));
+      return auditLogs.filter(
+        (log) =>
+          (log.entityType === "Customer" && log.entityId === historyTarget.entityId) ||
+          (log.loanId && custLoanIds.has(log.loanId)) ||
+          custLoanIds.has(log.entityId) ||
+          custPaymentIds.has(log.entityId),
+      );
+    }
+    if (historyTarget.entityType === "Loan") {
+      const loanPaymentIds = new Set(payments.filter((p) => p.loanId === historyTarget.entityId).map((p) => p.id));
+      return auditLogs.filter(
+        (log) =>
+          (log.entityType === "Loan" && log.entityId === historyTarget.entityId) ||
+          log.loanId === historyTarget.entityId ||
+          loanPaymentIds.has(log.entityId),
+      );
+    }
+    return auditLogs.filter(
+      (log) =>
+        log.entityId === historyTarget.entityId ||
+        log.originalPaymentId === historyTarget.entityId ||
+        log.newPaymentId === historyTarget.entityId,
+    );
+  }, [historyTarget, auditLogs, loans, payments]);
+
+  const hasLocalFilters =
+    Boolean(search.trim()) ||
+    customerStatus !== "ALL" ||
+    loanCustomerId !== "ALL" ||
+    loanCategory !== "ALL" ||
+    loanStatus !== "ALL" ||
+    paymentCustomerId !== "ALL" ||
+    paymentLoanId !== "ALL" ||
+    paymentStatus !== "ALL" ||
+    Boolean(paymentFrom) ||
+    Boolean(paymentTo);
+
+  function resetAllFilters() {
+    setSearch("");
+    setCustomerStatus("ALL");
+    setLoanCustomerId("ALL");
+    setLoanCategory("ALL");
+    setLoanStatus("ALL");
+    setPaymentCustomerId("ALL");
+    setPaymentLoanId("ALL");
+    setPaymentStatus("ALL");
+    setPaymentFrom("");
+    setPaymentTo("");
+    if (initialQuery) {
+      router.push(`/settings/entries?tab=${tab}`);
+    }
+  }
+
+  function jumpToCustomerLoans(customerId: string) {
+    setLoanCustomerId(customerId);
+    setTab("loans");
+  }
+
+  function jumpToLoanPayments(loan: EntryLoanRow) {
+    setPaymentCustomerId(loan.customerId);
+    setPaymentLoanId(loan.id);
+    setTab("payments");
+  }
 
   return (
     <div className="space-y-5">
-      {/* Simple 3-tab selector */}
-      <div className="flex flex-wrap gap-2 border-b border-border pb-3">
-        <button
-          type="button"
-          onClick={() => setTab("customers")}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
-            tab === "customers" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
-          }`}
+      {/* Compact Portfolio Summary Strip */}
+      <section className="grid grid-cols-2 divide-x divide-y divide-border overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-4 sm:divide-y-0">
+        <div className="px-4 py-3">
+          <p className="text-[11px] font-medium text-muted-foreground">Customers</p>
+          <p className="num mt-0.5 text-lg font-semibold text-foreground">{customers.length}</p>
+        </div>
+        <div className="px-4 py-3">
+          <p className="text-[11px] font-medium text-muted-foreground">Loans</p>
+          <p className="num mt-0.5 text-lg font-semibold text-foreground">{loans.length}</p>
+        </div>
+        <div className="px-4 py-3">
+          <p className="text-[11px] font-medium text-muted-foreground">Payments</p>
+          <p className="num mt-0.5 text-lg font-semibold text-foreground">{payments.length}</p>
+        </div>
+        <div className="px-4 py-3">
+          <p className="text-[11px] font-medium text-muted-foreground">Audit Entries</p>
+          <p className="num mt-0.5 text-lg font-semibold text-primary">{auditLogs.length}</p>
+        </div>
+      </section>
+
+      {/* Section Tabs + Search & Filter Bar */}
+      <div className="space-y-3 rounded-xl border border-border bg-card p-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-border pb-3">
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => setTab("customers")}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
+                tab === "customers" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              <Users className="h-4 w-4" /> Customers ({filteredCustomers.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("loans")}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
+                tab === "loans" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              <Wallet className="h-4 w-4" /> Loans ({filteredLoans.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setTab("payments")}
+              className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
+                tab === "payments" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
+              }`}
+            >
+              <ReceiptIndianRupee className="h-4 w-4" /> Payments ({filteredPayments.length})
+            </button>
+          </div>
+
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            onClick={() =>
+              setHistoryTarget({
+                entityType: "ALL",
+                entityId: "ALL",
+                title: "All recent record edits, loan adjustments, and payment corrections",
+              })
+            }
+          >
+            <History className="h-3.5 w-3.5" /> View History
+          </Button>
+        </div>
+
+        {/* Filter Controls */}
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const qs = new URLSearchParams();
+            qs.set("tab", tab);
+            if (search.trim()) qs.set("q", search.trim());
+            router.push(`/settings/entries?${qs.toString()}`);
+          }}
+          className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end"
         >
-          <Users className="h-4 w-4" /> Customers ({customers.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("loans")}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
-            tab === "loans" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
-          }`}
-        >
-          <Wallet className="h-4 w-4" /> Loans ({loans.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab("payments")}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm font-medium transition-colors ${
-            tab === "payments" ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted"
-          }`}
-        >
-          <ReceiptIndianRupee className="h-4 w-4" /> Payments ({payments.length})
-        </button>
+          <div className="min-w-[220px] flex-1 space-y-1">
+            <label htmlFor="entry-quick-search" className="text-xs font-medium text-muted-foreground">
+              {tab === "customers"
+                ? "Find customer by name, phone, or customer ID"
+                : tab === "loans"
+                  ? "Find loan by customer name, phone, or loan number"
+                  : "Find payment by customer, loan number, or receipt number"}
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                id="entry-quick-search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder={
+                  tab === "customers"
+                    ? "e.g. Murugan, 9876543210, TM-C0001"
+                    : tab === "loans"
+                      ? "e.g. Murugan or TM-L2026-00001"
+                      : "e.g. TM-R2026-00001 or customer name"
+                }
+                className="pl-9"
+              />
+            </div>
+          </div>
+
+          {tab === "customers" ? (
+            <div className="space-y-1 lg:w-44">
+              <label htmlFor="cust-status-filter" className="text-xs font-medium text-muted-foreground">
+                Customer Status
+              </label>
+              <SelectNative
+                id="cust-status-filter"
+                value={customerStatus}
+                onChange={(e) => setCustomerStatus(e.target.value as "ALL" | "ACTIVE" | "ARCHIVED")}
+              >
+                <option value="ALL">All customers</option>
+                <option value="ACTIVE">Active only</option>
+                <option value="ARCHIVED">Archived only</option>
+              </SelectNative>
+            </div>
+          ) : null}
+
+          {tab === "loans" ? (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:flex lg:items-end">
+              <div className="col-span-2 space-y-1 sm:col-span-1 lg:w-48">
+                <label htmlFor="loan-customer-filter" className="text-xs font-medium text-muted-foreground">
+                  Customer
+                </label>
+                <SelectNative
+                  id="loan-customer-filter"
+                  value={loanCustomerId}
+                  onChange={(e) => setLoanCustomerId(e.target.value)}
+                >
+                  <option value="ALL">All customers</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.fullName} ({c.code})
+                    </option>
+                  ))}
+                </SelectNative>
+              </div>
+              <div className="space-y-1 lg:w-36">
+                <label htmlFor="loan-category-filter" className="text-xs font-medium text-muted-foreground">
+                  Loan Type
+                </label>
+                <SelectNative
+                  id="loan-category-filter"
+                  value={loanCategory}
+                  onChange={(e) => setLoanCategory(e.target.value)}
+                >
+                  <option value="ALL">All types</option>
+                  <option value="THAVANAI">Thavanai</option>
+                  <option value="MONTHLY_VATTI">Vatti</option>
+                  <option value="WEEKLY_RUN_VATI">Run Vati</option>
+                </SelectNative>
+              </div>
+              <div className="space-y-1 lg:w-36">
+                <label htmlFor="loan-status-filter" className="text-xs font-medium text-muted-foreground">
+                  Loan Status
+                </label>
+                <SelectNative
+                  id="loan-status-filter"
+                  value={loanStatus}
+                  onChange={(e) => setLoanStatus(e.target.value)}
+                >
+                  <option value="ALL">All statuses</option>
+                  <option value="ACTIVE">Active</option>
+                  <option value="DRAFT">Draft</option>
+                  <option value="COMPLETED">Completed</option>
+                  <option value="WRITTEN_OFF">Written off</option>
+                  <option value="CANCELLED">Cancelled</option>
+                </SelectNative>
+              </div>
+            </div>
+          ) : null}
+
+          {tab === "payments" ? (
+            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:flex lg:flex-wrap lg:items-end">
+              <div className="space-y-1 lg:w-44">
+                <label htmlFor="pay-customer-filter" className="text-xs font-medium text-muted-foreground">
+                  Customer
+                </label>
+                <SelectNative
+                  id="pay-customer-filter"
+                  value={paymentCustomerId}
+                  onChange={(e) => {
+                    setPaymentCustomerId(e.target.value);
+                    setPaymentLoanId("ALL");
+                  }}
+                >
+                  <option value="ALL">All customers</option>
+                  {customers.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.fullName} ({c.code})
+                    </option>
+                  ))}
+                </SelectNative>
+              </div>
+              <div className="space-y-1 lg:w-44">
+                <label htmlFor="pay-loan-filter" className="text-xs font-medium text-muted-foreground">
+                  Loan
+                </label>
+                <SelectNative
+                  id="pay-loan-filter"
+                  value={paymentLoanId}
+                  onChange={(e) => setPaymentLoanId(e.target.value)}
+                >
+                  <option value="ALL">All loans</option>
+                  {loanOptionsForPaymentFilter.map((l) => (
+                    <option key={l.id} value={l.id}>
+                      {l.reference} · {l.customerName}
+                    </option>
+                  ))}
+                </SelectNative>
+              </div>
+              <div className="space-y-1 lg:w-36">
+                <label htmlFor="pay-from-filter" className="text-xs font-medium text-muted-foreground">
+                  From Date
+                </label>
+                <Input
+                  id="pay-from-filter"
+                  type="date"
+                  value={paymentFrom}
+                  onChange={(e) => setPaymentFrom(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1 lg:w-36">
+                <label htmlFor="pay-to-filter" className="text-xs font-medium text-muted-foreground">
+                  To Date
+                </label>
+                <Input
+                  id="pay-to-filter"
+                  type="date"
+                  value={paymentTo}
+                  onChange={(e) => setPaymentTo(e.target.value)}
+                />
+              </div>
+              <div className="space-y-1 lg:w-32">
+                <label htmlFor="pay-status-filter" className="text-xs font-medium text-muted-foreground">
+                  Status
+                </label>
+                <SelectNative
+                  id="pay-status-filter"
+                  value={paymentStatus}
+                  onChange={(e) => setPaymentStatus(e.target.value)}
+                >
+                  <option value="ALL">All</option>
+                  <option value="POSTED">Posted</option>
+                  <option value="VOIDED">Voided</option>
+                </SelectNative>
+              </div>
+            </div>
+          ) : null}
+
+          {hasLocalFilters ? (
+            <Button type="button" variant="ghost" size="sm" onClick={resetAllFilters}>
+              <RotateCcw className="h-3.5 w-3.5" /> Reset
+            </Button>
+          ) : null}
+        </form>
       </div>
 
-      {/* CUSTOMERS TAB */}
+      {/* ================= CUSTOMERS SECTION ================= */}
       {tab === "customers" && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Correct customer information</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Update customer name, phone number, address, or notes. Every change is saved to the audit log.
-            </p>
-          </CardHeader>
-          <CardContent className="divide-y divide-border p-0">
-            {customers.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-muted-foreground">No matching customers found.</p>
-            ) : (
-              customers.map((c) => (
-                <div key={c.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <Link href={`/customers/${c.id}`} className="font-semibold text-foreground hover:underline">
-                        {c.fullName}
-                      </Link>
+        <section className="space-y-3">
+          {filteredCustomers.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-muted-foreground">
+              No customers match your search or filter.
+            </Card>
+          ) : (
+            <>
+              <div className="hidden overflow-hidden rounded-xl border border-border bg-card lg:block">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <tr>
+                        <th className="px-4 py-3 text-left">Customer Name &amp; ID</th>
+                        <th className="px-4 py-3 text-left">Phone</th>
+                        <th className="px-4 py-3 text-left">Address</th>
+                        <th className="px-4 py-3 text-right">Loans &amp; Remaining</th>
+                        <th className="px-4 py-3 text-left">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {filteredCustomers.map((c) => (
+                        <tr key={c.id} className="transition-colors hover:bg-muted/25">
+                          <td className="px-4 py-3">
+                            <Link href={`/customers/${c.id}`} className="font-semibold text-foreground hover:underline">
+                              {c.fullName}
+                            </Link>
+                            <p className="num text-xs text-muted-foreground">ID: {c.code}</p>
+                          </td>
+                          <td className="px-4 py-3 text-xs">
+                            <p className="num font-medium text-foreground">{c.mobile}</p>
+                            {c.alternateMobile ? <p className="num text-muted-foreground">Alt: {c.alternateMobile}</p> : null}
+                          </td>
+                          <td className="max-w-[240px] px-4 py-3 text-xs text-muted-foreground">
+                            <p className="truncate">{c.address || "—"}</p>
+                          </td>
+                          <td className="px-4 py-3 text-right text-xs">
+                            <p className="font-medium text-foreground">
+                              {c.activeLoans} active / {c.totalLoans} total
+                            </p>
+                            <p className="num text-primary">{formatINR(c.totalRemaining)} left</p>
+                          </td>
+                          <td className="px-4 py-3">
+                            {c.archivedAt ? (
+                              <Badge variant="secondary">Archived</Badge>
+                            ) : (
+                              <Badge variant="secondary" className="border-0 bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
+                                Active
+                              </Badge>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              <Button type="button" variant="outline" size="sm" onClick={() => setEditingCustomer(c)}>
+                                <Pencil className="h-3.5 w-3.5" /> Edit
+                              </Button>
+                              <Button type="button" variant="outline" size="sm" onClick={() => setViewingCustomer(c)}>
+                                <FolderOpen className="h-3.5 w-3.5" /> Loans &amp; Payments
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  setHistoryTarget({
+                                    entityType: "Customer",
+                                    entityId: c.id,
+                                    title: `Customer History · ${c.fullName} (${c.code})`,
+                                  })
+                                }
+                              >
+                                <History className="h-3.5 w-3.5" /> History
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Mobile Customer Cards */}
+              <div className="grid gap-3 lg:hidden">
+                {filteredCustomers.map((c) => (
+                  <Card key={c.id} className="p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <Link href={`/customers/${c.id}`} className="font-semibold text-foreground hover:underline">
+                          {c.fullName}
+                        </Link>
+                        <p className="num text-xs text-muted-foreground">
+                          ID: {c.code} · {c.mobile}
+                        </p>
+                      </div>
                       {c.archivedAt ? <Badge variant="secondary">Archived</Badge> : null}
                     </div>
-                    <p className="num text-xs text-muted-foreground">
-                      {c.mobile} · {c.code} · {c.totalLoans} loan(s)
-                    </p>
-                    {c.address ? <p className="mt-0.5 truncate text-xs text-muted-foreground">{c.address}</p> : null}
-                  </div>
-                  <Button type="button" variant="outline" size="sm" onClick={() => setEditingCustomer(c)}>
-                    <Pencil className="h-3.5 w-3.5" /> Edit
-                  </Button>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* LOANS TAB */}
-      {tab === "loans" && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Correct loan details</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Loan amounts and schedules can be edited when no payments have been recorded. Once payments exist, only notes, terms, and disbursement date can be edited safely.
-            </p>
-          </CardHeader>
-          <CardContent className="divide-y divide-border p-0">
-            {loans.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-muted-foreground">No matching loans found.</p>
-            ) : (
-              loans.map((loan) => {
-                const locked = loan.postedPaymentsCount > 0 || (loan.status !== "DRAFT" && loan.status !== "ACTIVE");
-                return (
-                  <div key={loan.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link href={`/loans/${loan.id}`} className="font-semibold text-foreground hover:underline">
-                          {loan.customerName}
-                        </Link>
-                        <LoanCategoryBadge category={loan.category} className="text-[10px]" />
-                        <LoanStatusBadge status={loan.status} className="text-[10px]" />
+                    {c.address ? <p className="mt-1.5 text-xs text-muted-foreground">{c.address}</p> : null}
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+                      <div className="text-xs">
+                        <span className="text-muted-foreground">{c.totalLoans} loan(s) · </span>
+                        <span className="num font-semibold text-primary">{formatINR(c.totalRemaining)} left</span>
                       </div>
-                      <p className="text-xs text-muted-foreground">
-                        Loan No: {loan.reference} · Amount: <span className="num font-medium">{formatINR(loan.nominalAmount)}</span> · {loan.postedPaymentsCount} posted payment(s)
-                      </p>
-                    </div>
-                    <Button type="button" variant="outline" size="sm" onClick={() => setEditingLoan(loan)}>
-                      {locked ? <Lock className="h-3.5 w-3.5" /> : <Pencil className="h-3.5 w-3.5" />}
-                      {locked ? "Edit notes / terms" : "Edit loan"}
-                    </Button>
-                  </div>
-                );
-              })
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* PAYMENTS TAB */}
-      {tab === "payments" && (
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Correct or reverse payments</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Editing a payment safely voids the original receipt (keeping it in history) and creates a corrected receipt with recalculated balances.
-            </p>
-          </CardHeader>
-          <CardContent className="divide-y divide-border p-0">
-            {payments.length === 0 ? (
-              <p className="px-5 py-8 text-center text-sm text-muted-foreground">No matching payments found.</p>
-            ) : (
-              payments.map((p) => (
-                <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5">
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link href={`/payments/${p.id}`} className="font-semibold text-foreground hover:underline">
-                        {p.customerName}
-                      </Link>
-                      <PaymentStatusBadge status={p.status} />
-                      <LoanCategoryBadge category={p.loanCategory} className="text-[10px]" />
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      Loan No: {p.loanReference} · Receipt: <span className="num">{p.receiptNumber}</span> ·{" "}
-                      <span className={`num font-semibold text-foreground ${p.status === "VOIDED" ? "line-through" : ""}`}>
-                        {formatINR(p.amount)}
-                      </span>{" "}
-                      ({PAYMENT_MODE_LABELS[p.mode] ?? p.mode}) · {p.paidAtDisplay}
-                    </p>
-                    {p.voidReason ? (
-                      <p className="mt-0.5 text-[11px] text-rose-600 dark:text-rose-400">Reason: {p.voidReason}</p>
-                    ) : null}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    {p.status === "POSTED" ? (
-                      <>
-                        <Button type="button" variant="outline" size="sm" onClick={() => setEditingPayment(p)}>
-                          <Pencil className="h-3.5 w-3.5" /> Edit payment
+                      <div className="flex flex-wrap gap-1.5">
+                        <Button type="button" variant="outline" size="sm" onClick={() => setEditingCustomer(c)}>
+                          <Pencil className="h-3.5 w-3.5" /> Edit
                         </Button>
-                        <VoidPaymentButton paymentId={p.id} receiptNumber={p.receiptNumber} amount={formatINR(p.amount)} />
-                      </>
-                    ) : (
-                      <Button asChild variant="ghost" size="sm">
-                        <Link href={`/payments/${p.id}`}>View</Link>
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              ))
-            )}
-          </CardContent>
-        </Card>
+                        <Button type="button" variant="outline" size="sm" onClick={() => jumpToCustomerLoans(c.id)}>
+                          Loans
+                        </Button>
+                        <Button type="button" variant="ghost" size="sm" onClick={() => setViewingCustomer(c)}>
+                          Overview
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
       )}
 
-      {/* Recent Correction History */}
+      {/* ================= LOANS SECTION ================= */}
+      {tab === "loans" && (
+        <section className="space-y-3">
+          {filteredLoans.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-muted-foreground">
+              No loans match your search or filters.
+            </Card>
+          ) : (
+            <>
+              <div className="hidden overflow-hidden rounded-xl border border-border bg-card lg:block">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <tr>
+                        <th className="px-4 py-3 text-left">Customer / Loan No</th>
+                        <th className="px-4 py-3 text-left">Type</th>
+                        <th className="px-4 py-3 text-right">Original Amount</th>
+                        <th className="px-4 py-3 text-right">Received</th>
+                        <th className="px-4 py-3 text-right">Remaining</th>
+                        <th className="px-4 py-3 text-left">Start Date</th>
+                        <th className="px-4 py-3 text-left">Installment Terms</th>
+                        <th className="px-4 py-3 text-left">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {filteredLoans.map((loan) => {
+                        const locked = loan.status === "CANCELLED" || loan.status === "WRITTEN_OFF";
+                        return (
+                          <tr key={loan.id} className="transition-colors hover:bg-muted/25">
+                            <td className="px-4 py-3">
+                              <Link href={`/loans/${loan.id}`} className="font-semibold text-foreground hover:underline">
+                                {loan.customerName}
+                              </Link>
+                              <p className="num text-xs text-muted-foreground">
+                                {loan.reference} · {loan.customerCode}
+                              </p>
+                            </td>
+                            <td className="px-4 py-3">
+                              <LoanCategoryBadge category={loan.category} />
+                            </td>
+                            <td className="num px-4 py-3 text-right font-medium text-foreground">
+                              {formatINR(loan.nominalAmount)}
+                            </td>
+                            <td className="num px-4 py-3 text-right text-emerald-700 dark:text-emerald-400">
+                              {formatINR(loan.receivedAmount)}
+                            </td>
+                            <td className="num px-4 py-3 text-right font-semibold text-primary">
+                              {formatINR(loan.remainingAmount)}
+                            </td>
+                            <td className="px-4 py-3 text-xs text-foreground">{formatDateISO(loan.startDate)}</td>
+                            <td className="px-4 py-3 text-xs">
+                              {loan.category === "THAVANAI" ? (
+                                <>
+                                  <p className="num font-medium text-foreground">
+                                    {formatINR(loan.installmentAmount)} / {FREQUENCY_LABELS[loan.frequency] ?? loan.frequency}
+                                  </p>
+                                  <p className="text-muted-foreground">{loan.installmentCount} installments</p>
+                                </>
+                              ) : (
+                                <>
+                                  <p className="num font-medium text-foreground">
+                                    {loan.interestRate}% / {loan.category === "MONTHLY_VATTI" ? "month" : "week"}
+                                  </p>
+                                  <p className="text-muted-foreground">{loan.installmentCount} periods</p>
+                                </>
+                              )}
+                            </td>
+                            <td className="px-4 py-3">
+                              <LoanStatusBadge status={loan.status} />
+                            </td>
+                            <td className="px-4 py-3 text-right">
+                              <div className="flex items-center justify-end gap-1.5">
+                                <Button type="button" variant="outline" size="sm" onClick={() => setEditingLoan(loan)}>
+                                  {locked ? <Lock className="h-3.5 w-3.5 text-amber-600" /> : <Pencil className="h-3.5 w-3.5" />}
+                                  Edit Loan
+                                </Button>
+                                <Button type="button" variant="ghost" size="sm" onClick={() => jumpToLoanPayments(loan)}>
+                                  Payments
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() =>
+                                    setHistoryTarget({
+                                      entityType: "Loan",
+                                      entityId: loan.id,
+                                      title: `Loan History · ${loan.reference} (${loan.customerName})`,
+                                    })
+                                  }
+                                >
+                                  <History className="h-3.5 w-3.5" />
+                                </Button>
+                              </div>
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Mobile Loan Cards */}
+              <div className="grid gap-3 lg:hidden">
+                {filteredLoans.map((loan) => {
+                  const locked = loan.status === "CANCELLED" || loan.status === "WRITTEN_OFF";
+                  return (
+                    <Card key={loan.id} className="p-4">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <Link href={`/loans/${loan.id}`} className="font-semibold text-foreground hover:underline">
+                            {loan.customerName}
+                          </Link>
+                          <p className="num text-xs text-muted-foreground">
+                            {loan.reference} · Start: {formatDateISO(loan.startDate)}
+                          </p>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-1">
+                          <LoanCategoryBadge category={loan.category} className="text-[10px]" />
+                          <LoanStatusBadge status={loan.status} className="text-[10px]" />
+                        </div>
+                      </div>
+                      <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border/60 pt-3 text-xs">
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Original</p>
+                          <p className="num font-medium text-foreground">{formatINR(loan.nominalAmount)}</p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Received</p>
+                          <p className="num font-medium text-emerald-700 dark:text-emerald-400">
+                            {formatINR(loan.receivedAmount)}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">Remaining</p>
+                          <p className="num font-semibold text-primary">{formatINR(loan.remainingAmount)}</p>
+                        </div>
+                      </div>
+                      <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/60 pt-3">
+                        <span className="text-xs text-muted-foreground">
+                          {loan.category === "THAVANAI"
+                            ? `${formatINR(loan.installmentAmount)} · ${FREQUENCY_LABELS[loan.frequency]} · ${loan.installmentCount} inst.`
+                            : `${loan.interestRate}% · ${loan.installmentCount} periods`}
+                        </span>
+                        <div className="flex gap-1.5">
+                          <Button type="button" variant="outline" size="sm" onClick={() => setEditingLoan(loan)}>
+                            {locked ? <Lock className="h-3.5 w-3.5 text-amber-600" /> : <Pencil className="h-3.5 w-3.5" />}
+                            Edit Loan
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            onClick={() =>
+                              setHistoryTarget({
+                                entityType: "Loan",
+                                entityId: loan.id,
+                                title: `Loan History · ${loan.reference}`,
+                              })
+                            }
+                          >
+                            <History className="h-3.5 w-3.5" />
+                          </Button>
+                        </div>
+                      </div>
+                    </Card>
+                  );
+                })}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {/* ================= PAYMENTS SECTION ================= */}
+      {tab === "payments" && (
+        <section className="space-y-3">
+          {filteredPayments.length === 0 ? (
+            <Card className="p-8 text-center text-sm text-muted-foreground">
+              No payments match your search or filters.
+            </Card>
+          ) : (
+            <>
+              <div className="hidden overflow-hidden rounded-xl border border-border bg-card lg:block">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm">
+                    <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                      <tr>
+                        <th className="px-4 py-3 text-left">Customer / Loan No</th>
+                        <th className="px-4 py-3 text-left">Receipt Number</th>
+                        <th className="px-4 py-3 text-right">Amount</th>
+                        <th className="px-4 py-3 text-left">Payment Date</th>
+                        <th className="px-4 py-3 text-left">Method</th>
+                        <th className="px-4 py-3 text-left">Status</th>
+                        <th className="px-4 py-3 text-right">Actions</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {filteredPayments.map((p) => (
+                        <tr key={p.id} className="transition-colors hover:bg-muted/25">
+                          <td className="px-4 py-3">
+                            <Link href={`/customers/${p.customerId}`} className="font-semibold text-foreground hover:underline">
+                              {p.customerName}
+                            </Link>
+                            <p className="num text-xs text-muted-foreground">
+                              <Link href={`/loans/${p.loanId}`} className="hover:underline">
+                                {p.loanReference}
+                              </Link>
+                            </p>
+                          </td>
+                          <td className="px-4 py-3">
+                            <Link href={`/payments/${p.id}`} className="num font-medium text-foreground hover:underline">
+                              {p.receiptNumber}
+                            </Link>
+                            {p.replacesReceiptNumber ? (
+                              <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                                Corrected record (replaces {p.replacesReceiptNumber})
+                              </p>
+                            ) : null}
+                            {p.replacedByReceiptNumber ? (
+                              <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                                Original record (replaced by {p.replacedByReceiptNumber})
+                              </p>
+                            ) : null}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <span
+                              className={`num font-semibold ${
+                                p.status === "VOIDED" ? "text-muted-foreground line-through" : "text-foreground"
+                              }`}
+                            >
+                              {formatINR(p.amount)}
+                            </span>
+                            {p.loanCategory !== "THAVANAI" ? (
+                              <p className="num text-[11px] text-muted-foreground">
+                                P: {formatINR(p.principalAmount, { decimals: false })} · I:{" "}
+                                {formatINR(p.interestAmount, { decimals: false })}
+                              </p>
+                            ) : null}
+                          </td>
+                          <td className="px-4 py-3 text-xs text-foreground">{p.paidAtDisplay}</td>
+                          <td className="px-4 py-3 text-xs text-muted-foreground">
+                            {PAYMENT_MODE_LABELS[p.mode] ?? p.mode}
+                          </td>
+                          <td className="px-4 py-3">
+                            <PaymentStatusBadge status={p.status} />
+                            {p.voidReason ? (
+                              <p className="mt-0.5 max-w-[200px] truncate text-[11px] text-rose-600 dark:text-rose-400">
+                                {p.voidReason}
+                              </p>
+                            ) : null}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="flex items-center justify-end gap-1.5">
+                              {p.status === "POSTED" ? (
+                                <>
+                                  <Button type="button" variant="outline" size="sm" onClick={() => setEditingPayment(p)}>
+                                    <Pencil className="h-3.5 w-3.5" /> Correct Payment
+                                  </Button>
+                                  <VoidPaymentButton
+                                    paymentId={p.id}
+                                    receiptNumber={p.receiptNumber}
+                                    amount={formatINR(p.amount)}
+                                  />
+                                </>
+                              ) : (
+                                <Button asChild variant="ghost" size="sm">
+                                  <Link href={`/payments/${p.id}`}>View</Link>
+                                </Button>
+                              )}
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() =>
+                                  setHistoryTarget({
+                                    entityType: "Payment",
+                                    entityId: p.id,
+                                    title: `Payment History · ${p.receiptNumber} (${p.customerName})`,
+                                  })
+                                }
+                              >
+                                <History className="h-3.5 w-3.5" />
+                              </Button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              {/* Mobile Payment Cards */}
+              <div className="grid gap-3 lg:hidden">
+                {filteredPayments.map((p) => (
+                  <Card key={p.id} className="p-4">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-foreground">{p.customerName}</p>
+                        <p className="num text-xs text-muted-foreground">
+                          {p.receiptNumber} · {p.loanReference}
+                        </p>
+                      </div>
+                      <PaymentStatusBadge status={p.status} />
+                    </div>
+                    {p.replacesReceiptNumber ? (
+                      <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                        Corrected record (replaces {p.replacesReceiptNumber})
+                      </p>
+                    ) : null}
+                    {p.replacedByReceiptNumber ? (
+                      <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                        Original record (replaced by {p.replacedByReceiptNumber})
+                      </p>
+                    ) : null}
+                    <div className="mt-2.5 flex items-center justify-between border-t border-border/60 pt-2.5 text-xs">
+                      <div>
+                        <p className={`num font-semibold ${p.status === "VOIDED" ? "line-through text-muted-foreground" : "text-foreground"}`}>
+                          {formatINR(p.amount)}
+                        </p>
+                        <p className="text-muted-foreground">
+                          {PAYMENT_MODE_LABELS[p.mode] ?? p.mode} · {p.paidAtDisplay}
+                        </p>
+                      </div>
+                      <div className="flex gap-1.5">
+                        {p.status === "POSTED" ? (
+                          <Button type="button" variant="outline" size="sm" onClick={() => setEditingPayment(p)}>
+                            <Pencil className="h-3.5 w-3.5" /> Correct
+                          </Button>
+                        ) : (
+                          <Button asChild variant="ghost" size="sm">
+                            <Link href={`/payments/${p.id}`}>View</Link>
+                          </Button>
+                        )}
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            setHistoryTarget({
+                              entityType: "Payment",
+                              entityId: p.id,
+                              title: `Payment History · ${p.receiptNumber}`,
+                            })
+                          }
+                        >
+                          <History className="h-3.5 w-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </>
+          )}
+        </section>
+      )}
+
+      {/* Immutable Audit & Correction Trail */}
       <Card>
-        <CardHeader className="pb-3">
+        <CardHeader className="flex flex-row items-center justify-between pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
-            <History className="h-4 w-4 text-primary" /> Correction &amp; reversal history
+            <History className="h-4 w-4 text-primary" /> Recent Edit &amp; Correction History
           </CardTitle>
+          {auditLogs.length > 10 ? (
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() =>
+                setHistoryTarget({
+                  entityType: "ALL",
+                  entityId: "ALL",
+                  title: "Complete Recent Edit & Correction Log",
+                })
+              }
+            >
+              Show all ({auditLogs.length})
+            </Button>
+          ) : null}
         </CardHeader>
         <CardContent>
-          {correctionLogs.length === 0 ? (
-            <p className="py-4 text-center text-xs text-muted-foreground">No entry corrections recorded yet.</p>
+          {auditLogs.length === 0 ? (
+            <p className="py-4 text-center text-xs text-muted-foreground">No edits or corrections recorded yet.</p>
           ) : (
-            <div className="space-y-2">
-              {correctionLogs.map((log) => (
-                <div key={log.id} className="rounded-lg border border-border p-3 text-xs">
+            <div className="space-y-2.5">
+              {auditLogs.slice(0, 10).map((log) => (
+                <div key={log.id} className="rounded-lg border border-border p-3 text-xs space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <Badge variant="secondary" className="font-mono text-[10px]">
-                      {log.action}
-                    </Badge>
-                    <span className="text-[11px] text-muted-foreground">{log.createdAtDisplay}</span>
+                    <div className="flex items-center gap-2">
+                      <Badge variant="secondary" className="text-[11px] font-medium">
+                        {AUDIT_ACTION_LABELS[log.action] ?? log.action}
+                      </Badge>
+                      <span className="text-muted-foreground">By {log.actorName}</span>
+                    </div>
+                    <span className="num text-[11px] text-muted-foreground">{log.createdAtDisplay}</span>
                   </div>
-                  <p className="mt-1 text-foreground">{log.summary}</p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">By: {log.actorName}</p>
+                  <p className="text-foreground">{log.summary}</p>
+                  {log.reason ? (
+                    <p className="text-muted-foreground">
+                      Reason: <span className="font-medium text-foreground">{log.reason}</span>
+                    </p>
+                  ) : null}
+                  {log.diffs.length > 0 ? (
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 rounded bg-muted/40 px-2.5 py-1.5 text-[11px]">
+                      {log.diffs.map((d) => (
+                        <span key={d.label} className="inline-flex items-center gap-1">
+                          <span className="font-medium text-muted-foreground">{d.label}:</span>
+                          <span className="line-through text-muted-foreground">{d.before}</span>
+                          <ArrowRight className="h-3 w-3 text-muted-foreground" />
+                          <span className="font-semibold text-foreground">{d.after}</span>
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -314,7 +1022,32 @@ export function EntryManagementClient({
         </CardContent>
       </Card>
 
-      {/* Edit Customer Dialog */}
+      {/* Modals */}
+      {viewingCustomer ? (
+        <CustomerRecordsDialog
+          customer={viewingCustomer}
+          loans={loans.filter((l) => l.customerId === viewingCustomer.id)}
+          payments={payments.filter((p) => p.customerId === viewingCustomer.id)}
+          onClose={() => setViewingCustomer(null)}
+          onEditCustomer={(cust) => {
+            setViewingCustomer(null);
+            setEditingCustomer(cust);
+          }}
+          onEditLoan={(loan) => {
+            setViewingCustomer(null);
+            setEditingLoan(loan);
+          }}
+          onCorrectPayment={(payment) => {
+            setViewingCustomer(null);
+            setEditingPayment(payment);
+          }}
+          onViewHistory={(target) => {
+            setViewingCustomer(null);
+            setHistoryTarget(target);
+          }}
+        />
+      ) : null}
+
       {editingCustomer ? (
         <CustomerEditDialog
           customer={editingCustomer}
@@ -326,7 +1059,6 @@ export function EntryManagementClient({
         />
       ) : null}
 
-      {/* Edit Loan Dialog */}
       {editingLoan ? (
         <LoanEditDialog
           loan={editingLoan}
@@ -338,7 +1070,6 @@ export function EntryManagementClient({
         />
       ) : null}
 
-      {/* Edit Payment Dialog */}
       {editingPayment ? (
         <PaymentCorrectDialog
           payment={editingPayment}
@@ -349,388 +1080,14 @@ export function EntryManagementClient({
           }}
         />
       ) : null}
+
+      {historyTarget ? (
+        <AuditHistoryDialog
+          title={historyTarget.title}
+          logs={modalAuditLogs}
+          onClose={() => setHistoryTarget(null)}
+        />
+      ) : null}
     </div>
-  );
-}
-
-function CustomerEditDialog({
-  customer,
-  onClose,
-  onSaved,
-}: {
-  customer: EntryCustomerRow;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const [fullName, setFullName] = React.useState(customer.fullName);
-  const [mobile, setMobile] = React.useState(customer.mobile);
-  const [alternateMobile, setAlternateMobile] = React.useState(customer.alternateMobile ?? "");
-  const [address, setAddress] = React.useState(customer.address ?? "");
-  const [notes, setNotes] = React.useState(customer.notes ?? "");
-  const [pending, setPending] = React.useState(false);
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    setPending(true);
-    try {
-      const res = await updateCustomerAction(customer.id, {
-        fullName,
-        mobile,
-        alternateMobile,
-        address,
-        notes,
-      });
-      if (!res.ok) {
-        toast.error(res.message);
-        return;
-      }
-      toast.success(res.message ?? "Customer updated.");
-      onSaved();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update customer.");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Edit Customer · {customer.fullName}</DialogTitle>
-          <DialogDescription>Customer Code: {customer.code}. Changes are recorded in the audit log.</DialogDescription>
-        </DialogHeader>
-        <form onSubmit={onSubmit} className="space-y-3">
-          <FormField label="Full name" htmlFor="edit-cust-name" required>
-            <Input id="edit-cust-name" value={fullName} onChange={(e) => setFullName(e.target.value)} required />
-          </FormField>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Mobile number" htmlFor="edit-cust-mobile" required>
-              <Input id="edit-cust-mobile" value={mobile} onChange={(e) => setMobile(e.target.value)} required />
-            </FormField>
-            <FormField label="Alternate mobile" htmlFor="edit-cust-alt">
-              <Input id="edit-cust-alt" value={alternateMobile} onChange={(e) => setAlternateMobile(e.target.value)} />
-            </FormField>
-          </div>
-          <FormField label="Address" htmlFor="edit-cust-address">
-            <Textarea id="edit-cust-address" rows={2} value={address} onChange={(e) => setAddress(e.target.value)} />
-          </FormField>
-          <FormField label="Notes" htmlFor="edit-cust-notes">
-            <Textarea id="edit-cust-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </FormField>
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending}>
-              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              Save changes
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function LoanEditDialog({
-  loan,
-  onClose,
-  onSaved,
-}: {
-  loan: EntryLoanRow;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const locked = loan.postedPaymentsCount > 0 || (loan.status !== "DRAFT" && loan.status !== "ACTIVE");
-  const isThavanai = loan.category === "THAVANAI";
-
-  const [nominalAmount, setNominalAmount] = React.useState(loan.nominalAmount);
-  const [deductionAmount, setDeductionAmount] = React.useState(loan.deductionAmount);
-  const [installmentAmount, setInstallmentAmount] = React.useState(loan.installmentAmount);
-  const [frequency, setFrequency] = React.useState(loan.frequency);
-  const [firstDueDate, setFirstDueDate] = React.useState(loan.firstDueDate);
-  const [startDate, setStartDate] = React.useState(loan.startDate);
-  const [disbursementDate, setDisbursementDate] = React.useState(loan.disbursementDate);
-  const [interestRate, setInterestRate] = React.useState(loan.interestRate);
-  const [interestType, setInterestType] = React.useState(loan.interestType);
-  const [collectionDay, setCollectionDay] = React.useState(loan.collectionDay);
-  const [maturityDate, setMaturityDate] = React.useState(loan.maturityDate);
-  const [notes, setNotes] = React.useState(loan.notes);
-  const [terms, setTerms] = React.useState(loan.terms);
-  const [reason, setReason] = React.useState("");
-  const [pending, setPending] = React.useState(false);
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (reason.trim().length < 5) {
-      toast.error("Please enter a clear correction reason (at least 5 characters).");
-      return;
-    }
-    setPending(true);
-    try {
-      const res = await updateLoanAction({
-        loanId: loan.id,
-        reason,
-        ...(locked
-          ? { disbursementDate, notes, terms }
-          : {
-              nominalAmount,
-              deductionAmount,
-              installmentAmount: isThavanai ? installmentAmount : undefined,
-              frequency: isThavanai ? frequency : undefined,
-              firstDueDate: isThavanai ? firstDueDate : undefined,
-              startDate,
-              disbursementDate,
-              interestRate: !isThavanai ? interestRate : undefined,
-              interestType: !isThavanai ? interestType : undefined,
-              collectionDay: !isThavanai ? collectionDay : undefined,
-              maturityDate: !isThavanai ? maturityDate : undefined,
-              notes,
-              terms,
-            }),
-      });
-      if (!res.ok) {
-        toast.error(res.message);
-        return;
-      }
-      toast.success(res.message ?? "Loan updated.");
-      onSaved();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not update loan.");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
-        <DialogHeader>
-          <DialogTitle>Edit Loan · {loan.customerName}</DialogTitle>
-          <DialogDescription>Loan No: {loan.reference}</DialogDescription>
-        </DialogHeader>
-
-        {locked ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-800 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-            Financial terms are locked because {loan.postedPaymentsCount} payment(s) already exist or the loan is closed. Void existing payments first to change amounts or schedules.
-          </div>
-        ) : null}
-
-        <form onSubmit={onSubmit} className="space-y-3">
-          {!locked ? (
-            <>
-              <div className="grid gap-3 sm:grid-cols-2">
-                <FormField label="Loan amount (INR)" htmlFor="edit-loan-nominal" required>
-                  <IndianCurrencyInput id="edit-loan-nominal" value={nominalAmount} onValueChange={setNominalAmount} required />
-                </FormField>
-                <FormField label="Upfront deduction (INR)" htmlFor="edit-loan-deduction">
-                  <Input id="edit-loan-deduction" value={deductionAmount} onChange={(e) => setDeductionAmount(e.target.value)} />
-                </FormField>
-              </div>
-              {isThavanai ? (
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <FormField label="Installment amount" htmlFor="edit-loan-inst" required>
-                    <Input id="edit-loan-inst" value={installmentAmount} onChange={(e) => setInstallmentAmount(e.target.value)} required />
-                  </FormField>
-                  <FormField label="Frequency" htmlFor="edit-loan-freq">
-                    <SelectNative id="edit-loan-freq" value={frequency} onChange={(e) => setFrequency(e.target.value as EntryLoanRow["frequency"])}>
-                      <option value="DAILY">Daily</option>
-                      <option value="WEEKLY">Weekly</option>
-                      <option value="MONTHLY">Monthly</option>
-                    </SelectNative>
-                  </FormField>
-                  <FormField label="First due date" htmlFor="edit-loan-firstdue" required>
-                    <Input id="edit-loan-firstdue" type="date" value={firstDueDate} onChange={(e) => setFirstDueDate(e.target.value)} required />
-                  </FormField>
-                </div>
-              ) : (
-                <div className="grid gap-3 sm:grid-cols-3">
-                  <FormField label="Interest rate (%)" htmlFor="edit-loan-rate" required>
-                    <Input id="edit-loan-rate" value={interestRate} onChange={(e) => setInterestRate(e.target.value)} required />
-                  </FormField>
-                  <FormField label="Interest method" htmlFor="edit-loan-method">
-                    <SelectNative id="edit-loan-method" value={interestType} onChange={(e) => setInterestType(e.target.value as EntryLoanRow["interestType"])}>
-                      <option value="FLAT_SIMPLE">Flat simple</option>
-                      <option value="REDUCING_BALANCE">Reducing balance</option>
-                    </SelectNative>
-                  </FormField>
-                  <FormField label="Collection day" htmlFor="edit-loan-cday">
-                    <Input id="edit-loan-cday" value={collectionDay} onChange={(e) => setCollectionDay(e.target.value)} />
-                  </FormField>
-                </div>
-              )}
-              <div className="grid gap-3 sm:grid-cols-2">
-                <FormField label="Start date" htmlFor="edit-loan-start" required>
-                  <Input id="edit-loan-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-                </FormField>
-                {!isThavanai ? (
-                  <FormField label="Maturity date" htmlFor="edit-loan-maturity">
-                    <Input id="edit-loan-maturity" type="date" value={maturityDate} onChange={(e) => setMaturityDate(e.target.value)} />
-                  </FormField>
-                ) : (
-                  <FormField label="Disbursement date" htmlFor="edit-loan-disb">
-                    <Input id="edit-loan-disb" type="date" value={disbursementDate} onChange={(e) => setDisbursementDate(e.target.value)} />
-                  </FormField>
-                )}
-              </div>
-            </>
-          ) : (
-            <FormField label="Disbursement date" htmlFor="edit-loan-disb-locked">
-              <Input id="edit-loan-disb-locked" type="date" value={disbursementDate} onChange={(e) => setDisbursementDate(e.target.value)} />
-            </FormField>
-          )}
-
-          <FormField label="Agreed terms" htmlFor="edit-loan-terms">
-            <Textarea id="edit-loan-terms" rows={2} value={terms} onChange={(e) => setTerms(e.target.value)} />
-          </FormField>
-          <FormField label="Internal notes" htmlFor="edit-loan-notes">
-            <Textarea id="edit-loan-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </FormField>
-          <FormField label="Reason for correction" htmlFor="edit-loan-reason" required>
-            <Input
-              id="edit-loan-reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Entered wrong installment amount during creation"
-              required
-            />
-          </FormField>
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending || reason.trim().length < 5}>
-              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              Save loan correction
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
-  );
-}
-
-function PaymentCorrectDialog({
-  payment,
-  onClose,
-  onSaved,
-}: {
-  payment: EntryPaymentRow;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const isVatti = payment.loanCategory === "MONTHLY_VATTI" || payment.loanCategory === "WEEKLY_RUN_VATI";
-  const [amount, setAmount] = React.useState(payment.amount);
-  const [interestAmount, setInterestAmount] = React.useState(payment.interestAmount);
-  const [principalAmount, setPrincipalAmount] = React.useState(payment.principalAmount);
-  const [paidAt, setPaidAt] = React.useState(payment.paidAtInput);
-  const [mode, setMode] = React.useState(payment.mode);
-  const [notes, setNotes] = React.useState(payment.notes);
-  const [reason, setReason] = React.useState("");
-  const [pending, setPending] = React.useState(false);
-
-  async function onSubmit(e: React.FormEvent) {
-    e.preventDefault();
-    if (reason.trim().length < 5) {
-      toast.error("Please enter a clear correction reason (at least 5 characters).");
-      return;
-    }
-    setPending(true);
-    try {
-      const res = await correctPaymentAction({
-        paymentId: payment.id,
-        reason,
-        amount,
-        paidAt,
-        mode,
-        notes,
-        interestAmount: isVatti ? interestAmount : "0",
-        principalAmount: isVatti ? principalAmount : "0",
-      });
-      if (!res.ok) {
-        toast.error(res.message);
-        return;
-      }
-      toast.success(res.message);
-      onSaved();
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Could not correct payment.");
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-lg">
-        <DialogHeader>
-          <DialogTitle>Edit Payment · {payment.customerName}</DialogTitle>
-          <DialogDescription>
-            Loan No: {payment.loanReference} · Original Receipt: {payment.receiptNumber}
-          </DialogDescription>
-        </DialogHeader>
-
-        <div className="rounded-lg border border-border bg-muted/40 p-3 text-xs text-muted-foreground">
-          The original receipt ({payment.receiptNumber}) will be marked voided with your reason, and a replacement receipt will be created with updated balances.
-        </div>
-
-        <form onSubmit={onSubmit} className="space-y-3">
-          <FormField label="Corrected amount (INR)" htmlFor="correct-pay-amount" required>
-            <Input id="correct-pay-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} required />
-          </FormField>
-
-          {isVatti ? (
-            <div className="grid gap-3 sm:grid-cols-2">
-              <FormField label="Interest portion (INR)" htmlFor="correct-pay-int">
-                <Input id="correct-pay-int" inputMode="decimal" value={interestAmount} onChange={(e) => setInterestAmount(e.target.value)} />
-              </FormField>
-              <FormField label="Principal portion (INR)" htmlFor="correct-pay-prin">
-                <Input id="correct-pay-prin" inputMode="decimal" value={principalAmount} onChange={(e) => setPrincipalAmount(e.target.value)} />
-              </FormField>
-            </div>
-          ) : null}
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FormField label="Payment mode" htmlFor="correct-pay-mode">
-              <SelectNative id="correct-pay-mode" value={mode} onChange={(e) => setMode(e.target.value as EntryPaymentRow["mode"])}>
-                <option value="CASH">Cash</option>
-                <option value="BANK_TRANSFER">Bank transfer (offline)</option>
-                <option value="UPI">UPI (offline)</option>
-                <option value="OTHER">Other</option>
-              </SelectNative>
-            </FormField>
-            <FormField label="Payment date & time" htmlFor="correct-pay-date" required>
-              <Input id="correct-pay-date" type="datetime-local" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} required />
-            </FormField>
-          </div>
-
-          <FormField label="Notes" htmlFor="correct-pay-notes">
-            <Input id="correct-pay-notes" value={notes} onChange={(e) => setNotes(e.target.value)} />
-          </FormField>
-
-          <FormField label="Reason for correction" htmlFor="correct-pay-reason" required>
-            <Input
-              id="correct-pay-reason"
-              value={reason}
-              onChange={(e) => setReason(e.target.value)}
-              placeholder="e.g. Entered ₹1,000 instead of ₹1,500"
-              required
-            />
-          </FormField>
-
-          <DialogFooter>
-            <Button type="button" variant="outline" onClick={onClose} disabled={pending}>
-              Cancel
-            </Button>
-            <Button type="submit" disabled={pending || reason.trim().length < 5}>
-              {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
-              Save payment correction
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
   );
 }

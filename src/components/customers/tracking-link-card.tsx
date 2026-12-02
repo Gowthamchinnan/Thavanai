@@ -30,11 +30,13 @@ export function TrackingLinkCard({
   customerMobile,
   initialState,
   originHint,
+  isDemo = false,
 }: {
   customerId: string;
   customerMobile: string;
   initialState: AdminTrackingState;
   originHint: string;
+  isDemo?: boolean;
 }) {
   const [state, setState] = React.useState<AdminTrackingState>(initialState);
   const [busyAction, setBusyAction] = React.useState<"generate" | "regenerate" | "revoke" | null>(null);
@@ -169,7 +171,9 @@ export function TrackingLinkCard({
         {isActive ? (
           <>
             <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-              Active link is ready (token hidden for privacy). Copy or share via WhatsApp — the same link always reflects newly recorded payments.
+              {isDemo
+                ? "Demo Mode link: works only in this browser while Demo Mode is active (not accessible externally)."
+                : "Active link is ready (token hidden for privacy). Copy or share via WhatsApp — the same link always reflects newly recorded payments."}
             </div>
             <div className="flex flex-wrap gap-2">
               <Button type="button" size="sm" onClick={handleCopy} disabled={isBusy}>

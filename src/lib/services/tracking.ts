@@ -395,11 +395,12 @@ function scheduleFromLoanTerms(
  * read-only loan and payment data for that single customer only.
  */
 export async function getPublicCustomerTracking(rawToken: string): Promise<PublicTrackingResult> {
-  if (!isValidTrackingTokenFormat(rawToken)) {
+  const token = rawToken.trim();
+  if (!isValidTrackingTokenFormat(token)) {
     return { ok: false, reason: "UNAVAILABLE" };
   }
 
-  const tokenHash = hashTrackingToken(rawToken);
+  const tokenHash = hashTrackingToken(token);
   const link = await prisma.customerTrackingLink.findUnique({
     where: { tokenHash },
     select: {

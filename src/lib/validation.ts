@@ -59,6 +59,7 @@ export const customerInputSchema = z
       .refine((value) => value === "" || normalizeMobile(value) !== null, "Enter a valid 10-digit mobile number"),
     address: optionalText(500),
     notes: optionalText(2000),
+    reason: optionalText(500),
     idempotencyKey: z.string().trim().max(100).optional(),
     // Optional initial loan creation:
     createInitialLoan: z.boolean().optional().default(false),

@@ -3,7 +3,7 @@ import Image from "next/image";
 import { cn } from "@/lib/utils";
 
 interface BrandLogoProps {
-  size?: "sm" | "md" | "lg" | "xl";
+  size?: "sm" | "md" | "lg" | "xl" | "2xl";
   className?: string;
   alt?: string;
   priority?: boolean;
@@ -14,6 +14,7 @@ const SIZE_MAP = {
   md: { cls: "h-10 w-10", px: 40 },
   lg: { cls: "h-12 w-12", px: 48 },
   xl: { cls: "h-16 w-16", px: 64 },
+  "2xl": { cls: "h-24 w-24 sm:h-28 sm:w-28", px: 128 },
 } as const;
 
 export function BrandLogo({ size = "md", className, alt = "Logo", priority = false }: BrandLogoProps) {

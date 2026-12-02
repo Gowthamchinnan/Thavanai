@@ -143,13 +143,96 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   animation: royal-spin 1.25s cubic-bezier(0.45, 0.05, 0.55, 0.95) infinite;
 }
 
+@keyframes splash-bg-in {
+  from {
+    opacity: 0.92;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes splash-logo-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+@keyframes splash-sheen-sweep {
+  0% {
+    transform: translateX(-140%) skewX(-18deg);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateX(160%) skewX(-18deg);
+    opacity: 0;
+  }
+}
+
+@keyframes splash-text-in {
+  from {
+    opacity: 0;
+    transform: translateY(7px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.splash-bg {
+  animation: splash-bg-in 0.28s ease-out both;
+}
+
+.splash-logo {
+  animation: splash-logo-in 0.58s cubic-bezier(0.22, 1, 0.36, 1) 0.08s both;
+}
+
+.splash-sheen {
+  background: linear-gradient(
+    110deg,
+    transparent 25%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 75%
+  );
+  animation: splash-sheen-sweep 0.85s cubic-bezier(0.4, 0, 0.2, 1) 0.58s both;
+}
+
+.splash-title {
+  animation: splash-text-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.62s both;
+}
+
+.splash-tagline {
+  animation: splash-text-in 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.92s both;
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
   }
   .royal-ring,
   .animate-pulse,
-  .animate-spin {
+  .animate-spin,
+  .splash-bg,
+  .splash-logo,
+  .splash-title,
+  .splash-tagline {
     animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+  .splash-sheen {
+    display: none !important;
   }
 }

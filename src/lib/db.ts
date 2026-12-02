@@ -141,7 +141,7 @@ function createPrismaClient(): PrismaClient {
 }
 
 import { getDbContext } from "@/lib/db-context";
-import { getDemoPrisma, getCachedDemoPrisma, isValidDemoSessionId } from "@/lib/demo/demo-engine";
+import { getDemoPrisma, getCachedDemoPrisma, isDemoSessionActive, isValidDemoSessionId } from "@/lib/demo/demo-engine";
 
 const globalForPrisma = globalThis as unknown as { productionPrisma?: PrismaClient; prisma?: PrismaClient };
 
@@ -163,32 +163,39 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
   }
 
   try {
+    const { auth } = await import("@/auth");
+    const session = await auth();
+    if (session?.user) {
+      if (session.user.isDemo && session.user.demoSessionId && isValidDemoSessionId(session.user.demoSessionId)) {
+        try {
+          if (await isDemoSessionActive(session.user.demoSessionId)) {
+            return await getDemoPrisma(session.user.demoSessionId);
+          }
+        } catch (err) {
+          console.warn("[db] Demo prisma resolution failed for session; falling back to production:", err);
+        }
+      }
+      return productionPrisma;
+    }
+  } catch {
+    // Session lookup failed or outside request
+  }
+
+  try {
     const { cookies } = await import("next/headers");
     const cookieStore = await cookies();
     const demoId = cookieStore.get("siva_demo_session")?.value;
     if (demoId && isValidDemoSessionId(demoId)) {
       try {
-        return await getDemoPrisma(demoId);
+        if (await isDemoSessionActive(demoId)) {
+          return await getDemoPrisma(demoId);
+        }
       } catch (err) {
         console.warn("[db] Demo prisma resolution failed for cookie; falling back to production:", err);
       }
     }
   } catch {
     // Outside request context (e.g. scripts, background jobs, unit tests)
-  }
-
-  try {
-    const { auth } = await import("@/auth");
-    const session = await auth();
-    if (session?.user?.isDemo && session?.user?.demoSessionId && isValidDemoSessionId(session.user.demoSessionId)) {
-      try {
-        return await getDemoPrisma(session.user.demoSessionId);
-      } catch (err) {
-        console.warn("[db] Demo prisma resolution failed for session; falling back to production:", err);
-      }
-    }
-  } catch {
-    // Session lookup failed or outside request
   }
 
   return productionPrisma;

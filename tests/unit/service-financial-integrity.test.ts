@@ -146,6 +146,7 @@ vi.mock("@/lib/db", async () => {
       findMany: async () => [...state.installments],
       deleteMany: async () => {
         state.installments = [];
+        for (const p of state.payments) p.allocations = [];
         return { count: 0 };
       },
       createMany: async ({ data }: { data: Omit<MockInstallment, "id">[] }) => {
@@ -338,7 +339,7 @@ describe("Financial service integrity: payments, corrections, reversals, loan ed
     expect(dupVoid.ok).toBe(false);
   });
 
-  it("blocks financial loan edits when posted payments exist, and allows schedule recalculation when none exist", async () => {
+  it("recalculates schedule and replays existing posted payments when editing active loan terms, while blocking reductions below collected or closed loans", async () => {
     // With 0 payments: changing nominalAmount & installmentAmount regenerates schedule
     const updatedClean = await updateLoan(
       {
@@ -368,17 +369,33 @@ describe("Financial service integrity: payments, corrections, reversals, loan ed
     );
     expect(pay.ok).toBe(true);
 
-    // Attempt financial edit while payment exists -> must reject
+    // Reject lowering loan amount below total already received
     await expect(
       updateLoan(
         {
           loanId: "loan_1",
-          reason: "Try changing amount after payment",
-          nominalAmount: "5000.00",
+          reason: "Try setting amount below collected",
+          nominalAmount: "500.00",
         },
         "admin_1",
       ),
-    ).rejects.toThrow(/Financial terms are locked/i);
+    ).rejects.toThrow(/cannot be less than/i);
+
+    // Financial edit while payment exists -> allowed, recalculates schedule and replays ₹1,000 payment
+    const resized = await updateLoan(
+      {
+        loanId: "loan_1",
+        reason: "Adjusted loan amount to 5000 after first collection",
+        nominalAmount: "5000.00",
+        installmentAmount: "1000.00",
+      },
+      "admin_1",
+    );
+    expect(resized.installmentCount).toBe(5);
+    expect(state.installments).toHaveLength(5);
+    expect(state.installments[0]?.paidAmount).toBe("1000.00");
+    expect(state.installments[0]?.status).toBe("PAID");
+    expect(state.installments[1]?.paidAmount).toBe("0.00");
 
     // Metadata-only edit while payment exists -> allowed & audited
     const metaUpdated = await updateLoan(
@@ -391,6 +408,38 @@ describe("Financial service integrity: payments, corrections, reversals, loan ed
     );
     expect(metaUpdated.notes).toBe("Guarantor: S. Kumar");
     expect(state.audits.some((a) => a.action === "LOAN_METADATA_UPDATED")).toBe(true);
+
+    // Date correction while payment exists -> updates dates & shifts due dates in-place without wiping paidAmount/IDs
+    const idsBefore = state.installments.map((i) => i.id);
+    const dateCorrected = await updateLoan(
+      {
+        loanId: "loan_1",
+        reason: "Corrected loan start date and first due date",
+        startDate: "2026-12-05",
+        firstDueDate: "2026-12-10",
+      },
+      "admin_1",
+    );
+    expect(dateCorrected.startDate.toISOString().slice(0, 10)).toBe("2026-12-05");
+    expect(dateCorrected.firstDueDate?.toISOString().slice(0, 10)).toBe("2026-12-10");
+    expect(state.installments.map((i) => i.id)).toEqual(idsBefore);
+    expect(state.installments[0]?.dueDate.toISOString().slice(0, 10)).toBe("2026-12-10");
+    expect(state.installments[1]?.dueDate.toISOString().slice(0, 10)).toBe("2026-12-17");
+    expect(state.installments[0]?.paidAmount).toBe("1000.00");
+    expect(state.installments[0]?.status).toBe("PAID");
+
+    // Closed loans stay financially locked
+    state.loan.status = "WRITTEN_OFF";
+    await expect(
+      updateLoan(
+        {
+          loanId: "loan_1",
+          reason: "Try altering closed loan",
+          nominalAmount: "6000.00",
+        },
+        "admin_1",
+      ),
+    ).rejects.toThrow(/Financial terms are locked/i);
   });
 });
 

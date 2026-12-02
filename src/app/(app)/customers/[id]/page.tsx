@@ -16,7 +16,7 @@ export const metadata: Metadata = { title: "Customer Profile" };
 export const dynamic = "force-dynamic";
 
 export default async function CustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
-  await requireAdmin();
+  const admin = await requireAdmin();
   const { id } = await params;
   const [detail, trackingState, headerStore] = await Promise.all([
     getCustomerDetail(id),
@@ -69,6 +69,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
         customerMobile={customer.mobile}
         initialState={trackingState}
         originHint={originHint}
+        isDemo={Boolean(admin.isDemo)}
       />
 
       <CustomerDetailView
