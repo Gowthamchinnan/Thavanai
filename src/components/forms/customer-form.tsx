@@ -2,12 +2,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { useForm, type Resolver } from "react-hook-form";
+import { Controller, useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Coins, Loader2, Percent, ReceiptIndianRupee, Save, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, SelectNative, Textarea } from "@/components/ui/input";
+import { IndianCurrencyInput } from "@/components/ui/indian-currency-input";
 import { FormField } from "@/components/forms/form-field";
 import { customerInputSchema, type CustomerInput } from "@/lib/validation";
 import { createCustomerAction, updateCustomerAction } from "@/app/actions/customers";
@@ -64,7 +65,7 @@ export function CustomerForm({
     },
   });
 
-  const { register, handleSubmit, setError, watch, setValue, reset, formState } = form;
+  const { control, register, handleSubmit, setError, watch, setValue, reset, formState } = form;
   const { errors } = formState;
 
   const createInitialLoan = watch("createInitialLoan");
@@ -246,7 +247,22 @@ export function CustomerForm({
 
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Principal / Loan amount (INR)" htmlFor="initialNominalAmount" error={errors.initialNominalAmount?.message}>
-                  <Input id="initialNominalAmount" inputMode="decimal" placeholder="30000.00" disabled={isBusy} {...register("initialNominalAmount")} />
+                  <Controller
+                    control={control}
+                    name="initialNominalAmount"
+                    render={({ field }) => (
+                      <IndianCurrencyInput
+                        id="initialNominalAmount"
+                        name={field.name}
+                        value={field.value ?? ""}
+                        onValueChange={field.onChange}
+                        onBlur={field.onBlur}
+                        inputRef={field.ref}
+                        placeholder="₹30,000.00"
+                        disabled={isBusy}
+                      />
+                    )}
+                  />
                 </FormField>
                 <FormField label="Upfront deduction (INR)" htmlFor="initialDeductionAmount" error={errors.initialDeductionAmount?.message}>
                   <Input id="initialDeductionAmount" inputMode="decimal" placeholder="0.00" disabled={isBusy} {...register("initialDeductionAmount")} />

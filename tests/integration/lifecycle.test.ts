@@ -264,12 +264,14 @@ describe("loan and collection lifecycle", () => {
     if (tracked.ok) {
       expect(tracked.customerName).toBe("Integration Customer");
       expect(tracked.loans.length).toBe(2);
+      expect(Number(tracked.summary.totalOriginalLoan)).toBeGreaterThan(0);
       const trackedVatti = tracked.loans.find((l) => l.category === "MONTHLY_VATTI");
       expect(trackedVatti).toBeDefined();
       if (trackedVatti && trackedVatti.category === "MONTHLY_VATTI") {
         expect(trackedVatti.totalInterestCollected).toBe("600.00");
         expect(trackedVatti.principalRepaid).toBe("0.00");
         expect(trackedVatti.remainingPrincipal).toBe("20000.00");
+        expect(trackedVatti.remainingAmount).toBe("20000.00");
       }
       expect(JSON.stringify(tracked)).not.toContain(otherCustomer.fullName);
       expect(JSON.stringify(tracked)).not.toContain("Private Admin Note");

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { computeDefaultFirstDueDate } from "@/lib/dates";
-import { formatInstallmentPlaceholder } from "@/lib/money";
+import { formatIndianCurrencyDisplay, formatInstallmentPlaceholder, sanitizeIndianCurrencyRaw } from "@/lib/money";
 import { correctPaymentSchema, loanInputSchema, loanUpdateSchema } from "@/lib/validation";
 import { buildSchedule } from "@/lib/schedule";
 
@@ -187,5 +187,43 @@ describe("Backdated loan first due date support", () => {
       "2026-11-08",
       "2026-11-15",
     ]);
+  });
+});
+
+describe("Indian currency input formatting and sanitization", () => {
+  it("formats integers in live Indian numbering format with ₹ symbol", () => {
+    expect(formatIndianCurrencyDisplay("")).toBe("");
+    expect(formatIndianCurrencyDisplay("1000")).toBe("₹1,000");
+    expect(formatIndianCurrencyDisplay("100000")).toBe("₹1,00,000");
+    expect(formatIndianCurrencyDisplay("1000000")).toBe("₹10,00,000");
+    expect(formatIndianCurrencyDisplay("2500000")).toBe("₹25,00,000");
+  });
+
+  it("preserves decimals while typing and existing saved 2-decimal values", () => {
+    expect(formatIndianCurrencyDisplay("1000.")).toBe("₹1,000.");
+    expect(formatIndianCurrencyDisplay("1000.5")).toBe("₹1,000.5");
+    expect(formatIndianCurrencyDisplay("100000.00")).toBe("₹1,00,000.00");
+    expect(formatIndianCurrencyDisplay(".")).toBe("₹0.");
+  });
+
+  it("sanitizes pasted formatted currency back to clean Zod-valid numeric values", () => {
+    expect(sanitizeIndianCurrencyRaw("₹1,00,000")).toBe("100000");
+    expect(sanitizeIndianCurrencyRaw("₹25,00,000.50")).toBe("2500000.50");
+    expect(sanitizeIndianCurrencyRaw("1000.567")).toBe("1000.56");
+    expect(sanitizeIndianCurrencyRaw("00500")).toBe("500");
+
+    const parsed = loanInputSchema.safeParse({
+      customerId: "cust_1",
+      category: "THAVANAI",
+      nominalAmount: sanitizeIndianCurrencyRaw("₹25,00,000"),
+      deductionAmount: "0",
+      totalRepayment: sanitizeIndianCurrencyRaw("₹25,00,000"),
+      installmentAmount: "100000",
+      frequency: "MONTHLY",
+      startDate: "2026-12-01",
+      firstDueDate: "2027-01-01",
+      activate: true,
+    });
+    expect(parsed.success).toBe(true);
   });
 });

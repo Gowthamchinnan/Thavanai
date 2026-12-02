@@ -17,6 +17,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input, SelectNative, Textarea } from "@/components/ui/input";
+import { IndianCurrencyInput } from "@/components/ui/indian-currency-input";
 import { Badge } from "@/components/ui/badge";
 import {
   Dialog,
@@ -521,7 +522,7 @@ function LoanEditDialog({
             <>
               <div className="grid gap-3 sm:grid-cols-2">
                 <FormField label="Loan amount (INR)" htmlFor="edit-loan-nominal" required>
-                  <Input id="edit-loan-nominal" value={nominalAmount} onChange={(e) => setNominalAmount(e.target.value)} required />
+                  <IndianCurrencyInput id="edit-loan-nominal" value={nominalAmount} onValueChange={setNominalAmount} required />
                 </FormField>
                 <FormField label="Upfront deduction (INR)" htmlFor="edit-loan-deduction">
                   <Input id="edit-loan-deduction" value={deductionAmount} onChange={(e) => setDeductionAmount(e.target.value)} />

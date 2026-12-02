@@ -18,7 +18,7 @@ export default async function DashboardPage() {
     <div className="space-y-6">
       <PageHeader
         title="Finance Dashboard"
-        description="Comprehensive live view of Thavanai, Vatti, and Run Vati accounts."
+        description="Daily collections, pending balances, and loan overview."
         actions={
           <>
             <Button asChild variant="outline" size="sm">

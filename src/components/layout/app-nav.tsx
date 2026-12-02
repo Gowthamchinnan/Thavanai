@@ -195,16 +195,6 @@ export function AppNav({
           </div>
 
           <div className="flex items-center gap-1.5">
-            <Link href="/customers/new" className="hidden sm:inline-flex">
-              <Button variant="outline" size="sm">
-                <Users className="h-4 w-4" /> Add customer
-              </Button>
-            </Link>
-            <Link href="/loans/new" className="hidden md:inline-flex">
-              <Button size="sm">
-                <Wallet className="h-4 w-4" /> New loan
-              </Button>
-            </Link>
             <ThemeToggle />
             <DropdownMenu>
               <DropdownMenuTrigger asChild>

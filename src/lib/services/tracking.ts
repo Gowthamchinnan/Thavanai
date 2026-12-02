@@ -3,7 +3,7 @@ import type { LoanCategory, LoanFrequency, LoanStatus } from "@prisma/client";
 import { writeAudit } from "@/lib/audit";
 import { getIndiaTodayISO, formatDateTimeIndia } from "@/lib/dates";
 import { D, money, percent, sumMoney, type MoneyInput } from "@/lib/money";
-import { computeInstallmentStatus } from "@/lib/installments";
+import { computeInstallmentStatus, installmentOutstanding } from "@/lib/installments";
 import { buildSchedule } from "@/lib/schedule";
 import { outstandingFrom } from "@/lib/services/balances";
 import {
@@ -36,6 +36,7 @@ export interface PublicScheduleRow {
   dueDate: string;
   scheduledAmount: string;
   paidAmount: string;
+  remainingAmount: string;
   status: PublicScheduleStatus;
 }
 
@@ -85,6 +86,7 @@ export interface PublicVattiLoan {
   pendingInterest: string;
   principalRepaid: string;
   remainingPrincipal: string;
+  remainingAmount: string;
   nextDueDate: string | null;
   payments: PublicVattiPayment[];
 }
@@ -100,6 +102,7 @@ export interface PublicTrackingData {
     activeLoans: number;
     hasThavanai: boolean;
     hasInterestLoans: boolean;
+    totalOriginalLoan: string;
     thavanaiRemaining: string;
     vattiRemainingPrincipal: string;
     vattiPendingInterest: string;
@@ -333,6 +336,7 @@ function scheduleFromInstallments(installments: ScheduleSourceInstallment[], tod
       dueDate,
       scheduledAmount,
       paidAmount,
+      remainingAmount: installmentOutstanding(scheduledAmount, paidAmount),
       status: toPublicScheduleStatus({ dueDate, scheduledAmount, paidAmount, today }),
     };
   });
@@ -380,6 +384,7 @@ function scheduleFromLoanTerms(
       dueDate: row.dueDate,
       scheduledAmount,
       paidAmount,
+      remainingAmount: installmentOutstanding(scheduledAmount, paidAmount),
       status: toPublicScheduleStatus({ dueDate: row.dueDate, scheduledAmount, paidAmount, today }),
     };
   });
@@ -535,6 +540,8 @@ export async function getPublicCustomerTracking(rawToken: string): Promise<Publi
 
     const nextPeriod = loan.interestPeriods.find((p) => D(p.paidAmount).lt(D(p.scheduledAmount)));
 
+    const loanRemaining = loan.status === "ACTIVE" ? remainingPrincipal.plus(pendingInterest) : D(0);
+
     return {
       reference: loan.reference,
       category: category === "MONTHLY_VATTI" ? "MONTHLY_VATTI" : "WEEKLY_RUN_VATI",
@@ -545,6 +552,7 @@ export async function getPublicCustomerTracking(rawToken: string): Promise<Publi
       pendingInterest: money(pendingInterest),
       principalRepaid: money(principalRepaid),
       remainingPrincipal: money(remainingPrincipal),
+      remainingAmount: money(loanRemaining),
       nextDueDate: loan.status === "ACTIVE" && nextPeriod ? nextPeriod.dueDate.toISOString().slice(0, 10) : null,
       payments: loan.payments.map((p) => ({
         paidAtLabel: formatDateTimeIndia(p.paidAt),
@@ -556,6 +564,10 @@ export async function getPublicCustomerTracking(rawToken: string): Promise<Publi
   });
 
   const activeLoans = loans.filter((l) => l.status === "ACTIVE").length;
+  const summaryLoans = activeLoans > 0 ? loans.filter((l) => l.status === "ACTIVE") : loans;
+  const totalOriginalLoan = sumMoney(
+    summaryLoans.map((l) => (l.category === "THAVANAI" ? l.originalLoanAmount : l.originalPrincipal)),
+  );
   const totalRemaining = thavanaiRemaining.plus(vattiRemainingPrincipal).plus(vattiPendingInterest);
 
   return {
@@ -567,6 +579,7 @@ export async function getPublicCustomerTracking(rawToken: string): Promise<Publi
       activeLoans,
       hasThavanai: loans.some((l) => l.category === "THAVANAI"),
       hasInterestLoans: loans.some((l) => l.category !== "THAVANAI"),
+      totalOriginalLoan: money(totalOriginalLoan),
       thavanaiRemaining: money(thavanaiRemaining),
       vattiRemainingPrincipal: money(vattiRemainingPrincipal),
       vattiPendingInterest: money(vattiPendingInterest),

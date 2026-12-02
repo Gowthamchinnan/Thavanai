@@ -65,7 +65,7 @@ export function LoanActionButtons({ loanId, reference, status }: { loanId: strin
         </>
       ) : (
         <Button size="sm" variant="outline" onClick={() => setDialog("writeoff")}>
-          <TriangleAlert className="h-4 w-4" /> Write off
+          <TriangleAlert className="h-4 w-4" /> Close Loan
         </Button>
       )}
 
@@ -73,32 +73,32 @@ export function LoanActionButtons({ loanId, reference, status }: { loanId: strin
         <DialogContent>
           <DialogHeader>
             <DialogTitle>
-              {dialog === "activate" ? "Activate this loan?" : dialog === "cancel" ? "Cancel this draft?" : "Write off this loan?"}
+              {dialog === "activate" ? "Activate this loan?" : dialog === "cancel" ? "Cancel this draft?" : "Close this loan?"}
             </DialogTitle>
             <DialogDescription>
               {dialog === "activate"
                 ? `Activating ${reference} generates its full installment schedule and locks the agreed terms. This cannot be undone.`
                 : dialog === "cancel"
                   ? `The draft ${reference} will be marked cancelled. No financial records exist yet.`
-                  : `Writing off ${reference} stops collections and excludes it from active balances. Existing payments remain in the ledger. This action is audited.`}
+                  : "No more collections will be made for this loan. Payments already received will remain in the records. The remaining amount will no longer be included in active balances."}
             </DialogDescription>
           </DialogHeader>
           {dialog === "writeoff" ? (
             <div className="space-y-2">
               <label htmlFor="writeoff-reason" className="text-sm font-medium">
-                Reason for write-off <span className="text-rose-600">*</span>
+                Why are you closing this loan? <span className="text-rose-600">*</span>
               </label>
               <Input
                 id="writeoff-reason"
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
-                placeholder="At least 5 characters"
+                placeholder="Enter the reason for closing this loan..."
               />
             </div>
           ) : null}
           <DialogFooter>
             <Button variant="outline" onClick={() => setDialog(null)} disabled={pending}>
-              Go back
+              {dialog === "writeoff" ? "Cancel" : "Go back"}
             </Button>
             <Button
               variant={dialog === "activate" ? "default" : "destructive"}
@@ -106,7 +106,7 @@ export function LoanActionButtons({ loanId, reference, status }: { loanId: strin
               disabled={pending || (dialog === "writeoff" && reason.trim().length < 5)}
             >
               {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {dialog === "activate" ? "Activate" : dialog === "cancel" ? "Cancel draft" : "Write off"}
+              {dialog === "activate" ? "Activate" : dialog === "cancel" ? "Cancel draft" : "Confirm Closure"}
             </Button>
           </DialogFooter>
         </DialogContent>

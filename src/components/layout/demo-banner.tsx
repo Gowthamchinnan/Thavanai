@@ -23,7 +23,7 @@ export function DemoBanner({ sessionId }: { sessionId?: string }) {
             DEMO MODE
           </span>
           <span className="hidden sm:inline font-medium">
-            Temporary isolated environment. You have full CRUD permissions on sample data. Resets upon logout.
+            Temporary isolated environment. Resets upon logout.
           </span>
           <span className="sm:hidden font-medium">
             Sample data only. Resets on exit.

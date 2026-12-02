@@ -76,3 +76,38 @@ export function formatInstallmentPlaceholder(value?: MoneyInput | null): string 
     return "";
   }
 }
+
+/**
+ * Sanitizes a user-edited or pasted currency string into a clean numeric value
+ * (digits + optional decimal point with up to 2 decimal places, max 11 integer digits).
+ */
+export function sanitizeIndianCurrencyRaw(value: string): string {
+  const filtered = value.replace(/[^0-9.]/g, "");
+  if (!filtered) return "";
+
+  const dotIdx = filtered.indexOf(".");
+  if (dotIdx === -1) {
+    return filtered.replace(/^0+(?=\d)/, "").slice(0, 11);
+  }
+
+  const intPartRaw = filtered.slice(0, dotIdx).replace(/^0+(?=\d)/, "").slice(0, 11);
+  const intPart = intPartRaw === "" ? "0" : intPartRaw;
+  const decPart = filtered.slice(dotIdx + 1).replace(/\./g, "").slice(0, 2);
+  return `${intPart}.${decPart}`;
+}
+
+/**
+ * Formats a numeric string for live display inside an Indian currency input (₹1,00,000),
+ * preserving trailing decimal separators and fractional digits while typing.
+ */
+export function formatIndianCurrencyDisplay(value?: string | null): string {
+  if (!value) return "";
+  const clean = sanitizeIndianCurrencyRaw(value);
+  if (!clean) return "";
+
+  const dotIdx = clean.indexOf(".");
+  const intPart = dotIdx === -1 ? clean : clean.slice(0, dotIdx);
+  const decSuffix = dotIdx === -1 ? "" : clean.slice(dotIdx);
+  const formattedInt = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 0 }).format(Number(intPart || "0"));
+  return `₹${formattedInt}${decSuffix}`;
+}

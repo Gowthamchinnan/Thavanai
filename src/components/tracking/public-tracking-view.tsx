@@ -10,7 +10,6 @@ import {
   Landmark,
   Percent,
   ReceiptIndianRupee,
-  ShieldCheck,
 } from "lucide-react";
 import type {
   PublicScheduleRow,
@@ -22,7 +21,7 @@ import type {
 } from "@/lib/services/tracking";
 import { FREQUENCY_LABELS, LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES, LOAN_STATUS_LABELS, LOAN_STATUS_TONES } from "@/lib/constants";
 import { formatDateISO } from "@/lib/dates";
-import { formatINR } from "@/lib/money";
+import { D, formatINR } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -40,7 +39,7 @@ const SCHEDULE_STATUS_META: Record<PublicScheduleStatus, { label: string; badgeC
       "border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/40 dark:text-emerald-300",
   },
   PARTIALLY_PAID: {
-    label: "Partially Paid",
+    label: "Partial",
     badgeClass:
       "border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300",
   },
@@ -155,24 +154,29 @@ function PaymentScheduleSection({ loan }: { loan: PublicThavanaiLoan }) {
             <span className="text-right">Status</span>
           </div>
           <div className="divide-y divide-border">
-            {visibleRows.map((row: PublicScheduleRow) => (
-              <div
-                key={row.sequence}
-                className="grid grid-cols-[2.25rem_1fr_auto_auto] items-center gap-2 px-3 py-2.5 text-xs sm:grid-cols-[3rem_1fr_7rem_7.5rem] sm:text-sm"
-              >
-                <span className="num font-medium text-muted-foreground">{row.sequence}</span>
-                <div className="min-w-0">
-                  <p className="truncate font-medium text-foreground">{formatDateISO(row.dueDate)}</p>
-                  {row.status === "PARTIALLY_PAID" ? (
-                    <p className="num text-[11px] text-amber-700 dark:text-amber-300">Paid {formatINR(row.paidAmount)}</p>
-                  ) : null}
+            {visibleRows.map((row: PublicScheduleRow) => {
+              const hasPartialPaid = row.status !== "PAID" && D(row.paidAmount).gt(0);
+              return (
+                <div
+                  key={row.sequence}
+                  className="grid grid-cols-[2.25rem_1fr_auto_auto] items-center gap-2 px-3 py-2.5 text-xs sm:grid-cols-[3rem_1fr_7rem_7.5rem] sm:text-sm"
+                >
+                  <span className="num font-medium text-muted-foreground">{row.sequence}</span>
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-foreground">{formatDateISO(row.dueDate)}</p>
+                    {hasPartialPaid ? (
+                      <p className="num text-[11px] text-amber-700 dark:text-amber-300">
+                        Paid {formatINR(row.paidAmount)} · Remaining {formatINR(row.remainingAmount)}
+                      </p>
+                    ) : null}
+                  </div>
+                  <span className="num text-right font-semibold text-foreground">{formatINR(row.scheduledAmount)}</span>
+                  <div className="text-right">
+                    <ScheduleStatusBadge status={row.status} />
+                  </div>
                 </div>
-                <span className="num text-right font-semibold text-foreground">{formatINR(row.scheduledAmount)}</span>
-                <div className="text-right">
-                  <ScheduleStatusBadge status={row.status} />
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -203,7 +207,7 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
       <CardContent className="space-y-5 pt-5">
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-border bg-muted/25 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Original Loan</p>
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Original Loan Amount</p>
             <p className="num mt-1 text-base font-semibold">{formatINR(loan.originalLoanAmount)}</p>
           </div>
           <div className="rounded-xl border border-border bg-muted/25 p-3">
@@ -220,7 +224,7 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
             <p className="num mt-1 text-base font-bold text-emerald-700 dark:text-emerald-300">{formatINR(loan.totalPaid)}</p>
           </div>
           <div className="rounded-xl border border-primary/30 bg-accent/60 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Remaining</p>
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Remaining Amount</p>
             <p className="num mt-1 text-base font-bold text-primary">{formatINR(loan.remainingAmount)}</p>
           </div>
           <div className="rounded-xl border border-border bg-muted/25 p-3">
@@ -258,6 +262,8 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
           </div>
         </div>
 
+        <PaymentScheduleSection loan={loan} />
+
         <div>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             Payment History ({loan.payments.length})
@@ -277,8 +283,6 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
             </div>
           )}
         </div>
-
-        <PaymentScheduleSection loan={loan} />
       </CardContent>
     </Card>
   );
@@ -398,24 +402,27 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
     return data.loans.filter((loan) => loan.reference === selectedRef);
   }, [data.loans, selectedRef]);
 
+  const selectedLoan = selectedRef === "ALL" && data.loans.length === 1 ? data.loans[0] : selectedRef !== "ALL" ? visibleLoans[0] : null;
+  const headerOriginalAmount = selectedLoan
+    ? selectedLoan.category === "THAVANAI"
+      ? selectedLoan.originalLoanAmount
+      : selectedLoan.originalPrincipal
+    : data.summary.totalOriginalLoan;
+  const headerRemainingAmount = selectedLoan ? selectedLoan.remainingAmount : data.summary.totalRemaining;
+
   return (
     <div className="min-h-screen bg-background">
       <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
         {/* Header */}
         <header className="mb-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-3">
-              <BrandLogo size="md" className="h-11 w-11 rounded-2xl" />
-              <div>
-                <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                  Siva Thul Finance – Payment Status
-                </h1>
-                <p className="text-xs text-muted-foreground sm:text-sm">View your loan repayment progress</p>
-              </div>
+          <div className="flex items-center gap-3">
+            <BrandLogo size="md" className="h-11 w-11 rounded-2xl" />
+            <div>
+              <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+                Siva Thul Finance – Payment Status
+              </h1>
+              <p className="text-xs text-muted-foreground sm:text-sm">View your loan repayment progress</p>
             </div>
-            <Badge variant="outline" className="gap-1 text-[11px]">
-              <ShieldCheck className="h-3.5 w-3.5 text-primary" /> Read-only view
-            </Badge>
           </div>
 
           <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-border/70 pt-4">
@@ -434,31 +441,55 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
           </div>
 
           {data.summary.totalLoans > 0 && (
-            <div className="mt-4 grid gap-2.5 rounded-xl bg-muted/40 p-3.5 sm:grid-cols-3">
-              {data.summary.hasThavanai && (
-                <div>
-                  <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Thavanai Remaining</p>
-                  <p className="num mt-0.5 text-sm font-semibold">{formatINR(data.summary.thavanaiRemaining)}</p>
+            <div className="mt-4 space-y-2.5">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-xl border border-border bg-muted/30 p-3.5 sm:p-4">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    Original Loan Amount
+                  </p>
+                  <p className="num mt-1 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
+                    {formatINR(headerOriginalAmount)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {selectedLoan
+                      ? `Loan No: ${selectedLoan.reference}`
+                      : data.summary.activeLoans > 1
+                        ? `Across ${data.summary.activeLoans} active loans`
+                        : "Original principal agreed"}
+                  </p>
                 </div>
-              )}
-              {data.summary.hasInterestLoans && (
-                <>
+
+                <div className="rounded-xl border border-primary/30 bg-accent/60 p-3.5 sm:p-4">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-primary">
+                    Remaining Amount
+                  </p>
+                  <p className="num mt-1 text-xl font-bold tracking-tight text-primary sm:text-2xl">
+                    {formatINR(headerRemainingAmount)}
+                  </p>
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                    {D(headerRemainingAmount).lte(0) ? "Fully settled" : "Outstanding amount to pay"}
+                  </p>
+                </div>
+              </div>
+
+              {!selectedLoan && data.summary.hasThavanai && data.summary.hasInterestLoans && (
+                <div className="grid gap-2.5 rounded-xl bg-muted/30 px-3.5 py-2.5 sm:grid-cols-3">
+                  <div>
+                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Thavanai Remaining</p>
+                    <p className="num mt-0.5 text-xs font-semibold">{formatINR(data.summary.thavanaiRemaining)}</p>
+                  </div>
                   <div>
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Remaining Principal</p>
-                    <p className="num mt-0.5 text-sm font-semibold">{formatINR(data.summary.vattiRemainingPrincipal)}</p>
+                    <p className="num mt-0.5 text-xs font-semibold">{formatINR(data.summary.vattiRemainingPrincipal)}</p>
                   </div>
                   <div>
                     <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Pending Interest</p>
-                    <p className="num mt-0.5 text-sm font-semibold text-amber-700 dark:text-amber-300">
+                    <p className="num mt-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
                       {formatINR(data.summary.vattiPendingInterest)}
                     </p>
                   </div>
-                </>
+                </div>
               )}
-              <div className={data.summary.hasThavanai && data.summary.hasInterestLoans ? "sm:col-span-3 border-t border-border/60 pt-2 flex items-center justify-between" : ""}>
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Combined Remaining Balance</p>
-                <p className="num mt-0.5 text-base font-bold text-primary">{formatINR(data.summary.totalRemaining)}</p>
-              </div>
             </div>
           )}
         </header>

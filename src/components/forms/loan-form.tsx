@@ -3,7 +3,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useForm, type Resolver } from "react-hook-form";
+import { Controller, useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
   Coins,
@@ -16,6 +16,7 @@ import { toast } from "sonner";
 import type Decimal from "decimal.js";
 import { Button } from "@/components/ui/button";
 import { Input, SelectNative, Textarea } from "@/components/ui/input";
+import { IndianCurrencyInput } from "@/components/ui/indian-currency-input";
 import { FormField } from "@/components/forms/form-field";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { loanInputSchema, type LoanInput } from "@/lib/validation";
@@ -95,7 +96,7 @@ export function LoanForm({
     },
   });
 
-  const { register, handleSubmit, setError, watch, formState, setValue } = form;
+  const { control, register, handleSubmit, setError, watch, formState, setValue } = form;
   const { errors } = formState;
 
   const category = watch("category");
@@ -364,7 +365,22 @@ export function LoanForm({
               </FormField>
 
               <FormField label="Principal / Loan amount (INR)" htmlFor="nominalAmount" error={errors.nominalAmount?.message} required>
-                <Input id="nominalAmount" inputMode="decimal" placeholder="30000.00" disabled={isBusy} {...register("nominalAmount")} />
+                <Controller
+                  control={control}
+                  name="nominalAmount"
+                  render={({ field }) => (
+                    <IndianCurrencyInput
+                      id="nominalAmount"
+                      name={field.name}
+                      value={field.value ?? ""}
+                      onValueChange={field.onChange}
+                      onBlur={field.onBlur}
+                      inputRef={field.ref}
+                      placeholder="₹30,000.00"
+                      disabled={isBusy}
+                    />
+                  )}
+                />
               </FormField>
 
               <FormField
