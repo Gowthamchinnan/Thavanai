@@ -22,6 +22,7 @@ function revalidateLoanPaths(id?: string) {
   revalidatePath("/collections/overdue");
   revalidatePath("/collections/upcoming");
   revalidatePath("/payments");
+  revalidatePath("/reports");
   revalidatePath("/settings/entries");
   if (id) {
     revalidatePath(`/loans/${id}`);
@@ -78,9 +79,14 @@ export async function writeOffLoanAction(values: { loanId: string; reason: strin
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
 
-    await writeOffLoan(parsed.data.loanId, parsed.data.reason, admin.id, await getActionIp());
+    const res = await writeOffLoan(parsed.data.loanId, parsed.data.reason, admin.id, await getActionIp());
     revalidateLoanPaths(parsed.data.loanId);
-    return { ok: true, id: parsed.data.loanId, message: "Loan written off." };
+    revalidatePath(`/customers/${res.customerId}`);
+    return {
+      ok: true,
+      id: parsed.data.loanId,
+      message: `Loan ${res.reference} written off and removed from operational records.`,
+    };
   } catch (error) {
     return actionError("writeOffLoanAction", error, "Could not write off the loan. Please try again.");
   }

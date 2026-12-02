@@ -317,3 +317,32 @@ model LoginAttempt {
   @@index([email, createdAt])
   @@index([ipAddress, createdAt])
 }
+
+model WrittenOffLoanArchive {
+  id                    String       @id @default(cuid())
+  originalLoanId        String       @unique
+  loanReference         String
+  customerId            String
+  customerCode          String
+  customerName          String
+  category              LoanCategory
+  reason                String
+  writtenOffById        String?
+  writtenOffByName      String?
+  writtenOffAt          DateTime     @default(now())
+  nominalAmount         Decimal      @db.Decimal(14, 2)
+  netDisbursed          Decimal      @db.Decimal(14, 2)
+  totalCollected        Decimal      @db.Decimal(14, 2)
+  principalPaid         Decimal      @db.Decimal(14, 2)
+  interestPaid          Decimal      @db.Decimal(14, 2)
+  remainingAtWriteOff   Decimal      @db.Decimal(14, 2)
+  archivedPaymentsCount Int          @default(0)
+  loanSnapshot          Json
+  paymentsArchive       Json
+  schedulesArchive      Json
+  createdAt             DateTime     @default(now())
+
+  @@index([customerId, writtenOffAt])
+  @@index([loanReference])
+  @@index([writtenOffAt])
+}

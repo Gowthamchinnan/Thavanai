@@ -16,7 +16,17 @@ import {
 } from "@/components/ui/dialog";
 import { activateLoanAction, cancelLoanAction, writeOffLoanAction } from "@/app/actions/loans";
 
-export function LoanActionButtons({ loanId, reference, status }: { loanId: string; reference: string; status: string }) {
+export function LoanActionButtons({
+  loanId,
+  reference,
+  status,
+  customerId,
+}: {
+  loanId: string;
+  reference: string;
+  status: string;
+  customerId?: string;
+}) {
   const router = useRouter();
   const [dialog, setDialog] = React.useState<"activate" | "cancel" | "writeoff" | null>(null);
   const [reason, setReason] = React.useState("");
@@ -28,10 +38,11 @@ export function LoanActionButtons({ loanId, reference, status }: { loanId: strin
     pendingRef.current = true;
     setPending(true);
     try {
+      const actionType = dialog;
       const result =
-        dialog === "activate"
+        actionType === "activate"
           ? await activateLoanAction(loanId)
-          : dialog === "cancel"
+          : actionType === "cancel"
             ? await cancelLoanAction(loanId)
             : await writeOffLoanAction({ loanId, reason });
       if (!result.ok) {
@@ -41,6 +52,9 @@ export function LoanActionButtons({ loanId, reference, status }: { loanId: strin
       toast.success(result.message ?? "Loan updated.");
       setDialog(null);
       setReason("");
+      if (actionType === "writeoff") {
+        router.replace(customerId ? `/customers/${customerId}` : "/loans");
+      }
       router.refresh();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Could not update the loan. Please try again.");
@@ -80,7 +94,7 @@ export function LoanActionButtons({ loanId, reference, status }: { loanId: strin
                 ? `Activating ${reference} generates its full installment schedule and locks the agreed terms. This cannot be undone.`
                 : dialog === "cancel"
                   ? `The draft ${reference} will be marked cancelled. No financial records exist yet.`
-                  : "No more collections will be made for this loan. Payments already received will remain in the records. The remaining amount will no longer be included in active balances."}
+                  : "No more collections will be made for this loan. Confirming will permanently remove this loan from operational loan records and active balances, while securely archiving its write-off details and payment receipts for audit."}
             </DialogDescription>
           </DialogHeader>
           {dialog === "writeoff" ? (

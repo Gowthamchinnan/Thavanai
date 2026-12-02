@@ -424,7 +424,7 @@ export async function getPublicCustomerTracking(rawToken: string): Promise<Publi
   const rawLoans = await prisma.loan.findMany({
     where: {
       customerId: link.customerId,
-      status: { in: ["ACTIVE", "COMPLETED", "WRITTEN_OFF"] },
+      status: { in: ["ACTIVE", "COMPLETED"] },
     },
     orderBy: [{ createdAt: "desc" }],
     select: {
@@ -468,6 +468,10 @@ export async function getPublicCustomerTracking(rawToken: string): Promise<Publi
       },
     },
   });
+
+  if (rawLoans.length === 0) {
+    return { ok: false, reason: "UNAVAILABLE" };
+  }
 
   let thavanaiRemaining = D(0);
   let vattiRemainingPrincipal = D(0);

@@ -448,32 +448,257 @@ export async function cancelDraftLoan(id: string, adminId: string, ipAddress?: s
   );
 }
 
+export interface WriteOffLoanResult {
+  loanId: string;
+  reference: string;
+  customerId: string;
+  archiveId: string;
+  archivedPaymentsCount: number;
+  trackingRevoked: boolean;
+}
+
 export async function writeOffLoan(
   id: string,
   reason: string,
   adminId: string,
   ipAddress?: string | null,
-): Promise<void> {
-  await withDbRetry(
+): Promise<WriteOffLoanResult> {
+  const today = getIndiaTodayISO();
+  const cleanReason = reason.trim();
+
+  return withDbRetry(
     () =>
-      prisma.$transaction(async (tx) => {
-        const loan = await tx.loan.findUnique({ where: { id } });
-        if (!loan) throw new ServiceError("Loan not found.");
-        if (loan.status !== "ACTIVE") throw new ServiceError("Only active loans can be written off.");
-        await tx.loan.update({
-          where: { id },
-          data: { status: "WRITTEN_OFF", closedAt: new Date(), notes: `${loan.notes ? `${loan.notes}\n` : ""}Written off: ${reason}` },
-        });
-        await writeAudit(tx, {
-          actorId: adminId,
-          action: "LOAN_WRITTEN_OFF",
-          entityType: "Loan",
-          entityId: id,
-          summary: `Loan ${loan.reference} written off: ${reason}`,
-          metadata: { reason },
-          ipAddress,
-        });
-      }),
+      prisma.$transaction(
+        async (tx) => {
+          const locked = await tx.$queryRaw<{ id: string }[]>`
+            SELECT "id" FROM "Loan" WHERE "id" = ${id} FOR UPDATE
+          `;
+          if (!locked[0]) throw new ServiceError("Loan not found.");
+
+          const loan = await tx.loan.findUnique({
+            where: { id },
+            include: {
+              customer: true,
+              installments: { orderBy: { sequence: "asc" } },
+              interestPeriods: { orderBy: { sequence: "asc" } },
+              payments: {
+                orderBy: [{ paidAt: "asc" }, { seq: "asc" }],
+                include: {
+                  reversal: true,
+                  allocations: { include: { installment: { select: { sequence: true } } } },
+                  interestAllocations: { include: { interestPeriod: { select: { sequence: true } } } },
+                },
+              },
+            },
+          });
+          if (!loan) throw new ServiceError("Loan not found.");
+          if (loan.status !== "ACTIVE") throw new ServiceError("Only active loans can be written off.");
+
+          const actor =
+            adminId && tx.admin?.findUnique
+              ? await tx.admin.findUnique({ where: { id: adminId }, select: { name: true } })
+              : null;
+
+          const writtenOffAt = new Date();
+          const postedPayments = loan.payments.filter((p) => p.status === "POSTED");
+          const totalCollected = sumMoney(postedPayments.map((p) => p.amount));
+          const principalPaid = sumMoney(postedPayments.map((p) => p.principalAmount));
+          const interestPaid = sumMoney(postedPayments.map((p) => p.interestAmount));
+
+          let remainingAtWriteOff = "0.00";
+          if (loan.category === "THAVANAI") {
+            remainingAtWriteOff = outstandingFrom(loan.totalRepayment, totalCollected);
+          } else {
+            const remainingPrincipal = D(loan.nominalAmount).minus(principalPaid).clamp(0, Infinity);
+            const accrued = sumMoney(
+              loan.interestPeriods
+                .filter((p) => p.dueDate.toISOString().slice(0, 10) <= today)
+                .map((p) => p.scheduledAmount),
+            );
+            const pendingInterest = accrued.minus(interestPaid).clamp(0, Infinity);
+            remainingAtWriteOff = money(remainingPrincipal.plus(pendingInterest));
+          }
+
+          const loanSnapshot = {
+            id: loan.id,
+            seq: loan.seq,
+            reference: loan.reference,
+            customerId: loan.customerId,
+            category: loan.category,
+            nominalAmount: money(loan.nominalAmount),
+            deductionAmount: money(loan.deductionAmount),
+            netDisbursed: money(loan.netDisbursed),
+            totalRepayment: money(loan.totalRepayment),
+            installmentAmount: money(loan.installmentAmount),
+            installmentCount: loan.installmentCount,
+            frequency: loan.frequency,
+            startDate: loan.startDate.toISOString().slice(0, 10),
+            firstDueDate: loan.firstDueDate ? loan.firstDueDate.toISOString().slice(0, 10) : null,
+            disbursementDate: loan.disbursementDate ? loan.disbursementDate.toISOString().slice(0, 10) : null,
+            interestRate: loan.interestRate ? loan.interestRate.toString() : null,
+            interestType: loan.interestType ?? null,
+            collectionDay: loan.collectionDay,
+            maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
+            notes: loan.notes,
+            terms: loan.terms,
+            statusAtWriteOff: loan.status,
+            createdById: loan.createdById,
+            createdAt: loan.createdAt.toISOString(),
+            activatedAt: loan.activatedAt ? loan.activatedAt.toISOString() : null,
+          };
+
+          const paymentsArchive = loan.payments.map((p) => ({
+            id: p.id,
+            seq: p.seq,
+            receiptNumber: p.receiptNumber,
+            amount: money(p.amount),
+            principalAmount: money(p.principalAmount),
+            interestAmount: money(p.interestAmount),
+            previousPrincipal: p.previousPrincipal !== null ? money(p.previousPrincipal) : null,
+            newPrincipal: p.newPrincipal !== null ? money(p.newPrincipal) : null,
+            previousInterest: p.previousInterest !== null ? money(p.previousInterest) : null,
+            newInterest: p.newInterest !== null ? money(p.newInterest) : null,
+            paidAt: p.paidAt.toISOString(),
+            mode: p.mode,
+            status: p.status,
+            notes: p.notes,
+            idempotencyKey: p.idempotencyKey,
+            createdById: p.createdById,
+            createdAt: p.createdAt.toISOString(),
+            voidedAt: p.voidedAt ? p.voidedAt.toISOString() : null,
+            voidReason: p.voidReason,
+            reversal: p.reversal
+              ? {
+                  id: p.reversal.id,
+                  amount: money(p.reversal.amount),
+                  reason: p.reversal.reason,
+                  reversedById: p.reversal.reversedById,
+                  reversedAt: p.reversal.reversedAt.toISOString(),
+                }
+              : null,
+            installmentAllocations: p.allocations.map((a) => ({
+              installmentSequence: a.installment.sequence,
+              amount: money(a.amount),
+            })),
+            interestAllocations: p.interestAllocations.map((a) => ({
+              periodSequence: a.interestPeriod.sequence,
+              amount: money(a.amount),
+            })),
+          }));
+
+          const schedulesArchive = {
+            installments: loan.installments.map((i) => ({
+              sequence: i.sequence,
+              dueDate: i.dueDate.toISOString().slice(0, 10),
+              scheduledAmount: money(i.scheduledAmount),
+              paidAmount: money(i.paidAmount),
+              status: i.status,
+            })),
+            interestPeriods: loan.interestPeriods.map((ip) => ({
+              sequence: ip.sequence,
+              fromDate: ip.fromDate.toISOString().slice(0, 10),
+              dueDate: ip.dueDate.toISOString().slice(0, 10),
+              principalBase: money(ip.principalBase),
+              interestRate: ip.interestRate.toString(),
+              scheduledAmount: money(ip.scheduledAmount),
+              paidAmount: money(ip.paidAmount),
+              status: ip.status,
+            })),
+          };
+
+          const archive = await tx.writtenOffLoanArchive.create({
+            data: {
+              originalLoanId: loan.id,
+              loanReference: loan.reference,
+              customerId: loan.customerId,
+              customerCode: loan.customer.code,
+              customerName: loan.customer.fullName,
+              category: loan.category,
+              reason: cleanReason,
+              writtenOffById: adminId || null,
+              writtenOffByName: actor?.name ?? null,
+              writtenOffAt,
+              nominalAmount: money(loan.nominalAmount),
+              netDisbursed: money(loan.netDisbursed),
+              totalCollected: money(totalCollected),
+              principalPaid: money(principalPaid),
+              interestPaid: money(interestPaid),
+              remainingAtWriteOff,
+              archivedPaymentsCount: loan.payments.length,
+              loanSnapshot,
+              paymentsArchive,
+              schedulesArchive,
+            },
+          });
+
+          await writeAudit(tx, {
+            actorId: adminId,
+            action: "LOAN_WRITTEN_OFF",
+            entityType: "Loan",
+            entityId: loan.id,
+            summary: `Loan ${loan.reference} (${loan.customer.fullName}) written off, archived (${archive.id}), and removed from operational records: ${cleanReason}`,
+            metadata: {
+              archiveId: archive.id,
+              reason: cleanReason,
+              loanId: loan.id,
+              loanReference: loan.reference,
+              customerId: loan.customerId,
+              customerCode: loan.customer.code,
+              customerName: loan.customer.fullName,
+              category: loan.category,
+              nominalAmount: money(loan.nominalAmount),
+              totalCollected: money(totalCollected),
+              remainingAtWriteOff,
+              archivedPaymentsCount: loan.payments.length,
+              writtenOffAt: writtenOffAt.toISOString(),
+            },
+            ipAddress,
+          });
+
+          // Remove dependent operational rows in strict FK-safe order, then delete the loan itself
+          await tx.paymentReversal.deleteMany({ where: { payment: { loanId: loan.id } } });
+          await tx.paymentAllocation.deleteMany({ where: { payment: { loanId: loan.id } } });
+          await tx.interestAllocation.deleteMany({ where: { payment: { loanId: loan.id } } });
+          await tx.payment.deleteMany({ where: { loanId: loan.id } });
+          await tx.installment.deleteMany({ where: { loanId: loan.id } });
+          await tx.interestPeriod.deleteMany({ where: { loanId: loan.id } });
+          await tx.loan.delete({ where: { id: loan.id } });
+
+          // Revoke customer tracking link when no operational tracked loans remain
+          const remainingTrackedLoans = await tx.loan.count({
+            where: { customerId: loan.customerId, status: { in: ["ACTIVE", "COMPLETED"] } },
+          });
+          let trackingRevoked = false;
+          if (remainingTrackedLoans === 0) {
+            const revoked = await tx.customerTrackingLink.updateMany({
+              where: { customerId: loan.customerId, status: "ACTIVE" },
+              data: { status: "REVOKED", revokedAt: writtenOffAt },
+            });
+            if (revoked.count > 0) {
+              trackingRevoked = true;
+              await writeAudit(tx, {
+                actorId: adminId,
+                action: "TRACKING_LINK_REVOKED",
+                entityType: "Customer",
+                entityId: loan.customerId,
+                summary: `Public tracking link automatically revoked after write-off of ${loan.reference} (${loan.customer.code})`,
+                metadata: { loanId: loan.id, loanReference: loan.reference, reason: cleanReason },
+                ipAddress,
+              });
+            }
+          }
+
+          return {
+            loanId: loan.id,
+            reference: loan.reference,
+            customerId: loan.customerId,
+            archiveId: archive.id,
+            archivedPaymentsCount: loan.payments.length,
+            trackingRevoked,
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+      ),
     { context: "writeOffLoan" },
   );
 }

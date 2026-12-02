@@ -2,7 +2,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { prisma } from "@/lib/db";
 import { hashPassword } from "@/lib/password";
 import { createCustomer } from "@/lib/services/customers";
-import { createLoan, getLoanDetail, updateLoan } from "@/lib/services/loans";
+import { createLoan, getLoanDetail, updateLoan, writeOffLoan } from "@/lib/services/loans";
 import { recordPayment, voidPayment, correctPayment, getPaymentDetail, listPayments } from "@/lib/services/payments";
 import { listCollections } from "@/lib/services/collections";
 import {
@@ -22,6 +22,7 @@ let loanId = "";
 let firstPaymentId = "";
 
 async function resetDatabase() {
+  await prisma.writtenOffLoanArchive.deleteMany();
   await prisma.customerTrackingLink.deleteMany();
   await prisma.interestAllocation.deleteMany();
   await prisma.interestPeriod.deleteMany();
@@ -338,17 +339,17 @@ describe("loan and collection lifecycle", () => {
     expect(partial.ok).toBe(true);
     if (!partial.ok) return;
 
-    // Loan financial terms are now locked
+    // Lowering loan amount below collected ₹500 must reject cleanly
     await expect(
       updateLoan(
         {
           loanId: freshLoan.id,
-          reason: "Should fail because payment exists",
-          nominalAmount: "6000.00",
+          reason: "Should fail because amount is below collected",
+          nominalAmount: "400.00",
         },
         adminId,
       ),
-    ).rejects.toThrow(/Financial terms are locked/i);
+    ).rejects.toThrow(/cannot be less than/i);
 
     // Correct payment from 500 to 1000
     const corrected = await correctPayment(
@@ -368,5 +369,13 @@ describe("loan and collection lifecycle", () => {
     const updatedDetail = await getLoanDetail(freshLoan.id);
     expect(updatedDetail?.stats.collected).toBe("1000.00");
     expect(updatedDetail?.installments[0].status).toBe("PAID");
+
+    // Write off freshLoan (with posted & voided payments) -> archives & permanently deletes operational rows
+    const writeOff = await writeOffLoan(freshLoan.id, "Written off in integration suite", adminId);
+    expect(writeOff.reference).toBe(freshLoan.reference);
+    expect(await getLoanDetail(freshLoan.id)).toBeNull();
+    const archive = await prisma.writtenOffLoanArchive.findUnique({ where: { id: writeOff.archiveId } });
+    expect(archive).not.toBeNull();
+    expect(archive?.archivedPaymentsCount).toBe(2);
   });
 });
