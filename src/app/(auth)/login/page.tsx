@@ -2,12 +2,13 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { AlertCircle, CalendarCheck2, FileSpreadsheet, ShieldCheck, Users } from "lucide-react";
 import { BrandLogo } from "@/components/shared/brand-logo";
-import { resolveActiveAdmin } from "@/lib/auth-guard";
+import { resolveActiveAdmin, resolvePlatformAdmin } from "@/lib/auth-guard";
 import { LoginForm } from "@/components/forms/login-form";
 import { TryDemoButton } from "@/components/forms/try-demo-button";
 import { APP_NAME } from "@/lib/constants";
+import { logServerError } from "@/lib/errors";
 
-export const metadata: Metadata = { title: "Administrator Sign In" };
+export const metadata: Metadata = { title: "Sign In" };
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
 
@@ -17,15 +18,23 @@ export default async function LoginPage({
   searchParams?: Promise<{ error?: string }>;
 }) {
   const resolvedParams = searchParams ? await searchParams : {};
+  let activePlatformAdmin = null;
   let activeAdmin = null;
 
   try {
-    activeAdmin = await resolveActiveAdmin();
+    activePlatformAdmin = await resolvePlatformAdmin();
+    if (!activePlatformAdmin) {
+      activeAdmin = await resolveActiveAdmin();
+    }
   } catch (error) {
     if (error instanceof Error && error.message.includes("NEXT_REDIRECT")) {
       throw error;
     }
-    console.error("Session check on login page:", error);
+    logServerError("loginPage.resolveSession", error);
+  }
+
+  if (activePlatformAdmin) {
+    redirect("/platform-admin");
   }
 
   if (activeAdmin) {
@@ -41,6 +50,8 @@ export default async function LoginPage({
   }
 
   const isDbUnavailable = resolvedParams?.error === "db_unavailable";
+  const isDemoUnavailable = resolvedParams?.error === "demo_unavailable";
+  const isAccountSuspended = resolvedParams?.error === "account_suspended";
 
   return (
     <div className="grid min-h-screen lg:grid-cols-[1.15fr_0.85fr]">
@@ -141,16 +152,22 @@ export default async function LoginPage({
           <div className="card-surface p-6 sm:p-8">
             <h2 className="text-xl font-semibold tracking-tight">Administrator Sign In</h2>
             <p className="mt-1 text-sm text-muted-foreground">
-              Sign in with your lender account to manage customers, loans, and daily collections.
+              Sign in to manage your customers, loans, and daily collections.
             </p>
 
-            {isDbUnavailable ? (
+            {isDbUnavailable || isDemoUnavailable || isAccountSuspended ? (
               <div
                 role="alert"
                 className="mt-4 flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-2.5 text-xs text-amber-800 dark:text-amber-200"
               >
                 <AlertCircle className="h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
-                <span>Database connection is waking up. Please try signing in again.</span>
+                <span>
+                  {isAccountSuspended
+                    ? "Your business workspace is inactive or suspended. Contact your Platform Administrator."
+                    : isDemoUnavailable
+                      ? "Your demo session is unavailable or has expired. Start a new demo or sign in below."
+                      : "Database connection is waking up. Please try signing in again."}
+                </span>
               </div>
             ) : null}
 

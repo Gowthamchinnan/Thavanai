@@ -727,19 +727,22 @@ export async function generateReport(
 
   // Assemble sheets based on report type requested
   if (type === "full-workbook") {
-    // 6 Sheets:
+    // 6 Sheets fetched concurrently while keeping stable order:
     // 1. Overall Summary
     // 2. Thavanai Loans
     // 3. Vatti Loans
     // 4. Run Vati Loans
     // 5. Payment Collections
     // 6. Outstanding Balances
-    specs.push(await buildOverallSummarySheet());
-    specs.push(await buildThavanaiLoansSheet());
-    specs.push(await buildMonthlyVattiLoansSheet());
-    specs.push(await buildRunVatiLoansSheet());
-    specs.push(await buildPaymentCollectionsSheet());
-    specs.push(await buildOutstandingBalancesSheet());
+    const built = await Promise.all([
+      buildOverallSummarySheet(),
+      buildThavanaiLoansSheet(),
+      buildMonthlyVattiLoansSheet(),
+      buildRunVatiLoansSheet(),
+      buildPaymentCollectionsSheet(),
+      buildOutstandingBalancesSheet(),
+    ]);
+    specs.push(...built);
   } else if (type === "thavanai") {
     specs.push(await buildThavanaiLoansSheet());
   } else if (type === "monthly-vatti") {
@@ -762,9 +765,27 @@ export async function generateReport(
     filters: params.from || params.to ? undefined : "Default reporting period",
   });
 
+  const fileSlug =
+    settings.businessName
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "") || "report";
+
   return {
-    filename: `siva-thul-finance-${type}-${today}.xlsx`,
+    filename: `${fileSlug}-${type}-${today}.xlsx`,
     buffer,
     sheetNames: specs.map((s) => s.name),
   };
+}
+
+export async function getReportSummaryCounts() {
+  const [customers, activeLoans, postedPayments, overdue] = await Promise.all([
+    prisma.customer.count(),
+    prisma.loan.count({ where: { status: "ACTIVE" } }),
+    prisma.payment.count({ where: { status: "POSTED" } }),
+    prisma.installment.count({ where: { status: "OVERDUE", loan: { status: "ACTIVE" } } }),
+  ]);
+
+  return { customers, activeLoans, postedPayments, overdue };
 }

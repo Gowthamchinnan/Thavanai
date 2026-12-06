@@ -1,0 +1,215 @@
+generator client {
+  provider      = "prisma-client-js"
+  output        = "../node_modules/@prisma/control-client"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("CONTROL_DATABASE_URL")
+}
+
+enum ClientStatus {
+  PROVISIONING
+  ACTIVE
+  SUSPENDED
+  FAILED
+  CANCELLED
+  ARCHIVED
+}
+
+enum ProvisioningStep {
+  RESERVED
+  CONNECTION_VALIDATED
+  DB_VERIFIED
+  SCHEMA_INITIALIZED
+  OWNER_CREATED
+  BRANDING_VERIFIED
+  FINAL_CHECK_PASSED
+  COMPLETED
+}
+
+enum ReservationStatus {
+  RESERVED
+  ACTIVE
+}
+
+enum TrackingRouteStatus {
+  ACTIVE
+  REVOKED
+}
+
+enum PlatformAuditAction {
+  CLIENT_PROVISION_RESERVED
+  CLIENT_PROVISION_RESUMED
+  CLIENT_PROVISION_STEP_FAILED
+  CLIENT_PROVISION_COMPLETED
+  CLIENT_PROVISION_CANCELLED
+  CLIENT_ACTIVATED
+  CLIENT_SUSPENDED
+  CLIENT_ARCHIVED
+  CLIENT_BRANDING_UPDATED
+  CLIENT_LOGO_UPDATED
+  CLIENT_FEATURES_UPDATED
+  CLIENT_DB_ROTATED
+  TRACKING_INDEX_SYNCED
+  TRACKING_INDEX_REVOKED
+  PLATFORM_LOGIN_SUCCESS
+  PLATFORM_LOGIN_FAILED
+  PLATFORM_PASSWORD_CHANGED
+}
+
+model PlatformAdmin {
+  id              String    @id @default(cuid())
+  emailNormalized String    @unique
+  name            String
+  passwordHash    String
+  isActive        Boolean   @default(true)
+  lastLoginAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  startedClients Client[]         @relation("ProvisioningStarter")
+  updatedBrands  ClientBranding[] @relation("BrandingUpdater")
+  auditLogs      PlatformAuditLog[]
+}
+
+model PlatformLoginAttempt {
+  id              String    @id @default(cuid())
+  ipAddress       String
+  emailNormalized String
+  attemptCount    Int       @default(0)
+  windowStartedAt DateTime  @default(now())
+  lockedUntil     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@unique([ipAddress, emailNormalized])
+  @@index([emailNormalized])
+}
+
+model Client {
+  id                         String           @id @default(cuid())
+  slug                       String           @unique
+  legalName                  String
+  status                     ClientStatus     @default(PROVISIONING)
+  provisioningStep           ProvisioningStep @default(RESERVED)
+  provisioningIdempotencyKey String           @unique
+  provisioningStartedById    String
+  provisioningStartedAt      DateTime         @default(now())
+  provisioningHeartbeatAt    DateTime         @default(now())
+  lastProvisioningError      String?
+  provisionedAt              DateTime?
+  suspendedAt                DateTime?
+  suspensionReason           String?
+  cancelledAt                DateTime?
+  cancellationReason         String?
+  archivedAt                 DateTime?
+  enableThavanai             Boolean          @default(true)
+  enableMonthlyVatti         Boolean          @default(true)
+  enableWeeklyRunVati        Boolean          @default(true)
+  isLegacyProduction         Boolean          @default(false)
+  createdAt                  DateTime         @default(now())
+  updatedAt                  DateTime         @updatedAt
+
+  provisioningStartedBy PlatformAdmin              @relation("ProvisioningStarter", fields: [provisioningStartedById], references: [id], onDelete: Restrict)
+  ownerIndex            ClientOwnerIndex?
+  databaseCredential    ClientDatabaseCredential?
+  branding              ClientBranding?
+  trackingRoutes        PublicTrackingRouteIndex[]
+  auditLogs             PlatformAuditLog[]
+
+  @@index([status, provisioningHeartbeatAt])
+}
+
+model ClientOwnerIndex {
+  id                String            @id @default(cuid())
+  emailNormalized   String            @unique
+  ownerName         String
+  clientId          String            @unique
+  reservationStatus ReservationStatus @default(RESERVED)
+  reservedAt        DateTime          @default(now())
+  activatedAt       DateTime?
+  updatedAt         DateTime          @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+}
+
+model ClientDatabaseCredential {
+  id                       String            @id @default(cuid())
+  clientId                 String            @unique
+  connectionFingerprint    String            @unique
+  reservationStatus        ReservationStatus @default(RESERVED)
+  encryptedUrl             String
+  iv                       String
+  authTag                  String
+  keyVersion               Int               @default(1)
+  hostSanitized            String
+  databaseNameSanitized    String
+  schemaSanitized          String            @default("public")
+  lastValidatedAt          DateTime?
+  lastValidatedResolvedIps String[]          @default([])
+  reservedAt               DateTime          @default(now())
+  activatedAt              DateTime?
+  createdAt                DateTime          @default(now())
+  updatedAt                DateTime          @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+}
+
+model ClientBranding {
+  id                       String    @id @default(cuid())
+  clientId                 String    @unique
+  businessDisplayName      String
+  tagline                  String?
+  primaryColor             String    @default("#0f766e")
+  secondaryColor           String    @default("#0b1f26")
+  logoUrl                  String?
+  logoBlobPathname         String?
+  logoMimeType             String?
+  logoSizeBytes            Int?
+  logoSha256               String?
+  logoUploadedAt           DateTime?
+  receiptHeader            String?
+  receiptFooter            String?
+  supportPhone             String?
+  supportEmail             String?
+  address                  String?
+  updatedByPlatformAdminId String
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+
+  client    Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  updatedBy PlatformAdmin @relation("BrandingUpdater", fields: [updatedByPlatformAdminId], references: [id], onDelete: Restrict)
+}
+
+model PublicTrackingRouteIndex {
+  id              String              @id @default(cuid())
+  tokenHash       String              @unique
+  clientId        String
+  status          TrackingRouteStatus @default(ACTIVE)
+  lastSyncEventId String?
+  syncedAt        DateTime            @default(now())
+  revokedAt       DateTime?
+  updatedAt       DateTime            @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Restrict)
+
+  @@index([clientId, status])
+}
+
+model PlatformAuditLog {
+  id              String              @id @default(cuid())
+  platformAdminId String?
+  targetClientId  String?
+  action          PlatformAuditAction
+  metadata        Json
+  ipAddress       String?
+  createdAt       DateTime            @default(now())
+
+  platformAdmin PlatformAdmin? @relation(fields: [platformAdminId], references: [id], onDelete: SetNull)
+  targetClient  Client?        @relation(fields: [targetClientId], references: [id], onDelete: SetNull)
+
+  @@index([targetClientId, createdAt])
+  @@index([action, createdAt])
+}

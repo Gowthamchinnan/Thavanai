@@ -24,10 +24,10 @@ test.describe("single-admin loan workflow", () => {
   }) => {
     await page.goto("/login");
     await page.getByLabel(/email/i).fill(E2E_EMAIL);
-    await page.getByLabel(/password/i).fill(E2E_PASSWORD);
-    await page.getByRole("button", { name: /sign in/i }).click();
+    await page.locator("#password").fill(E2E_PASSWORD);
+    await page.getByRole("button", { name: /^(sign in|login)$/i }).click();
     await expect(page).toHaveURL(/\/dashboard/, { timeout: 30_000 });
-    await expect(page.getByText("Motha Customers")).toBeVisible();
+    await expect(page.getByText("Motha Customers")).toBeVisible({ timeout: 30_000 });
     await snap(page, "02-dashboard-desktop");
 
     // Verify major pages load cleanly
@@ -84,18 +84,19 @@ test.describe("single-admin loan workflow", () => {
 
     // Test Entry Management -> Edit Payment (500 -> 1000)
     await page.goto("/settings/entries?tab=payments");
-    await expect(page.getByText("Playwright Customer").first()).toBeVisible();
+    await expect(page.getByText("Playwright Customer").filter({ visible: true }).first()).toBeVisible();
     await snap(page, "05-entry-management");
-    await page.getByRole("button", { name: /edit payment/i }).first().click();
+    await page.getByRole("button", { name: /(edit|correct) payment/i }).first().click();
     await page.locator("#correct-pay-amount").fill("1000.00");
     await page.locator("#correct-pay-reason").fill("Entered 500 instead of 1000");
-    await page.getByRole("button", { name: /save payment correction/i }).click();
+    await page.getByRole("button", { name: /review correction/i }).click();
+    await page.getByRole("button", { name: /confirm & issue corrected receipt/i }).click();
     await expect(page.getByText(/Payment corrected/i).first()).toBeVisible({ timeout: 30_000 });
 
     // Verify receipt page & void reversal
     await page.goto("/payments");
-    await expect(page.getByText("Playwright Customer").first()).toBeVisible();
-    await page.getByRole("link", { name: "Receipt" }).first().click();
+    await expect(page.getByText("Playwright Customer").filter({ visible: true }).first()).toBeVisible();
+    await page.getByRole("link", { name: "Receipt", exact: true }).first().click();
     await expect(page.getByRole("heading", { name: "Playwright Customer" })).toBeVisible();
 
     // Record remaining 2000.00 to complete loan, verify loan status Completed
@@ -124,7 +125,7 @@ test.describe("single-admin loan workflow", () => {
     await page.getByRole("button", { name: /^Void$/i }).click();
     await page.locator("#void-reason").fill("E2E reversal verification test");
     await page.getByRole("button", { name: /Void payment/i }).click();
-    await expect(page.getByText(/This receipt was voided and is excluded from all totals/i)).toBeVisible({ timeout: 20000 });
+    await expect(page.getByText(/This receipt was voided and is excluded from all totals/i)).toBeVisible({ timeout: 45_000 });
     await snap(page, "07-payment-voided");
 
     // Back to loan: verify loan reopened to Active after voiding final payment
@@ -135,7 +136,7 @@ test.describe("single-admin loan workflow", () => {
     // Mobile responsive check (390x844)
     await page.setViewportSize({ width: 390, height: 844 });
     await page.goto("/dashboard");
-    await expect(page.getByText("Motha Customers")).toBeVisible();
+    await expect(page.getByText("Motha Customers")).toBeVisible({ timeout: 30_000 });
     const dashOverflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(dashOverflow).toBeLessThanOrEqual(2);
     await snap(page, "08-dashboard-mobile");

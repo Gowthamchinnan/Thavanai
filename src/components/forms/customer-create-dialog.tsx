@@ -15,12 +15,15 @@ import {
 } from "@/components/ui/dialog";
 import { RoyalLoader } from "@/components/shared/royal-loader";
 
+import type { LoanCategoryPermissions } from "@/lib/services/feature-guard";
+
 const CustomerForm = dynamic(
   () => import("@/components/forms/customer-form").then((m) => m.CustomerForm),
   { loading: () => <RoyalLoader compact label="Loading customer form…" /> },
 );
 
 export interface CustomerCreateDialogProps {
+  permissions?: LoanCategoryPermissions;
   trigger?: React.ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -28,6 +31,7 @@ export interface CustomerCreateDialogProps {
 }
 
 export function CustomerCreateDialog({
+  permissions,
   trigger,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
@@ -82,6 +86,7 @@ export function CustomerCreateDialog({
           {open && (
             <CustomerForm
               mode="create"
+              permissions={permissions}
               onSuccess={handleSuccess}
               onCancel={() => setOpen(false)}
             />

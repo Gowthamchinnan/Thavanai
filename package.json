@@ -4,22 +4,27 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
-    "build": "prisma generate && next build",
+    "build": "prisma generate && prisma generate --config=prisma/control.config.ts && next build",
     "start": "next start",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "db:generate": "prisma generate",
+    "db:generate": "prisma generate && prisma generate --config=prisma/control.config.ts",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
+    "db:control:generate": "prisma generate --config=prisma/control.config.ts",
+    "db:control:migrate": "prisma migrate dev --config=prisma/control.config.ts",
+    "db:control:deploy": "prisma migrate deploy --config=prisma/control.config.ts",
+    "db:control:status": "prisma migrate status --config=prisma/control.config.ts",
     "db:seed": "tsx prisma/seed.ts",
     "db:studio": "prisma studio",
     "admin:setup": "tsx scripts/bootstrap-admin.ts",
+    "platform:setup": "tsx scripts/bootstrap-platform-admin.ts",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration",
     "test:watch": "vitest",
     "test:e2e": "playwright test",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate && prisma generate --config=prisma/control.config.ts"
   },
   "prisma": {
     "seed": "tsx prisma/seed.ts"

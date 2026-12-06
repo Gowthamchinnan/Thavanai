@@ -1,4 +1,8 @@
 import { prisma } from "@/lib/db";
+import { runWithDbContext } from "@/lib/db-context";
+import { resolveEffectiveDbContext } from "@/lib/effective-db-context";
+import { getControlPrisma, isControlDbConfigured } from "@/lib/control-db";
+import { getActiveClientMetadata } from "@/lib/client-db-manager";
 import type { LoanCategory, LoanFrequency, LoanStatus } from "@prisma/client";
 import { writeAudit } from "@/lib/audit";
 import { getIndiaTodayISO, formatDateTimeIndia } from "@/lib/dates";
@@ -96,6 +100,8 @@ export type PublicTrackedLoan = PublicThavanaiLoan | PublicVattiLoan;
 export interface PublicTrackingData {
   ok: true;
   customerName: string;
+  businessName?: string | null;
+  logoUrl?: string | null;
   loans: PublicTrackedLoan[];
   summary: {
     totalLoans: number;
@@ -154,13 +160,44 @@ export async function getCustomerTrackingStatus(customerId: string): Promise<Adm
   };
 }
 
+async function syncTrackingRouteIndex(tokenHash: string): Promise<void> {
+  if (process.env.NODE_ENV === "test") return;
+  const ctx = await resolveEffectiveDbContext();
+  if (!ctx?.clientId || ctx.isDemo || !isControlDbConfigured()) return;
+  try {
+    const control = getControlPrisma();
+    await control.publicTrackingRouteIndex.upsert({
+      where: { tokenHash },
+      update: { clientId: ctx.clientId, status: "ACTIVE", revokedAt: null, syncedAt: new Date() },
+      create: { tokenHash, clientId: ctx.clientId, status: "ACTIVE" },
+    });
+  } catch (err) {
+    console.warn("[tracking] Failed to sync PublicTrackingRouteIndex:", err instanceof Error ? err.message : String(err));
+  }
+}
+
+async function revokeTrackingRouteIndexes(tokenHashes: string[]): Promise<void> {
+  if (process.env.NODE_ENV === "test" || tokenHashes.length === 0) return;
+  const ctx = await resolveEffectiveDbContext();
+  if (!ctx?.clientId || ctx.isDemo || !isControlDbConfigured()) return;
+  try {
+    const control = getControlPrisma();
+    await control.publicTrackingRouteIndex.updateMany({
+      where: { tokenHash: { in: tokenHashes }, clientId: ctx.clientId },
+      data: { status: "REVOKED", revokedAt: new Date() },
+    });
+  } catch (err) {
+    console.warn("[tracking] Failed to revoke PublicTrackingRouteIndex:", err instanceof Error ? err.message : String(err));
+  }
+}
+
 /** Reuses the customer's existing active tracking link, or generates one atomically if none is active. */
 export async function getOrCreateCustomerTrackingLink(
   customerId: string,
   adminId: string,
   ipAddress?: string | null,
 ): Promise<AdminTrackingState> {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string; code: string; fullName: string }[]>`
       SELECT "id", "code", "fullName" FROM "Customer" WHERE "id" = ${customerId} FOR UPDATE
     `;
@@ -170,17 +207,20 @@ export async function getOrCreateCustomerTrackingLink(
     const existing = await tx.customerTrackingLink.findFirst({
       where: { customerId, status: "ACTIVE", revokedAt: null },
       orderBy: { createdAt: "desc" },
-      select: { id: true, encryptedToken: true, updatedAt: true },
+      select: { id: true, tokenHash: true, encryptedToken: true, updatedAt: true },
     });
 
     if (existing) {
       const existingToken = decryptTrackingToken(existing.encryptedToken);
       if (existingToken) {
         return {
-          status: "ACTIVE",
-          trackingPath: buildTrackingPath(existingToken),
-          updatedAt: existing.updatedAt.toISOString(),
-          revokedAt: null,
+          tokenHash: existing.tokenHash,
+          state: {
+            status: "ACTIVE" as const,
+            trackingPath: buildTrackingPath(existingToken),
+            updatedAt: existing.updatedAt.toISOString(),
+            revokedAt: null,
+          },
         };
       }
     }
@@ -192,10 +232,11 @@ export async function getOrCreateCustomerTrackingLink(
     });
 
     const rawToken = generateTrackingToken();
+    const tokenHash = hashTrackingToken(rawToken);
     const created = await tx.customerTrackingLink.create({
       data: {
         customerId,
-        tokenHash: hashTrackingToken(rawToken),
+        tokenHash,
         encryptedToken: encryptTrackingToken(rawToken),
         status: "ACTIVE",
       },
@@ -212,12 +253,18 @@ export async function getOrCreateCustomerTrackingLink(
     });
 
     return {
-      status: "ACTIVE",
-      trackingPath: buildTrackingPath(rawToken),
-      updatedAt: created.updatedAt.toISOString(),
-      revokedAt: null,
+      tokenHash,
+      state: {
+        status: "ACTIVE" as const,
+        trackingPath: buildTrackingPath(rawToken),
+        updatedAt: created.updatedAt.toISOString(),
+        revokedAt: null,
+      },
     };
   });
+
+  await syncTrackingRouteIndex(result.tokenHash);
+  return result.state;
 }
 
 /** Immediately revokes any active link for the customer and generates a fresh secure replacement. */
@@ -226,12 +273,17 @@ export async function regenerateCustomerTrackingLink(
   adminId: string,
   ipAddress?: string | null,
 ): Promise<AdminTrackingState> {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string; code: string; fullName: string }[]>`
       SELECT "id", "code", "fullName" FROM "Customer" WHERE "id" = ${customerId} FOR UPDATE
     `;
     const customer = locked[0];
     if (!customer) throw new Error("Customer not found.");
+
+    const previousActive = await tx.customerTrackingLink.findMany({
+      where: { customerId, status: "ACTIVE" },
+      select: { tokenHash: true },
+    });
 
     const now = new Date();
     await tx.customerTrackingLink.updateMany({
@@ -240,10 +292,11 @@ export async function regenerateCustomerTrackingLink(
     });
 
     const rawToken = generateTrackingToken();
+    const tokenHash = hashTrackingToken(rawToken);
     const created = await tx.customerTrackingLink.create({
       data: {
         customerId,
-        tokenHash: hashTrackingToken(rawToken),
+        tokenHash,
         encryptedToken: encryptTrackingToken(rawToken),
         status: "ACTIVE",
       },
@@ -260,12 +313,20 @@ export async function regenerateCustomerTrackingLink(
     });
 
     return {
-      status: "ACTIVE",
-      trackingPath: buildTrackingPath(rawToken),
-      updatedAt: created.updatedAt.toISOString(),
-      revokedAt: null,
+      oldHashes: previousActive.map((r) => r.tokenHash),
+      newHash: tokenHash,
+      state: {
+        status: "ACTIVE" as const,
+        trackingPath: buildTrackingPath(rawToken),
+        updatedAt: created.updatedAt.toISOString(),
+        revokedAt: null,
+      },
     };
   });
+
+  await revokeTrackingRouteIndexes(result.oldHashes);
+  await syncTrackingRouteIndex(result.newHash);
+  return result.state;
 }
 
 /** Revokes the customer's active tracking link without creating a replacement. */
@@ -274,12 +335,17 @@ export async function revokeCustomerTrackingLink(
   adminId: string,
   ipAddress?: string | null,
 ): Promise<AdminTrackingState> {
-  return prisma.$transaction(async (tx) => {
+  const result = await prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string; code: string; fullName: string }[]>`
       SELECT "id", "code", "fullName" FROM "Customer" WHERE "id" = ${customerId} FOR UPDATE
     `;
     const customer = locked[0];
     if (!customer) throw new Error("Customer not found.");
+
+    const previousActive = await tx.customerTrackingLink.findMany({
+      where: { customerId, status: "ACTIVE" },
+      select: { tokenHash: true },
+    });
 
     const now = new Date();
     await tx.customerTrackingLink.updateMany({
@@ -297,12 +363,18 @@ export async function revokeCustomerTrackingLink(
     });
 
     return {
-      status: "REVOKED",
-      trackingPath: null,
-      updatedAt: now.toISOString(),
-      revokedAt: now.toISOString(),
+      oldHashes: previousActive.map((r) => r.tokenHash),
+      state: {
+        status: "REVOKED" as const,
+        trackingPath: null,
+        updatedAt: now.toISOString(),
+        revokedAt: now.toISOString(),
+      },
     };
   });
+
+  await revokeTrackingRouteIndexes(result.oldHashes);
+  return result.state;
 }
 
 interface ScheduleSourceInstallment {
@@ -401,194 +473,236 @@ export async function getPublicCustomerTracking(rawToken: string): Promise<Publi
   }
 
   const tokenHash = hashTrackingToken(token);
-  const link = await prisma.customerTrackingLink.findUnique({
-    where: { tokenHash },
-    select: {
-      status: true,
-      revokedAt: true,
-      customerId: true,
-      customer: {
-        select: {
-          fullName: true,
-        },
-      },
-    },
-  });
+  let targetClientId: string | undefined;
+  let clientBrandName: string | null = null;
+  let clientLogoUrl: string | null = null;
 
-  if (!link || link.status !== "ACTIVE" || link.revokedAt !== null) {
-    return { ok: false, reason: "UNAVAILABLE" };
+  if (process.env.NODE_ENV !== "test" && isControlDbConfigured()) {
+    try {
+      const route = await getControlPrisma().publicTrackingRouteIndex.findUnique({
+        where: { tokenHash },
+        select: {
+          clientId: true,
+          status: true,
+          client: { select: { status: true } },
+        },
+      });
+      if (route) {
+        if (route.status !== "ACTIVE" || route.client.status !== "ACTIVE") {
+          return { ok: false, reason: "UNAVAILABLE" };
+        }
+        const meta = await getActiveClientMetadata(route.clientId);
+        targetClientId = route.clientId;
+        clientBrandName = meta.branding?.businessDisplayName || meta.legalName;
+        clientLogoUrl = meta.branding?.logoUrl ?? null;
+      }
+    } catch {
+      return { ok: false, reason: "UNAVAILABLE" };
+    }
   }
 
-  const today = getIndiaTodayISO();
-
-  const rawLoans = await prisma.loan.findMany({
-    where: {
-      customerId: link.customerId,
-      status: { in: ["ACTIVE", "COMPLETED"] },
-    },
-    orderBy: [{ createdAt: "desc" }],
-    select: {
-      reference: true,
-      category: true,
-      status: true,
-      frequency: true,
-      nominalAmount: true,
-      totalRepayment: true,
-      installmentAmount: true,
-      installmentCount: true,
-      firstDueDate: true,
-      startDate: true,
-      interestRate: true,
-      installments: {
-        orderBy: { sequence: "asc" },
-        select: {
-          sequence: true,
-          dueDate: true,
-          scheduledAmount: true,
-          paidAmount: true,
+  return runWithDbContext({ isDemo: false, clientId: targetClientId }, async () => {
+    const link = await prisma.customerTrackingLink.findUnique({
+      where: { tokenHash },
+      select: {
+        status: true,
+        revokedAt: true,
+        customerId: true,
+        customer: {
+          select: {
+            fullName: true,
+          },
         },
       },
-      interestPeriods: {
-        orderBy: { sequence: "asc" },
-        select: {
-          dueDate: true,
-          scheduledAmount: true,
-          paidAmount: true,
+    });
+
+    if (!link || link.status !== "ACTIVE" || link.revokedAt !== null) {
+      return { ok: false, reason: "UNAVAILABLE" };
+    }
+
+    const today = getIndiaTodayISO();
+
+    const rawLoans = await prisma.loan.findMany({
+      where: {
+        customerId: link.customerId,
+        status: { in: ["ACTIVE", "COMPLETED"] },
+      },
+      orderBy: [{ createdAt: "desc" }],
+      select: {
+        reference: true,
+        category: true,
+        status: true,
+        frequency: true,
+        nominalAmount: true,
+        totalRepayment: true,
+        installmentAmount: true,
+        installmentCount: true,
+        firstDueDate: true,
+        startDate: true,
+        interestRate: true,
+        installments: {
+          orderBy: { sequence: "asc" },
+          select: {
+            sequence: true,
+            dueDate: true,
+            scheduledAmount: true,
+            paidAmount: true,
+          },
+        },
+        interestPeriods: {
+          orderBy: { sequence: "asc" },
+          select: {
+            dueDate: true,
+            scheduledAmount: true,
+            paidAmount: true,
+          },
+        },
+        payments: {
+          where: { status: "POSTED" },
+          orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
+          select: {
+            amount: true,
+            principalAmount: true,
+            interestAmount: true,
+            paidAt: true,
+          },
         },
       },
-      payments: {
-        where: { status: "POSTED" },
-        orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
-        select: {
-          amount: true,
-          principalAmount: true,
-          interestAmount: true,
-          paidAt: true,
-        },
-      },
-    },
-  });
+    });
 
-  if (rawLoans.length === 0) {
-    return { ok: false, reason: "UNAVAILABLE" };
-  }
+    if (rawLoans.length === 0) {
+      return { ok: false, reason: "UNAVAILABLE" };
+    }
 
-  let thavanaiRemaining = D(0);
-  let vattiRemainingPrincipal = D(0);
-  let vattiPendingInterest = D(0);
+    let thavanaiRemaining = D(0);
+    let vattiRemainingPrincipal = D(0);
+    let vattiPendingInterest = D(0);
 
-  const loans: PublicTrackedLoan[] = rawLoans.map((loan) => {
-    const category: LoanCategory = loan.category;
+    const loans: PublicTrackedLoan[] = rawLoans.map((loan) => {
+      const category: LoanCategory = loan.category;
 
-    if (category === "THAVANAI") {
-      const totalPaidDecimal = sumMoney(loan.payments.map((p) => p.amount));
-      const totalPaid = money(totalPaidDecimal);
-      const remainingStr = loan.status === "ACTIVE" ? outstandingFrom(loan.totalRepayment, totalPaidDecimal) : "0.00";
-      if (loan.status === "ACTIVE") {
-        thavanaiRemaining = thavanaiRemaining.plus(D(remainingStr));
+      if (category === "THAVANAI") {
+        const totalPaidDecimal = sumMoney(loan.payments.map((p) => p.amount));
+        const totalPaid = money(totalPaidDecimal);
+        const remainingStr = loan.status === "ACTIVE" ? outstandingFrom(loan.totalRepayment, totalPaidDecimal) : "0.00";
+        if (loan.status === "ACTIVE") {
+          thavanaiRemaining = thavanaiRemaining.plus(D(remainingStr));
+        }
+
+        const schedule = loan.installments.length
+          ? scheduleFromInstallments(loan.installments, today)
+          : scheduleFromLoanTerms(loan, totalPaid, today);
+
+        const installmentsTotal = schedule.length || loan.installmentCount;
+        const installmentsPaid = schedule.filter((row) => row.status === "PAID").length;
+        const installmentsRemaining = Math.max(0, installmentsTotal - installmentsPaid);
+        const nextInstallment = schedule.find((row) => row.status !== "PAID");
+
+        return {
+          reference: loan.reference,
+          category: "THAVANAI",
+          status: loan.status,
+          frequency: loan.frequency,
+          originalLoanAmount: money(loan.nominalAmount),
+          installmentAmount: money(loan.installmentAmount),
+          totalPaid,
+          remainingAmount: remainingStr,
+          installmentsPaid,
+          installmentsTotal,
+          installmentsRemaining,
+          nextDueDate: loan.status === "ACTIVE" && nextInstallment ? nextInstallment.dueDate : null,
+          progressPercent: Math.min(100, percent(totalPaidDecimal, loan.totalRepayment)),
+          payments: loan.payments.map((p) => ({
+            paidAtLabel: formatDateTimeIndia(p.paidAt),
+            amount: money(p.amount),
+          })),
+          schedule,
+          scheduleSummary: {
+            totalInstallments: schedule.length,
+            paidInstallments: installmentsPaid,
+            pendingInstallments: schedule.filter((row) => row.status === "PENDING" || row.status === "PARTIALLY_PAID").length,
+            overdueInstallments: schedule.filter((row) => row.status === "OVERDUE").length,
+            totalScheduledAmount: money(sumMoney(schedule.map((row) => row.scheduledAmount))),
+            totalPaid,
+            remainingAmount: remainingStr,
+          },
+        };
       }
 
-      const schedule = loan.installments.length
-        ? scheduleFromInstallments(loan.installments, today)
-        : scheduleFromLoanTerms(loan, totalPaid, today);
+      // MONTHLY_VATTI or WEEKLY_RUN_VATI — interest payments NEVER reduce principal.
+      const principalRepaid = sumMoney(loan.payments.map((p) => p.principalAmount));
+      const totalInterestCollected = sumMoney(loan.payments.map((p) => p.interestAmount));
+      const remainingPrincipal = D(loan.nominalAmount).minus(principalRepaid).clamp(0, Infinity);
+      const accruedInterest = sumMoney(
+        loan.interestPeriods.filter((p) => p.dueDate.toISOString().slice(0, 10) <= today).map((p) => p.scheduledAmount),
+      );
+      const pendingInterest =
+        loan.status === "ACTIVE" ? accruedInterest.minus(totalInterestCollected).clamp(0, Infinity) : D(0);
 
-      const installmentsTotal = schedule.length || loan.installmentCount;
-      const installmentsPaid = schedule.filter((row) => row.status === "PAID").length;
-      const installmentsRemaining = Math.max(0, installmentsTotal - installmentsPaid);
-      const nextInstallment = schedule.find((row) => row.status !== "PAID");
+      if (loan.status === "ACTIVE") {
+        vattiRemainingPrincipal = vattiRemainingPrincipal.plus(remainingPrincipal);
+        vattiPendingInterest = vattiPendingInterest.plus(pendingInterest);
+      }
+
+      const nextPeriod = loan.interestPeriods.find((p) => D(p.paidAmount).lt(D(p.scheduledAmount)));
+
+      const loanRemaining = loan.status === "ACTIVE" ? remainingPrincipal.plus(pendingInterest) : D(0);
 
       return {
         reference: loan.reference,
-        category: "THAVANAI",
+        category: category === "MONTHLY_VATTI" ? "MONTHLY_VATTI" : "WEEKLY_RUN_VATI",
         status: loan.status,
-        frequency: loan.frequency,
-        originalLoanAmount: money(loan.nominalAmount),
-        installmentAmount: money(loan.installmentAmount),
-        totalPaid,
-        remainingAmount: remainingStr,
-        installmentsPaid,
-        installmentsTotal,
-        installmentsRemaining,
-        nextDueDate: loan.status === "ACTIVE" && nextInstallment ? nextInstallment.dueDate : null,
-        progressPercent: Math.min(100, percent(totalPaidDecimal, loan.totalRepayment)),
+        originalPrincipal: money(loan.nominalAmount),
+        interestRate: loan.interestRate ? loan.interestRate.toString() : null,
+        totalInterestCollected: money(totalInterestCollected),
+        pendingInterest: money(pendingInterest),
+        principalRepaid: money(principalRepaid),
+        remainingPrincipal: money(remainingPrincipal),
+        remainingAmount: money(loanRemaining),
+        nextDueDate: loan.status === "ACTIVE" && nextPeriod ? nextPeriod.dueDate.toISOString().slice(0, 10) : null,
         payments: loan.payments.map((p) => ({
           paidAtLabel: formatDateTimeIndia(p.paidAt),
           amount: money(p.amount),
+          interestAmount: money(p.interestAmount),
+          principalAmount: money(p.principalAmount),
         })),
-        schedule,
-        scheduleSummary: {
-          totalInstallments: schedule.length,
-          paidInstallments: installmentsPaid,
-          pendingInstallments: schedule.filter((row) => row.status === "PENDING" || row.status === "PARTIALLY_PAID").length,
-          overdueInstallments: schedule.filter((row) => row.status === "OVERDUE").length,
-          totalScheduledAmount: money(sumMoney(schedule.map((row) => row.scheduledAmount))),
-          totalPaid,
-          remainingAmount: remainingStr,
-        },
       };
-    }
+    });
 
-    // MONTHLY_VATTI or WEEKLY_RUN_VATI — interest payments NEVER reduce principal.
-    const principalRepaid = sumMoney(loan.payments.map((p) => p.principalAmount));
-    const totalInterestCollected = sumMoney(loan.payments.map((p) => p.interestAmount));
-    const remainingPrincipal = D(loan.nominalAmount).minus(principalRepaid).clamp(0, Infinity);
-    const accruedInterest = sumMoney(
-      loan.interestPeriods.filter((p) => p.dueDate.toISOString().slice(0, 10) <= today).map((p) => p.scheduledAmount),
+    const activeLoans = loans.filter((l) => l.status === "ACTIVE").length;
+    const summaryLoans = activeLoans > 0 ? loans.filter((l) => l.status === "ACTIVE") : loans;
+    const totalOriginalLoan = sumMoney(
+      summaryLoans.map((l) => (l.category === "THAVANAI" ? l.originalLoanAmount : l.originalPrincipal)),
     );
-    const pendingInterest =
-      loan.status === "ACTIVE" ? accruedInterest.minus(totalInterestCollected).clamp(0, Infinity) : D(0);
+    const totalRemaining = thavanaiRemaining.plus(vattiRemainingPrincipal).plus(vattiPendingInterest);
 
-    if (loan.status === "ACTIVE") {
-      vattiRemainingPrincipal = vattiRemainingPrincipal.plus(remainingPrincipal);
-      vattiPendingInterest = vattiPendingInterest.plus(pendingInterest);
-    }
-
-    const nextPeriod = loan.interestPeriods.find((p) => D(p.paidAmount).lt(D(p.scheduledAmount)));
-
-    const loanRemaining = loan.status === "ACTIVE" ? remainingPrincipal.plus(pendingInterest) : D(0);
+    const appSettings =
+      clientBrandName === null
+        ? await (prisma as { appSettings?: { findUnique?: (args: unknown) => Promise<{ businessName?: string | null } | null> } })
+            .appSettings?.findUnique?.({
+              where: { id: "singleton" },
+              select: { businessName: true },
+            })
+            .catch(() => null)
+        : null;
 
     return {
-      reference: loan.reference,
-      category: category === "MONTHLY_VATTI" ? "MONTHLY_VATTI" : "WEEKLY_RUN_VATI",
-      status: loan.status,
-      originalPrincipal: money(loan.nominalAmount),
-      interestRate: loan.interestRate ? loan.interestRate.toString() : null,
-      totalInterestCollected: money(totalInterestCollected),
-      pendingInterest: money(pendingInterest),
-      principalRepaid: money(principalRepaid),
-      remainingPrincipal: money(remainingPrincipal),
-      remainingAmount: money(loanRemaining),
-      nextDueDate: loan.status === "ACTIVE" && nextPeriod ? nextPeriod.dueDate.toISOString().slice(0, 10) : null,
-      payments: loan.payments.map((p) => ({
-        paidAtLabel: formatDateTimeIndia(p.paidAt),
-        amount: money(p.amount),
-        interestAmount: money(p.interestAmount),
-        principalAmount: money(p.principalAmount),
-      })),
+      ok: true,
+      customerName: link.customer.fullName,
+      businessName: clientBrandName ?? appSettings?.businessName ?? null,
+      logoUrl: clientLogoUrl,
+      loans,
+      summary: {
+        totalLoans: loans.length,
+        activeLoans,
+        hasThavanai: loans.some((l) => l.category === "THAVANAI"),
+        hasInterestLoans: loans.some((l) => l.category !== "THAVANAI"),
+        totalOriginalLoan: money(totalOriginalLoan),
+        thavanaiRemaining: money(thavanaiRemaining),
+        vattiRemainingPrincipal: money(vattiRemainingPrincipal),
+        vattiPendingInterest: money(vattiPendingInterest),
+        totalRemaining: money(totalRemaining),
+      },
     };
   });
-
-  const activeLoans = loans.filter((l) => l.status === "ACTIVE").length;
-  const summaryLoans = activeLoans > 0 ? loans.filter((l) => l.status === "ACTIVE") : loans;
-  const totalOriginalLoan = sumMoney(
-    summaryLoans.map((l) => (l.category === "THAVANAI" ? l.originalLoanAmount : l.originalPrincipal)),
-  );
-  const totalRemaining = thavanaiRemaining.plus(vattiRemainingPrincipal).plus(vattiPendingInterest);
-
-  return {
-    ok: true,
-    customerName: link.customer.fullName,
-    loans,
-    summary: {
-      totalLoans: loans.length,
-      activeLoans,
-      hasThavanai: loans.some((l) => l.category === "THAVANAI"),
-      hasInterestLoans: loans.some((l) => l.category !== "THAVANAI"),
-      totalOriginalLoan: money(totalOriginalLoan),
-      thavanaiRemaining: money(thavanaiRemaining),
-      vattiRemainingPrincipal: money(vattiRemainingPrincipal),
-      vattiPendingInterest: money(vattiPendingInterest),
-      totalRemaining: money(totalRemaining),
-    },
-  };
 }

@@ -17,6 +17,7 @@ import { writeAudit } from "@/lib/audit";
 import type { LoanInput, LoanUpdateInput } from "@/lib/validation";
 import { paymentBreakdownByLoan, outstandingFrom } from "@/lib/services/balances";
 import { syncInstallmentStatuses } from "@/lib/services/status-sync";
+import { assertLoanCategoryEnabled } from "@/lib/services/feature-guard";
 
 export class ServiceError extends Error {
   constructor(message: string) {
@@ -75,6 +76,7 @@ export async function createLoanInTransaction(
   const today = getIndiaTodayISO();
   const year = Number(input.startDate.slice(0, 4));
   const category: LoanCategory = input.category ?? "THAVANAI";
+  await assertLoanCategoryEnabled(category);
   const idempotencyKey = input.idempotencyKey?.trim() || null;
 
   let installmentCount = 0;
@@ -285,6 +287,7 @@ export async function activateLoan(id: string, adminId: string, ipAddress?: stri
     `;
     if (!locked[0]) throw new ServiceError("Loan not found.");
     if (locked[0].status !== "DRAFT") throw new ServiceError("Only draft loans can be activated.");
+    await assertLoanCategoryEnabled(locked[0].category as LoanCategory);
 
     const loan = await tx.loan.findUnique({ where: { id }, include: { customer: true } });
     if (!loan) throw new ServiceError("Loan not found.");
@@ -656,12 +659,16 @@ export async function writeOffLoan(
           });
 
           // Remove dependent operational rows in strict FK-safe order, then delete the loan itself
-          await tx.paymentReversal.deleteMany({ where: { payment: { loanId: loan.id } } });
-          await tx.paymentAllocation.deleteMany({ where: { payment: { loanId: loan.id } } });
-          await tx.interestAllocation.deleteMany({ where: { payment: { loanId: loan.id } } });
-          await tx.payment.deleteMany({ where: { loanId: loan.id } });
-          await tx.installment.deleteMany({ where: { loanId: loan.id } });
-          await tx.interestPeriod.deleteMany({ where: { loanId: loan.id } });
+          await Promise.all([
+            tx.paymentReversal.deleteMany({ where: { payment: { loanId: loan.id } } }),
+            tx.paymentAllocation.deleteMany({ where: { payment: { loanId: loan.id } } }),
+            tx.interestAllocation.deleteMany({ where: { payment: { loanId: loan.id } } }),
+          ]);
+          await Promise.all([
+            tx.payment.deleteMany({ where: { loanId: loan.id } }),
+            tx.installment.deleteMany({ where: { loanId: loan.id } }),
+            tx.interestPeriod.deleteMany({ where: { loanId: loan.id } }),
+          ]);
           await tx.loan.delete({ where: { id: loan.id } });
 
           // Revoke customer tracking link when no operational tracked loans remain
@@ -697,7 +704,7 @@ export async function writeOffLoan(
             trackingRevoked,
           };
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 45_000 },
       ),
     { context: "writeOffLoan" },
   );
@@ -1325,7 +1332,7 @@ export async function updateLoan(
 
           return updated;
         },
-        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 45_000 },
       ),
     { context: "updateLoan" },
   );

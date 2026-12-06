@@ -3,6 +3,8 @@ import Link from "next/link";
 import { ReceiptIndianRupee, Search } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listPayments } from "@/lib/services/payments";
+import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
+import { formatEnabledCategoriesLabel } from "@/lib/loan-permissions";
 import { formatINR } from "@/lib/money";
 import { formatDateTimeIndia } from "@/lib/dates";
 import { PAYMENT_MODE_LABELS } from "@/lib/constants";
@@ -24,15 +26,18 @@ export default async function PaymentsPage({
 }) {
   await requireAdmin();
   const sp = await searchParams;
-  const result = await listPayments({
-    q: sp.q,
-    category: sp.category ?? "ALL",
-    from: sp.from,
-    to: sp.to,
-    status: sp.status ?? "ALL",
-    mode: sp.mode ?? "ALL",
-    page: Number(sp.page ?? 1) || 1,
-  });
+  const [result, permissions] = await Promise.all([
+    listPayments({
+      q: sp.q,
+      category: sp.category ?? "ALL",
+      from: sp.from,
+      to: sp.to,
+      status: sp.status ?? "ALL",
+      mode: sp.mode ?? "ALL",
+      page: Number(sp.page ?? 1) || 1,
+    }),
+    getActiveLoanCategoryPermissions(),
+  ]);
   const hasFilters = Boolean(
     sp.q ||
       (sp.category && sp.category !== "ALL") ||
@@ -46,7 +51,7 @@ export default async function PaymentsPage({
     <div>
       <PageHeader
         title="Payments"
-        description="Immutable ledger of every manually recorded collection across Thavanai, Vatti, and Run Vati accounts."
+        description={`Immutable ledger of every manually recorded collection across ${formatEnabledCategoriesLabel(permissions)} accounts.`}
         actions={
           <Button asChild size="sm">
             <Link href="/loans">
@@ -102,9 +107,15 @@ export default async function PaymentsPage({
             </label>
             <SelectNative id="payment-category" name="category" defaultValue={sp.category ?? "ALL"}>
               <option value="ALL">All categories</option>
-              <option value="THAVANAI">Thavanai (Installment)</option>
-              <option value="MONTHLY_VATTI">Vatti (Monthly)</option>
-              <option value="WEEKLY_RUN_VATI">Run Vati (Weekly)</option>
+              {permissions.enableThavanai || sp.category === "THAVANAI" ? (
+                <option value="THAVANAI">Thavanai (Installment)</option>
+              ) : null}
+              {permissions.enableMonthlyVatti || sp.category === "MONTHLY_VATTI" ? (
+                <option value="MONTHLY_VATTI">Vatti (Monthly)</option>
+              ) : null}
+              {permissions.enableWeeklyRunVati || sp.category === "WEEKLY_RUN_VATI" ? (
+                <option value="WEEKLY_RUN_VATI">Run Vati (Weekly)</option>
+              ) : null}
             </SelectNative>
           </div>
           <div className="space-y-1.5 lg:w-36">

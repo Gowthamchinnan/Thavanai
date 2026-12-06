@@ -12,11 +12,15 @@
 
 # testing
 /coverage
+/test-results/
+/playwright-report/
 
 # next.js
 /.next/
 /.next-e2e/
+/.next-verify/
 /out/
+/src/generated/
 
 # production
 /build

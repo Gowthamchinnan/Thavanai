@@ -1,0 +1,268 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { requirePlatformAdmin } from "@/lib/auth-guard";
+import { actionError, fieldErrorsFromZod, type ActionResult } from "@/lib/action-result";
+import { getActionIp } from "@/lib/request-ip";
+import {
+  attachExistingClientSchema,
+  changePlatformPasswordSchema,
+  createClientSchema,
+  updateClientBrandingSchema,
+  updateClientFeaturesSchema,
+} from "@/lib/validation";
+import {
+  attachExistingClient,
+  cancelClientProvisioning,
+  onboardNewClient,
+  retryClientProvisioning,
+} from "@/lib/provisioning/state-machine";
+import {
+  changePlatformAdminPassword,
+  deleteClientRegistration,
+  evictLatestClientIdCache,
+  updateClientBranding,
+  updateClientFeatureFlags,
+  updateClientLogo,
+  updateClientStatus,
+} from "@/lib/services/platform-clients";
+import { validateClientLogoPngBuffer } from "@/lib/branding-logo";
+import type { z } from "zod";
+
+export async function createClientAction(values: z.infer<typeof createClientSchema>): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const parsed = createClientSchema.safeParse(values);
+    if (!parsed.success) {
+      return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
+    }
+
+    const result = await onboardNewClient({
+      ...parsed.data,
+      platformAdminId: admin.id,
+      ipAddress: await getActionIp(),
+    });
+
+    evictLatestClientIdCache();
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+
+    if (!result.ok) {
+      return { ok: false, message: result.message };
+    }
+
+    return {
+      ok: true,
+      id: result.clientId,
+      message: `Client "${parsed.data.businessName.trim()}" provisioned (${result.status}).`,
+    };
+  } catch (error) {
+    return actionError("createClientAction", error, "Could not provision client business. Please verify connection settings.");
+  }
+}
+
+export async function updateClientBrandingAction(
+  clientId: string,
+  values: z.infer<typeof updateClientBrandingSchema>,
+): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const parsed = updateClientBrandingSchema.safeParse(values);
+    if (!parsed.success) {
+      return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
+    }
+    await updateClientBranding(clientId, parsed.data, admin.id, await getActionIp());
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+    revalidatePath(`/platform-admin/clients/${clientId}`);
+    return { ok: true, message: "Client business & branding updated." };
+  } catch (error) {
+    return actionError("updateClientBrandingAction", error, "Could not update client branding.");
+  }
+}
+
+export async function updateClientFeaturesAction(
+  clientId: string,
+  values: z.infer<typeof updateClientFeaturesSchema>,
+): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const parsed = updateClientFeaturesSchema.safeParse(values);
+    if (!parsed.success) {
+      return { ok: false, message: "At least one loan category must remain enabled.", fieldErrors: fieldErrorsFromZod(parsed.error) };
+    }
+    await updateClientFeatureFlags(clientId, parsed.data, admin.id, await getActionIp());
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+    revalidatePath(`/platform-admin/clients/${clientId}`);
+    return { ok: true, message: "Loan feature permissions updated." };
+  } catch (error) {
+    return actionError("updateClientFeaturesAction", error, "Could not update loan permissions.");
+  }
+}
+
+export async function updateClientStatusAction(
+  clientId: string,
+  nextStatus: "ACTIVE" | "SUSPENDED" | "ARCHIVED",
+  reason?: string,
+): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const res = await updateClientStatus(clientId, nextStatus, admin.id, reason, await getActionIp());
+    if (!res.ok) return { ok: false, message: res.message };
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+    revalidatePath(`/platform-admin/clients/${clientId}`);
+    return { ok: true, message: `Client status updated to ${nextStatus}.` };
+  } catch (error) {
+    return actionError("updateClientStatusAction", error, "Could not update client status.");
+  }
+}
+
+export async function retryClientProvisioningAction(
+  clientId: string,
+  ownerPassword: string,
+  newDatabaseUrl?: string,
+): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    if (!ownerPassword || ownerPassword.length < 8) {
+      return { ok: false, message: "Provide an initial owner password (at least 8 characters) to complete retry." };
+    }
+    const res = await retryClientProvisioning(clientId, admin.id, ownerPassword, newDatabaseUrl, await getActionIp());
+    evictLatestClientIdCache();
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+    revalidatePath(`/platform-admin/clients/${clientId}`);
+    if (!res.ok) return { ok: false, message: res.message };
+    return { ok: true, message: `Provisioning completed (${res.status}).` };
+  } catch (error) {
+    return actionError("retryClientProvisioningAction", error, "Provisioning retry failed.");
+  }
+}
+
+export async function cancelClientProvisioningAction(clientId: string, reason: string): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    if (!reason || reason.trim().length < 3) {
+      return { ok: false, message: "Enter a short cancellation reason (at least 3 characters)." };
+    }
+    const res = await cancelClientProvisioning(clientId, admin.id, reason, await getActionIp());
+    if (!res.ok) return { ok: false, message: res.message };
+    evictLatestClientIdCache();
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+    revalidatePath(`/platform-admin/clients/${clientId}`);
+    return { ok: true, message: "Onboarding cancelled and email/database reservations released cleanly." };
+  } catch (error) {
+    return actionError("cancelClientProvisioningAction", error, "Could not cancel onboarding.");
+  }
+}
+
+export async function changePlatformPasswordAction(
+  values: z.infer<typeof changePlatformPasswordSchema>,
+): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const parsed = changePlatformPasswordSchema.safeParse(values);
+    if (!parsed.success) {
+      return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
+    }
+    const res = await changePlatformAdminPassword(
+      admin.id,
+      parsed.data.currentPassword,
+      parsed.data.newPassword,
+      await getActionIp(),
+    );
+    if (!res.ok) return { ok: false, message: res.message };
+    revalidatePath("/platform-admin/settings");
+    return { ok: true, message: "Platform Admin password updated. Old sessions are now revoked." };
+  } catch (error) {
+    return actionError("changePlatformPasswordAction", error, "Could not update password.");
+  }
+}
+
+export async function attachExistingClientAction(
+  values: z.infer<typeof attachExistingClientSchema>,
+): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const parsed = attachExistingClientSchema.safeParse(values);
+    if (!parsed.success) {
+      return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
+    }
+
+    const result = await attachExistingClient({
+      ...parsed.data,
+      platformAdminId: admin.id,
+      ipAddress: await getActionIp(),
+    });
+
+    evictLatestClientIdCache();
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+
+    if (!result.ok) {
+      return { ok: false, message: result.message };
+    }
+
+    return {
+      ok: true,
+      id: result.clientId,
+      message: `Existing client attached (${result.ownerEmail}). Existing data preserved untouched.`,
+    };
+  } catch (error) {
+    return actionError("attachExistingClientAction", error, "Could not attach existing client database.");
+  }
+}
+
+export async function uploadClientLogoAction(
+  clientId: string,
+  formData: FormData,
+): Promise<ActionResult & { logoUrl?: string | null }> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const file = formData.get("logo");
+    if (!(file instanceof File)) {
+      return { ok: false, message: "Select a PNG logo file to upload." };
+    }
+    const buf = Buffer.from(await file.arrayBuffer());
+    const validated = validateClientLogoPngBuffer(buf);
+    await updateClientLogo(clientId, validated, admin.id, await getActionIp());
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+    revalidatePath(`/platform-admin/clients/${clientId}`);
+    return { ok: true, logoUrl: validated.dataUrl, message: "Client PNG logo uploaded." };
+  } catch (error) {
+    return actionError("uploadClientLogoAction", error, "Could not upload client logo.");
+  }
+}
+
+export async function removeClientLogoAction(clientId: string): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    await updateClientLogo(clientId, null, admin.id, await getActionIp());
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+    revalidatePath(`/platform-admin/clients/${clientId}`);
+    return { ok: true, message: "Custom logo removed; client reverted to default crest." };
+  } catch (error) {
+    return actionError("removeClientLogoAction", error, "Could not remove client logo.");
+  }
+}
+
+export async function deleteClientAction(clientId: string): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const res = await deleteClientRegistration(clientId, admin.id, await getActionIp());
+    if (!res.ok) return { ok: false, message: res.message };
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+    return {
+      ok: true,
+      message: `Client "/${res.slug}" removed from Platform Control DB cleanly (external Neon DB untouched).`,
+    };
+  } catch (error) {
+    return actionError("deleteClientAction", error, "Could not delete client from Platform Control DB.");
+  }
+}

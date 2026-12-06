@@ -1,13 +1,30 @@
 import Link from "next/link";
 import { ArrowRight, CalendarClock, CheckCircle2 } from "lucide-react";
 import type { DashboardData } from "@/lib/services/dashboard";
+import { DEFAULT_LOAN_CATEGORY_PERMISSIONS, type LoanCategoryPermissions } from "@/lib/loan-permissions";
 import { formatINR } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES, PAYMENT_MODE_LABELS } from "@/lib/constants";
 
-export function DashboardView({ data }: { data: DashboardData }) {
+export function DashboardView({
+  data,
+  permissions = DEFAULT_LOAN_CATEGORY_PERMISSIONS,
+}: {
+  data: DashboardData;
+  permissions?: LoanCategoryPermissions;
+}) {
   const { overall, thavanai, monthlyVatti, runVati, dueToday, recentPayments } = data;
   const hasOverdue = Number(overall.overdueAmount) > 0;
+  const showThavanai = permissions.enableThavanai || thavanai.totalLoans > 0;
+  const showMonthlyVatti = permissions.enableMonthlyVatti || monthlyVatti.activeLoans > 0;
+  const showRunVati = permissions.enableWeeklyRunVati || runVati.activeLoans > 0;
+  const visibleCategoryCount = [showThavanai, showMonthlyVatti, showRunVati].filter(Boolean).length;
+  const categoryGridCols =
+    visibleCategoryCount === 1
+      ? "md:grid-cols-1"
+      : visibleCategoryCount === 2
+        ? "md:grid-cols-2"
+        : "md:grid-cols-3";
 
   return (
     <div className="space-y-6">
@@ -109,39 +126,45 @@ export function DashboardView({ data }: { data: DashboardData }) {
           </Link>
         </div>
 
-        <div className="grid grid-cols-1 divide-y divide-border rounded-xl border border-border bg-card md:grid-cols-3 md:divide-x md:divide-y-0">
-          <Link href="/loans?category=THAVANAI" className="block p-4 transition-colors hover:bg-muted/30">
-            <div className="flex items-center justify-between gap-2">
-              <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${LOAN_CATEGORY_TONES.THAVANAI}`}>
-                Thavanai
-              </span>
-              <span className="num text-xs text-muted-foreground">{thavanai.totalLoans} active</span>
-            </div>
-            <p className="mt-2.5 text-[11px] text-muted-foreground">Amount Left · Installments</p>
-            <p className="num mt-0.5 text-lg font-semibold text-foreground">{formatINR(thavanai.remainingBalance)}</p>
-          </Link>
+        <div className={`grid grid-cols-1 divide-y divide-border rounded-xl border border-border bg-card ${categoryGridCols} md:divide-x md:divide-y-0`}>
+          {showThavanai ? (
+            <Link href="/loans?category=THAVANAI" className="block p-4 transition-colors hover:bg-muted/30">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${LOAN_CATEGORY_TONES.THAVANAI}`}>
+                  Thavanai
+                </span>
+                <span className="num text-xs text-muted-foreground">{thavanai.totalLoans} active</span>
+              </div>
+              <p className="mt-2.5 text-[11px] text-muted-foreground">Amount Left · Installments</p>
+              <p className="num mt-0.5 text-lg font-semibold text-foreground">{formatINR(thavanai.remainingBalance)}</p>
+            </Link>
+          ) : null}
 
-          <Link href="/loans?category=MONTHLY_VATTI" className="block p-4 transition-colors hover:bg-muted/30">
-            <div className="flex items-center justify-between gap-2">
-              <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${LOAN_CATEGORY_TONES.MONTHLY_VATTI}`}>
-                Vatti
-              </span>
-              <span className="num text-xs text-muted-foreground">{monthlyVatti.activeLoans} active</span>
-            </div>
-            <p className="mt-2.5 text-[11px] text-muted-foreground">Amount Left · Monthly interest</p>
-            <p className="num mt-0.5 text-lg font-semibold text-foreground">{formatINR(monthlyVatti.totalOutstanding)}</p>
-          </Link>
+          {showMonthlyVatti ? (
+            <Link href="/loans?category=MONTHLY_VATTI" className="block p-4 transition-colors hover:bg-muted/30">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${LOAN_CATEGORY_TONES.MONTHLY_VATTI}`}>
+                  Vatti
+                </span>
+                <span className="num text-xs text-muted-foreground">{monthlyVatti.activeLoans} active</span>
+              </div>
+              <p className="mt-2.5 text-[11px] text-muted-foreground">Amount Left · Monthly interest</p>
+              <p className="num mt-0.5 text-lg font-semibold text-foreground">{formatINR(monthlyVatti.totalOutstanding)}</p>
+            </Link>
+          ) : null}
 
-          <Link href="/loans?category=WEEKLY_RUN_VATI" className="block p-4 transition-colors hover:bg-muted/30">
-            <div className="flex items-center justify-between gap-2">
-              <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${LOAN_CATEGORY_TONES.WEEKLY_RUN_VATI}`}>
-                Run Vati
-              </span>
-              <span className="num text-xs text-muted-foreground">{runVati.activeLoans} active</span>
-            </div>
-            <p className="mt-2.5 text-[11px] text-muted-foreground">Amount Left · Weekly interest</p>
-            <p className="num mt-0.5 text-lg font-semibold text-foreground">{formatINR(runVati.totalOutstanding)}</p>
-          </Link>
+          {showRunVati ? (
+            <Link href="/loans?category=WEEKLY_RUN_VATI" className="block p-4 transition-colors hover:bg-muted/30">
+              <div className="flex items-center justify-between gap-2">
+                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${LOAN_CATEGORY_TONES.WEEKLY_RUN_VATI}`}>
+                  Run Vati
+                </span>
+                <span className="num text-xs text-muted-foreground">{runVati.activeLoans} active</span>
+              </div>
+              <p className="mt-2.5 text-[11px] text-muted-foreground">Amount Left · Weekly interest</p>
+              <p className="num mt-0.5 text-lg font-semibold text-foreground">{formatINR(runVati.totalOutstanding)}</p>
+            </Link>
+          ) : null}
         </div>
       </section>
 

@@ -14,51 +14,146 @@ import {
 } from "@/lib/services/tracking";
 import { getIndiaTodayISO, indiaDateTimeInputNow } from "@/lib/dates";
 
-const databaseUrl = process.env.DATABASE_URL ?? "";
-
 let adminId = "";
 let customerId = "";
 let loanId = "";
 let firstPaymentId = "";
 
-async function resetDatabase() {
-  await prisma.writtenOffLoanArchive.deleteMany();
-  await prisma.customerTrackingLink.deleteMany();
-  await prisma.interestAllocation.deleteMany();
-  await prisma.interestPeriod.deleteMany();
-  await prisma.paymentReversal.deleteMany();
-  await prisma.paymentAllocation.deleteMany();
-  await prisma.payment.deleteMany();
-  await prisma.installment.deleteMany();
-  await prisma.loan.deleteMany();
-  await prisma.auditLog.deleteMany();
-  await prisma.customer.deleteMany();
-  await prisma.loginAttempt.deleteMany();
-  await prisma.admin.deleteMany();
-  await prisma.appSettings.deleteMany();
+interface GuardOptions {
+  demoUrl?: string;
+  controlUrl?: string;
+  prodUrl?: string;
 }
 
-beforeAll(async () => {
-  if (!databaseUrl.includes("_test")) {
-    throw new Error("Integration tests require TEST_DATABASE_URL pointing at a *_test database.");
+function parseDbTarget(rawUrl: string, label: string) {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`[integration-safety] ${label} is not a valid URL.`);
   }
-  await resetDatabase();
-  const admin = await prisma.admin.create({
-    data: {
-      email: "integration@thavanai.test",
-      name: "Integration Admin",
-      passwordHash: await hashPassword("integration-pass1"),
+  if (parsed.protocol !== "postgresql:" && parsed.protocol !== "postgres:") {
+    throw new Error(`[integration-safety] ${label} must use postgresql:// or postgres://.`);
+  }
+  const hostname = parsed.hostname.trim().toLowerCase();
+  const databasePath = parsed.pathname.replace(/^\/+|\/+$/g, "");
+  if (!hostname || !databasePath) {
+    throw new Error(`[integration-safety] ${label} must include hostname and database name.`);
+  }
+  const rawSchema = parsed.searchParams.get("schema")?.trim() ?? "";
+  return {
+    hostname,
+    databasePath,
+    schema: rawSchema,
+    schemaNormalized: (rawSchema || "public").toLowerCase(),
+  };
+}
+
+/**
+ * Validates TEST_DATABASE_URL strictly via URL + schema parsing so integration tests
+ * execute only in an explicit *_test schema and never target public, Demo, Control, or Client DBs.
+ */
+export function assertSafeIntegrationDatabaseUrl(
+  rawTestUrl = process.env.TEST_DATABASE_URL,
+  options: GuardOptions = {},
+): { hostname: string; databasePath: string; schema: string } {
+  const trimmed = (rawTestUrl ?? "").trim();
+  if (!trimmed) {
+    throw new Error("[integration-safety] TEST_DATABASE_URL is required to run integration tests.");
+  }
+
+  const target = parseDbTarget(trimmed, "TEST_DATABASE_URL");
+  if (!target.schema) {
+    throw new Error(
+      "[integration-safety] TEST_DATABASE_URL must explicitly include a PostgreSQL ?schema= parameter.",
+    );
+  }
+  if (target.schemaNormalized === "public") {
+    throw new Error("[integration-safety] TEST_DATABASE_URL cannot target the 'public' schema.");
+  }
+  if (!target.schemaNormalized.includes("_test")) {
+    throw new Error(
+      "[integration-safety] TEST_DATABASE_URL PostgreSQL schema parameter must explicitly contain '_test'.",
+    );
+  }
+
+  const protectedTargets: Array<[string, string | undefined]> = [
+    ["DEMO_DATABASE_URL", options.demoUrl],
+    ["CONTROL_DATABASE_URL", options.controlUrl],
+    ["DATABASE_URL", options.prodUrl],
+  ];
+
+  for (const [label, forbiddenRaw] of protectedTargets) {
+    const candidate = forbiddenRaw?.trim();
+    if (!candidate) continue;
+    const forbidden = parseDbTarget(candidate, label);
+    if (
+      forbidden.hostname === target.hostname &&
+      forbidden.databasePath === target.databasePath &&
+      forbidden.schemaNormalized === target.schemaNormalized
+    ) {
+      throw new Error(
+        `[integration-safety] TEST_DATABASE_URL cannot match ${label} (${forbidden.schemaNormalized} schema).`,
+      );
+    }
+  }
+
+  return {
+    hostname: target.hostname,
+    databasePath: target.databasePath,
+    schema: target.schema,
+  };
+}
+
+async function resetDatabase() {
+  // Executed only after assertSafeIntegrationDatabaseUrl() confirms explicit *_test schema isolation.
+  await prisma.$transaction(
+    async (tx) => {
+      await tx.writtenOffLoanArchive.deleteMany();
+      await tx.customerTrackingLink.deleteMany();
+      await tx.interestAllocation.deleteMany();
+      await tx.interestPeriod.deleteMany();
+      await tx.paymentReversal.deleteMany();
+      await tx.paymentAllocation.deleteMany();
+      await tx.payment.deleteMany();
+      await tx.installment.deleteMany();
+      await tx.loan.deleteMany();
+      await tx.auditLog.deleteMany();
+      await tx.customer.deleteMany();
+      await tx.loginAttempt.deleteMany();
+      await tx.admin.deleteMany();
+      await tx.appSettings.deleteMany();
     },
-  });
-  adminId = admin.id;
-});
+    { maxWait: 15_000, timeout: 45_000 },
+  );
+}
 
-afterAll(async () => {
-  await resetDatabase();
-  await prisma.$disconnect();
-});
+if (!process.env.__INTEGRATION_GUARD_UNIT_TEST) {
+  beforeAll(async () => {
+    assertSafeIntegrationDatabaseUrl(process.env.TEST_DATABASE_URL, {
+      demoUrl: process.env.DEMO_DATABASE_URL,
+      controlUrl: process.env.CONTROL_DATABASE_URL,
+    });
+    if (process.env.DATABASE_URL !== process.env.TEST_DATABASE_URL) {
+      throw new Error("[integration-safety] Vitest DATABASE_URL must match validated TEST_DATABASE_URL.");
+    }
+    await resetDatabase();
+    const admin = await prisma.admin.create({
+      data: {
+        email: "integration@thavanai.test",
+        name: "Integration Admin",
+        passwordHash: await hashPassword("integration-pass1"),
+      },
+    });
+    adminId = admin.id;
+  }, 60_000);
 
-describe("loan and collection lifecycle", () => {
+  afterAll(async () => {
+    await resetDatabase();
+    await prisma.$disconnect();
+  }, 60_000);
+
+  describe("loan and collection lifecycle", () => {
   it("creates a customer and an active loan with a full schedule", async () => {
     const customer = await createCustomer(
       {
@@ -378,4 +473,5 @@ describe("loan and collection lifecycle", () => {
     expect(archive).not.toBeNull();
     expect(archive?.archivedPaymentsCount).toBe(2);
   });
-});
+  });
+}

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
+import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
 import { PageHeader } from "@/components/shared/page-header";
 import { CustomerForm } from "@/components/forms/customer-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,6 +13,7 @@ export const dynamic = "force-dynamic";
 
 export default async function NewCustomerPage() {
   await requireAdmin();
+  const permissions = await getActiveLoanCategoryPermissions();
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
@@ -31,7 +33,7 @@ export default async function NewCustomerPage() {
           <p className="text-xs text-muted-foreground">A customer code is generated automatically.</p>
         </CardHeader>
         <CardContent>
-          <CustomerForm mode="create" />
+          <CustomerForm mode="create" permissions={permissions} />
         </CardContent>
       </Card>
     </div>

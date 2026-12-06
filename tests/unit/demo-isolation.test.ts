@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { isValidDemoSessionId, isDemoRateLimited, cleanupDemoSession } from "@/lib/demo/demo-engine";
+import {
+  isValidDemoSessionId,
+  isDemoRateLimited,
+  cleanupDemoSession,
+  validateDemoDatabaseUrl,
+} from "@/lib/demo/demo-engine";
 
 describe("Demo Security and Session ID Validation", () => {
   it("validates session ID format strictly", () => {
@@ -28,5 +33,137 @@ describe("Demo Security and Session ID Validation", () => {
     }
     // 11th request within window must be rate limited
     expect(isDemoRateLimited(testIp)).toBe(true);
+  });
+
+  it("ignores NEXT_PUBLIC_DEMO_DATABASE_URL client-exposed env fallback", () => {
+    const prevDemo = process.env.DEMO_DATABASE_URL;
+    const prevNextPublic = process.env.NEXT_PUBLIC_DEMO_DATABASE_URL;
+    try {
+      delete process.env.DEMO_DATABASE_URL;
+      process.env.NEXT_PUBLIC_DEMO_DATABASE_URL = "postgresql://user:pass@demo-host.neon.tech/neondb";
+      expect(() => validateDemoDatabaseUrl()).toThrow(/DEMO_DATABASE_URL is not configured/i);
+    } finally {
+      if (prevDemo === undefined) delete process.env.DEMO_DATABASE_URL;
+      else process.env.DEMO_DATABASE_URL = prevDemo;
+      if (prevNextPublic === undefined) delete process.env.NEXT_PUBLIC_DEMO_DATABASE_URL;
+      else process.env.NEXT_PUBLIC_DEMO_DATABASE_URL = prevNextPublic;
+    }
+  });
+});
+
+function withEnvUrls(
+  vars: { DEMO_DATABASE_URL?: string; DATABASE_URL?: string },
+  fn: () => void,
+) {
+  const prevDemo = process.env.DEMO_DATABASE_URL;
+  const prevDb = process.env.DATABASE_URL;
+  try {
+    if (vars.DEMO_DATABASE_URL === undefined) delete process.env.DEMO_DATABASE_URL;
+    else process.env.DEMO_DATABASE_URL = vars.DEMO_DATABASE_URL;
+
+    if (vars.DATABASE_URL === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = vars.DATABASE_URL;
+
+    fn();
+  } finally {
+    if (prevDemo === undefined) delete process.env.DEMO_DATABASE_URL;
+    else process.env.DEMO_DATABASE_URL = prevDemo;
+
+    if (prevDb === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = prevDb;
+  }
+}
+
+describe("Demo schema-aware URL isolation guard", () => {
+  it("rejects same host + same database + schema=public for application DB", () => {
+    withEnvUrls(
+      {
+        DEMO_DATABASE_URL: "postgresql://demo:pass@ep-demo.neon.tech/neondb?sslmode=require",
+        DATABASE_URL: "postgresql://app:pass@ep-demo.neon.tech/neondb?schema=public&sslmode=require",
+      },
+      () => {
+        expect(() => validateDemoDatabaseUrl()).toThrow(/Demo public schema/i);
+      },
+    );
+  });
+
+  it("allows same host + same database when application DB uses non-public schema=dev_app", () => {
+    const expectedDemo = "postgresql://demo:pass@ep-demo.neon.tech/neondb?sslmode=require";
+    withEnvUrls(
+      {
+        DEMO_DATABASE_URL: expectedDemo,
+        DATABASE_URL: "postgresql://app:pass@ep-demo.neon.tech/neondb?schema=dev_app&sslmode=require",
+      },
+      () => {
+        expect(validateDemoDatabaseUrl()).toBe(expectedDemo);
+      },
+    );
+  });
+
+  it("treats missing schema as public and rejects matching host + database without explicit schema", () => {
+    withEnvUrls(
+      {
+        DEMO_DATABASE_URL: "postgresql://demo:pass@ep-demo.neon.tech/neondb?schema=public&sslmode=require",
+        DATABASE_URL: "postgresql://app:pass@ep-demo.neon.tech/neondb?sslmode=require",
+      },
+      () => {
+        expect(() => validateDemoDatabaseUrl()).toThrow(/Demo public schema/i);
+      },
+    );
+  });
+
+  it("fails closed when DEMO_DATABASE_URL or DATABASE_URL is an invalid URL or DEMO schema is non-public", () => {
+    withEnvUrls(
+      {
+        DEMO_DATABASE_URL: "not-a-valid-postgres-url",
+        DATABASE_URL: "postgresql://app:pass@ep-prod.neon.tech/neondb?sslmode=require",
+      },
+      () => {
+        expect(() => validateDemoDatabaseUrl()).toThrow(/demo-isolation/i);
+      },
+    );
+
+    withEnvUrls(
+      {
+        DEMO_DATABASE_URL: "postgresql://demo:pass@ep-demo.neon.tech/neondb?sslmode=require",
+        DATABASE_URL: "not-a-valid-database-url",
+      },
+      () => {
+        expect(() => validateDemoDatabaseUrl()).toThrow(/demo-isolation/i);
+      },
+    );
+
+    withEnvUrls(
+      {
+        DEMO_DATABASE_URL: "postgresql://demo:pass@ep-demo.neon.tech/neondb?schema=dev_app",
+        DATABASE_URL: "postgresql://app:pass@ep-prod.neon.tech/neondb",
+      },
+      () => {
+        expect(() => validateDemoDatabaseUrl()).toThrow(/Demo public schema/i);
+      },
+    );
+  });
+
+  it("accepts distinct database hosts/names while failing closed on URL syntax errors", () => {
+    const validDemo = "postgresql://demo:pass@ep-demo.neon.tech/neondb?sslmode=require";
+    withEnvUrls(
+      {
+        DEMO_DATABASE_URL: validDemo,
+        DATABASE_URL: "postgresql://prod:pass@ep-prod.neon.tech/neondb?sslmode=require",
+      },
+      () => {
+        expect(validateDemoDatabaseUrl()).toBe(validDemo);
+      },
+    );
+
+    withEnvUrls(
+      {
+        DEMO_DATABASE_URL: "http://ep-demo.neon.tech/neondb",
+        DATABASE_URL: "postgresql://prod:pass@ep-prod.neon.tech/neondb?sslmode=require",
+      },
+      () => {
+        expect(() => validateDemoDatabaseUrl()).toThrow(/demo-isolation/i);
+      },
+    );
   });
 });

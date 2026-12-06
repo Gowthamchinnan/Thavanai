@@ -27,7 +27,7 @@ export function generateDemoSeedSQL(adminId: string): string {
 
   return `
     INSERT INTO "AppSettings" ("id", "businessName", "currency", "timezone", "receiptHeader", "receiptFooter", "updatedAt")
-    VALUES ('singleton', 'Siva Thul Finance (Demo)', 'INR', 'Asia/Kolkata', 'Thank you for your payment (Demo Environment).', 'This is a demonstration receipt generated with sample data.', NOW())
+    VALUES ('singleton', 'THAINOVA Technologies (Demo)', 'INR', 'Asia/Kolkata', 'Thank you for your payment (Demo Environment).', 'This is a demonstration receipt generated with sample data.', NOW())
     ON CONFLICT ("id") DO NOTHING;
 
     INSERT INTO "Admin" ("id", "email", "name", "passwordHash", "lastLoginAt", "createdAt", "updatedAt")

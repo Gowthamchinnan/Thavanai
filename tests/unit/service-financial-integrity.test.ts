@@ -211,6 +211,13 @@ vi.mock("@/lib/db", async () => {
         if (p) p.allocations.push(data);
         return data;
       },
+      createMany: async ({ data }: { data: { paymentId: string; installmentId: string; amount: string }[] }) => {
+        for (const row of data) {
+          const p = state.payments.find((x) => x.id === row.paymentId);
+          if (p) p.allocations.push(row);
+        }
+        return { count: data.length };
+      },
     },
     paymentReversal: {
       create: async ({ data }: { data: { paymentId: string; amount: string; reason: string; reversedById: string } }) => {

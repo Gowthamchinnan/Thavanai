@@ -28,9 +28,18 @@ describe("loginAction", () => {
     await expect(loginAction({}, loginForm())).resolves.toEqual({});
   });
 
+  it("accepts both domainless platform identifiers (gowtham@admin) and standard emails", async () => {
+    signInMock.mockResolvedValue(undefined);
+    await expect(loginAction({}, loginForm("gowtham@admin", "GOW@123"))).resolves.toEqual({});
+    expect(signInMock).toHaveBeenCalledWith(
+      "credentials",
+      expect.objectContaining({ email: "gowtham@admin", redirectTo: "/post-login" }),
+    );
+  });
+
   it("rejects invalid input before calling Auth.js", async () => {
     await expect(loginAction({}, loginForm("not-an-email", ""))).resolves.toEqual({
-      error: "Enter a valid email address and password.",
+      error: "Enter a valid login email or identifier and password.",
     });
     expect(signInMock).not.toHaveBeenCalled();
   });
@@ -62,6 +71,12 @@ describe("loginAction", () => {
     signInMock.mockRejectedValue(new LoginRateLimitError());
     const result = await loginAction({}, loginForm());
     expect(result.error).toMatch(/too many failed attempts/i);
+  });
+
+  it("maps out-of-date database schema errors", async () => {
+    signInMock.mockRejectedValue(Object.assign(new Error("The table does not exist"), { code: "P2021" }));
+    const result = await loginAction({}, loginForm());
+    expect(result.error).toMatch(/schema is out of date/i);
   });
 
   it("rethrows Next.js redirects", async () => {

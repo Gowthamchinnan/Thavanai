@@ -25,6 +25,11 @@ import {
   INTEREST_CALCULATION_METHOD_LABELS,
   PAYMENT_MODE_LABELS,
 } from "@/lib/constants";
+import {
+  DEFAULT_LOAN_CATEGORY_PERMISSIONS,
+  formatEnabledCategoriesLabel,
+  type LoanCategoryPermissions,
+} from "@/lib/loan-permissions";
 
 interface PaymentRow {
   id: string;
@@ -56,6 +61,7 @@ interface CustomerDetailViewProps {
   monthlyVattiLoans: CustomerLoanSummary[];
   weeklyRunVatiLoans: CustomerLoanSummary[];
   payments: PaymentRow[];
+  permissions?: LoanCategoryPermissions;
   stats: {
     totalLoans: number;
     activeLoans: number;
@@ -76,7 +82,11 @@ export function CustomerDetailView({
   weeklyRunVatiLoans = [],
   payments,
   stats,
+  permissions = DEFAULT_LOAN_CATEGORY_PERMISSIONS,
 }: CustomerDetailViewProps) {
+  const showThavanaiTab = permissions.enableThavanai || (thavanaiLoans ?? []).length > 0;
+  const showVattiTab = permissions.enableMonthlyVatti || (monthlyVattiLoans ?? []).length > 0;
+  const showRunVatiTab = permissions.enableWeeklyRunVati || (weeklyRunVatiLoans ?? []).length > 0;
   const [activeTab, setActiveTab] = React.useState<"all" | "thavanai" | "vatti" | "runVati">("all");
 
   const displayedLoans = React.useMemo(() => {
@@ -134,7 +144,13 @@ export function CustomerDetailView({
           <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Active Loans</p>
           <p className="num mt-1 text-xl font-semibold">{stats.activeLoans}</p>
           <p className="text-[11px] text-muted-foreground">
-            {activeThavanaiCount} Thav · {activeMonthlyCount} Vatti · {activeWeeklyCount} Run Vati
+            {[
+              showThavanaiTab ? `${activeThavanaiCount} Thav` : null,
+              showVattiTab ? `${activeMonthlyCount} Vatti` : null,
+              showRunVatiTab ? `${activeWeeklyCount} Run Vati` : null,
+            ]
+              .filter(Boolean)
+              .join(" · ") || "0 loans"}
           </p>
         </div>
 
@@ -194,44 +210,50 @@ export function CustomerDetailView({
               <span className="text-[11px] bg-background/30 px-1.5 py-0.5 rounded-full">{loans.length}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("thavanai")}
-              className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-                activeTab === "thavanai"
-                  ? "bg-teal-600 text-white shadow-sm"
-                  : "text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              <ReceiptIndianRupee className="h-3.5 w-3.5" /> Thavanai
-              <span className="text-[11px] bg-white/25 px-1.5 py-0.5 rounded-full">{thavanaiLoans.length}</span>
-            </button>
+            {showThavanaiTab ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab("thavanai")}
+                className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                  activeTab === "thavanai"
+                    ? "bg-teal-600 text-white shadow-sm"
+                    : "text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                <ReceiptIndianRupee className="h-3.5 w-3.5" /> Thavanai
+                <span className="text-[11px] bg-white/25 px-1.5 py-0.5 rounded-full">{thavanaiLoans.length}</span>
+              </button>
+            ) : null}
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("vatti")}
-              className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-                activeTab === "vatti"
-                  ? "bg-blue-600 text-white shadow-sm"
-                  : "text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              <Percent className="h-3.5 w-3.5" /> Vatti
-              <span className="text-[11px] bg-white/25 px-1.5 py-0.5 rounded-full">{monthlyVattiLoans.length}</span>
-            </button>
+            {showVattiTab ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab("vatti")}
+                className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                  activeTab === "vatti"
+                    ? "bg-blue-600 text-white shadow-sm"
+                    : "text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                <Percent className="h-3.5 w-3.5" /> Vatti
+                <span className="text-[11px] bg-white/25 px-1.5 py-0.5 rounded-full">{monthlyVattiLoans.length}</span>
+              </button>
+            ) : null}
 
-            <button
-              type="button"
-              onClick={() => setActiveTab("runVati")}
-              className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
-                activeTab === "runVati"
-                  ? "bg-amber-600 text-white shadow-sm"
-                  : "text-muted-foreground hover:bg-muted"
-              }`}
-            >
-              <Coins className="h-3.5 w-3.5" /> Run Vati
-              <span className="text-[11px] bg-white/25 px-1.5 py-0.5 rounded-full">{(weeklyRunVatiLoans ?? []).length}</span>
-            </button>
+            {showRunVatiTab ? (
+              <button
+                type="button"
+                onClick={() => setActiveTab("runVati")}
+                className={`flex items-center gap-2 px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors ${
+                  activeTab === "runVati"
+                    ? "bg-amber-600 text-white shadow-sm"
+                    : "text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                <Coins className="h-3.5 w-3.5" /> Run Vati
+                <span className="text-[11px] bg-white/25 px-1.5 py-0.5 rounded-full">{(weeklyRunVatiLoans ?? []).length}</span>
+              </button>
+            ) : null}
           </div>
 
           <Button asChild size="sm">
@@ -368,7 +390,7 @@ export function CustomerDetailView({
           <div>
             <CardTitle>Chronological Combined Ledger</CardTitle>
             <p className="text-xs text-muted-foreground">
-              All payment transactions across Thavanai, Vatti, and Run Vati accounts in chronological order.
+              All payment transactions across {formatEnabledCategoriesLabel(permissions)} accounts in chronological order.
             </p>
           </div>
           <Badge variant="outline">{payments.length} transactions</Badge>

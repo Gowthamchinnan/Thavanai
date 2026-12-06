@@ -114,29 +114,37 @@ async function postPaymentInTx(
     const receiptNumber = formatReceiptNumber(payment.seq, receiptYear);
     await tx.payment.update({ where: { id: payment.id }, data: { receiptNumber } });
 
+    const allocRows: { paymentId: string; installmentId: string; amount: string }[] = [];
+    const instUpdates: Promise<unknown>[] = [];
     for (const alloc of allocation.allocations) {
       const installment = loan.installments.find((i) => i.id === alloc.installmentId);
       if (!installment) continue;
       const newPaid = D(installment.paidAmount).plus(D(alloc.amount));
-      await tx.paymentAllocation.create({
-        data: {
-          paymentId: payment.id,
-          installmentId: installment.id,
-          amount: alloc.amount,
-        },
+      allocRows.push({
+        paymentId: payment.id,
+        installmentId: installment.id,
+        amount: alloc.amount,
       });
-      await tx.installment.update({
-        where: { id: installment.id },
-        data: {
-          paidAmount: money(newPaid),
-          status: computeInstallmentStatus({
-            dueDate: installment.dueDate.toISOString().slice(0, 10),
-            scheduledAmount: installment.scheduledAmount,
-            paidAmount: newPaid,
-            today,
-          }),
-        },
-      });
+      instUpdates.push(
+        tx.installment.update({
+          where: { id: installment.id },
+          data: {
+            paidAmount: money(newPaid),
+            status: computeInstallmentStatus({
+              dueDate: installment.dueDate.toISOString().slice(0, 10),
+              scheduledAmount: installment.scheduledAmount,
+              paidAmount: newPaid,
+              today,
+            }),
+          },
+        }),
+      );
+    }
+    if (allocRows.length > 0) {
+      await tx.paymentAllocation.createMany({ data: allocRows });
+    }
+    if (instUpdates.length > 0) {
+      await Promise.all(instUpdates);
     }
 
     const newCollected = sumMoney(loan.installments.map((i) => i.paidAmount)).plus(amount);
@@ -382,39 +390,47 @@ async function voidPaymentInTx(
   });
   if (!payment) throw new ServiceError("Payment not found.");
 
-  await tx.payment.update({
-    where: { id: paymentId },
-    data: { status: "VOIDED", voidedAt: new Date(), voidReason: reason.trim() },
-  });
-  await tx.paymentReversal.create({
-    data: {
-      paymentId,
-      amount: payment.amount,
-      reason: reason.trim(),
-      reversedById: adminId,
-    },
-  });
+  await Promise.all([
+    tx.payment.update({
+      where: { id: paymentId },
+      data: { status: "VOIDED", voidedAt: new Date(), voidReason: reason.trim() },
+    }),
+    tx.paymentReversal.create({
+      data: {
+        paymentId,
+        amount: payment.amount,
+        reason: reason.trim(),
+        reversedById: adminId,
+      },
+    }),
+  ]);
 
   const today = getIndiaTodayISO();
 
   if (payment.loan.category === "THAVANAI") {
+    const instUpdates: Promise<unknown>[] = [];
     for (const allocation of payment.allocations) {
       const installment = payment.loan.installments.find((i) => i.id === allocation.installmentId);
       if (!installment) continue;
       const subtracted = D(installment.paidAmount).minus(D(allocation.amount));
       const newPaid = subtracted.lt(0) ? D(0) : subtracted;
-      await tx.installment.update({
-        where: { id: installment.id },
-        data: {
-          paidAmount: money(newPaid),
-          status: computeInstallmentStatus({
-            dueDate: installment.dueDate.toISOString().slice(0, 10),
-            scheduledAmount: installment.scheduledAmount,
-            paidAmount: newPaid,
-            today,
-          }),
-        },
-      });
+      instUpdates.push(
+        tx.installment.update({
+          where: { id: installment.id },
+          data: {
+            paidAmount: money(newPaid),
+            status: computeInstallmentStatus({
+              dueDate: installment.dueDate.toISOString().slice(0, 10),
+              scheduledAmount: installment.scheduledAmount,
+              paidAmount: newPaid,
+              today,
+            }),
+          },
+        }),
+      );
+    }
+    if (instUpdates.length > 0) {
+      await Promise.all(instUpdates);
     }
 
     if (payment.loan.status === "COMPLETED") {
@@ -539,7 +555,7 @@ export async function recordPayment(
       () =>
         prisma.$transaction(
           (tx) => postPaymentInTx(tx, input, paidAt, amount, idempotencyKey, adminId, { ipAddress }),
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 15_000, timeout: 45_000 },
         ),
       { context: "recordPayment" },
     );
@@ -588,7 +604,7 @@ export async function voidPayment(
           async (tx) => {
             await voidPaymentInTx(tx, paymentId, reason, adminId, { ipAddress });
           },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 15_000, timeout: 45_000 },
         ),
       { context: "voidPayment" },
     );
@@ -686,7 +702,7 @@ export async function correctPayment(
               outstandingAfter: replacement.outstandingAfter,
             };
           },
-          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 20_000 },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 15_000, timeout: 45_000 },
         ),
       { context: "correctPayment" },
     );

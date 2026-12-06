@@ -9,14 +9,22 @@ import { Label } from "@/components/ui/label";
 import { RoyalInlineSpinner } from "@/components/shared/royal-loader";
 import { REPORT_TYPE_OPTIONS } from "@/lib/constants";
 
-export function ReportDownloadForm({ defaultFrom, defaultTo }: { defaultFrom: string; defaultTo: string }) {
-  const [type, setType] = React.useState<string>("full-workbook");
+export function ReportDownloadForm({
+  defaultFrom,
+  defaultTo,
+  reportOptions = REPORT_TYPE_OPTIONS,
+}: {
+  defaultFrom: string;
+  defaultTo: string;
+  reportOptions?: ReadonlyArray<{ value: string; label: string; description: string }>;
+}) {
+  const [type, setType] = React.useState<string>(reportOptions[0]?.value ?? "full-workbook");
   const [from, setFrom] = React.useState<string>(defaultFrom);
   const [to, setTo] = React.useState<string>(defaultTo);
   const [downloading, setDownloading] = React.useState(false);
 
   const needsRange = type !== "customers";
-  const selected = REPORT_TYPE_OPTIONS.find((report) => report.value === type);
+  const selected = reportOptions.find((report) => report.value === type);
 
   async function handleDownload(event: React.FormEvent) {
     event.preventDefault();
@@ -59,7 +67,7 @@ export function ReportDownloadForm({ defaultFrom, defaultTo }: { defaultFrom: st
       <div className="space-y-2">
         <Label htmlFor="report-type">Report Type</Label>
         <SelectNative id="report-type" name="type" value={type} onChange={(event) => setType(event.target.value)}>
-          {REPORT_TYPE_OPTIONS.map((report) => (
+          {reportOptions.map((report) => (
             <option key={report.value} value={report.value}>
               {report.label}
             </option>

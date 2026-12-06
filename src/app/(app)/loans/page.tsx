@@ -4,6 +4,7 @@ import { Search, Wallet } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listLoans } from "@/lib/services/loans";
 import { searchCustomers } from "@/lib/services/customers";
+import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
 import { formatINR } from "@/lib/money";
 import { formatDateISO, getIndiaTodayISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
@@ -26,7 +27,7 @@ export default async function LoansPage({
   await requireAdmin();
   const sp = await searchParams;
   const today = getIndiaTodayISO();
-  const [result, customers] = await Promise.all([
+  const [result, customers, permissions] = await Promise.all([
     listLoans({
       q: sp.q,
       category: sp.category ?? "ALL",
@@ -35,6 +36,7 @@ export default async function LoansPage({
       page: Number(sp.page ?? 1) || 1,
     }),
     searchCustomers("", 200),
+    getActiveLoanCategoryPermissions(),
   ]);
 
   const activeLoansCount = result.summary.statusCounts.ACTIVE ?? 0;
@@ -50,7 +52,7 @@ export default async function LoansPage({
       <PageHeader
         title="Loans"
         description="View and manage all customer loans."
-        actions={<LoanCreateDialog customers={customers} today={today} />}
+        actions={<LoanCreateDialog customers={customers} today={today} permissions={permissions} />}
       />
 
       {/* Compact Unified Portfolio Summary */}
@@ -106,9 +108,9 @@ export default async function LoansPage({
             </label>
             <SelectNative id="loan-category" name="category" defaultValue={sp.category ?? "ALL"}>
               <option value="ALL">All types</option>
-              <option value="THAVANAI">Thavanai</option>
-              <option value="MONTHLY_VATTI">Vatti</option>
-              <option value="WEEKLY_RUN_VATI">Run Vati</option>
+              {permissions.enableThavanai || sp.category === "THAVANAI" ? <option value="THAVANAI">Thavanai</option> : null}
+              {permissions.enableMonthlyVatti || sp.category === "MONTHLY_VATTI" ? <option value="MONTHLY_VATTI">Vatti</option> : null}
+              {permissions.enableWeeklyRunVati || sp.category === "WEEKLY_RUN_VATI" ? <option value="WEEKLY_RUN_VATI">Run Vati</option> : null}
             </SelectNative>
           </div>
           <div className="space-y-1 lg:w-32">

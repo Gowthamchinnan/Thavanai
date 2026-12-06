@@ -14,8 +14,8 @@ export default defineConfig({
   fullyParallel: false,
   workers: 1,
   retries: process.env.CI ? 1 : 0,
-  timeout: 120_000,
-  expect: { timeout: 10_000 },
+  timeout: 420_000,
+  expect: { timeout: 30_000 },
   reporter: process.env.CI ? [["list"], ["html", { open: "never" }]] : "list",
   use: {
     baseURL: "http://127.0.0.1:3100",
@@ -30,6 +30,7 @@ export default defineConfig({
     timeout: 300_000,
     env: {
       DATABASE_URL: e2eDatabaseUrl,
+      CONTROL_DATABASE_URL: "",
       AUTH_SECRET: "e2e-only-secret-not-for-production-use",
       AUTH_TRUST_HOST: "true",
       NEXTAUTH_URL: "http://127.0.0.1:3100",

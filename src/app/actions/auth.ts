@@ -3,6 +3,7 @@
 import { auth, signIn, signOut } from "@/auth";
 import { loginSchema } from "@/lib/validation";
 import {
+  getErrorCode,
   isDatabaseUnavailableError,
   isLoginRateLimitError,
   isNextRedirectError,
@@ -26,7 +27,7 @@ export async function loginAction(_previous: LoginState, formData: FormData): Pr
     email: formData.get("email"),
     password: formData.get("password"),
   });
-  if (!parsed.success) return { error: "Enter a valid email address and password." };
+  if (!parsed.success) return { error: "Enter a valid login email or identifier and password." };
 
   try {
     try {
@@ -40,7 +41,7 @@ export async function loginAction(_previous: LoginState, formData: FormData): Pr
     await signIn("credentials", {
       email: parsed.data.email,
       password: parsed.data.password,
-      redirectTo: "/dashboard",
+      redirectTo: "/post-login",
     });
   } catch (error) {
     if (isNextRedirectError(error)) {
@@ -54,6 +55,12 @@ export async function loginAction(_previous: LoginState, formData: FormData): Pr
 
     if (isLoginRateLimitError(error)) {
       return { error: "Too many failed attempts. Please wait 15 minutes and try again." };
+    }
+
+    const errorCode = getErrorCode(error);
+    if (errorCode === "P2021" || errorCode === "P2022") {
+      logServerError("loginAction.schema", error);
+      return { error: "The database schema is out of date. Please run the pending database migrations and try again." };
     }
 
     if (isInvalidCredentialsError(error)) {
@@ -85,7 +92,7 @@ export async function logoutAction(): Promise<void> {
       }
     }
   } catch (err) {
-    console.warn("[auth] Failed to cleanup demo session during logout:", err);
+    logServerError("auth.logoutAction.demoCleanup", err);
   }
   await signOut({ redirectTo: "/login" });
 }

@@ -6,6 +6,37 @@ export class DatabaseUnavailableError extends Error {
   }
 }
 
+export class DemoUnavailableError extends Error {
+  constructor(message = "Demo session is unavailable or expired.", cause?: unknown) {
+    super(message);
+    this.name = "DemoUnavailableError";
+    if (cause !== undefined) this.cause = cause;
+  }
+}
+
+export class TenantUnavailableError extends Error {
+  constructor(message = "Business workspace is currently unavailable or suspended.", cause?: unknown) {
+    super(message);
+    this.name = "TenantUnavailableError";
+    if (cause !== undefined) this.cause = cause;
+  }
+}
+
+export class ControlDatabaseUnavailableError extends Error {
+  constructor(message = "Platform control database is unavailable.", cause?: unknown) {
+    super(message);
+    this.name = "ControlDatabaseUnavailableError";
+    if (cause !== undefined) this.cause = cause;
+  }
+}
+
+export class FeatureDisabledError extends Error {
+  constructor(message = "This loan category is currently disabled for your business.") {
+    super(message);
+    this.name = "FeatureDisabledError";
+  }
+}
+
 export class LoginRateLimitError extends Error {
   constructor(message = "Too many failed attempts.") {
     super(message);
@@ -31,7 +62,7 @@ const TRANSIENT_DB_CODES = new Set([
 const DB_UNAVAILABLE_CODES = new Set([...TRANSIENT_DB_CODES, "P2028"]);
 
 const TRANSIENT_DB_MESSAGE =
-  /can'?t reach database server|server has closed the connection|connection (?:refused|reset|closed|timed out|terminated)|timed out fetching a new connection|timed out during query execution|too many connections|remaining connection slots|database system is starting up|terminating connection due to administrator command|socket hang up|client network socket disconnected|unexpected eof|closed in the middle of processing|ECONNRESET|ECONNABORTED|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i;
+  /can'?t reach database server|server has closed the connection|connection (?:refused|reset|closed|timed out|terminated)|timed out fetching a new connection|timed out during query execution|too many connections|remaining connection slots|database system is starting up|terminating connection due to administrator command|engine is not yet connected|socket hang up|client network socket disconnected|unexpected eof|closed in the middle of processing|ECONNRESET|ECONNABORTED|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i;
 
 function walkErrorChain(
   error: unknown,
@@ -79,6 +110,21 @@ export function isDatabaseUnavailableError(error: unknown): boolean {
   });
 }
 
+export function isDemoUnavailableError(error: unknown): boolean {
+  if (error instanceof DemoUnavailableError) return true;
+  return walkErrorChain(error, (candidate) => candidate.name === "DemoUnavailableError");
+}
+
+export function isTenantUnavailableError(error: unknown): boolean {
+  if (error instanceof TenantUnavailableError) return true;
+  return walkErrorChain(error, (candidate) => candidate.name === "TenantUnavailableError");
+}
+
+export function isControlDatabaseUnavailableError(error: unknown): boolean {
+  if (error instanceof ControlDatabaseUnavailableError) return true;
+  return walkErrorChain(error, (candidate) => candidate.name === "ControlDatabaseUnavailableError");
+}
+
 export function isLoginRateLimitError(error: unknown): boolean {
   if (error instanceof LoginRateLimitError) return true;
   return walkErrorChain(error, (candidate) => candidate.name === "LoginRateLimitError");
@@ -118,6 +164,15 @@ function isSafeBusinessMessage(message: string): boolean {
  * details are never returned to the browser.
  */
 export function toSafeErrorMessage(error: unknown, fallback: string): string {
+  if (isDemoUnavailableError(error)) {
+    return "Demo session is unavailable or expired. Please start a new demo session.";
+  }
+  if (isTenantUnavailableError(error)) {
+    return error instanceof Error && error.message ? error.message.slice(0, 200) : "Workspace unavailable or suspended.";
+  }
+  if (isControlDatabaseUnavailableError(error)) {
+    return "Platform service is temporarily unavailable. Please try again.";
+  }
   if (isDatabaseUnavailableError(error)) {
     return "Database is temporarily unavailable. Please try again in a moment.";
   }
@@ -132,9 +187,13 @@ export function toSafeErrorMessage(error: unknown, fallback: string): string {
   if (code === "P2028") return "The operation timed out. Please try again.";
   if (code && /^P\d{4}$/.test(code)) return fallback;
 
+  if (error instanceof FeatureDisabledError) {
+    return error.message;
+  }
   if (error instanceof Error) {
     const message = error.message.trim();
     if (error.name === "ServiceError" && message) return message.slice(0, 240);
+    if (error.name === "FeatureDisabledError" && message) return message.slice(0, 240);
     if (error.name.startsWith("Prisma")) return fallback;
     if (isSafeBusinessMessage(message)) return message.slice(0, 240);
   }
@@ -161,6 +220,7 @@ export type ErrorCategory =
   | "internal";
 
 export function classifyServerError(error: unknown): ErrorCategory {
+  if (isDemoUnavailableError(error)) return "database_unavailable";
   if (isDatabaseUnavailableError(error)) return "database_unavailable";
   if (isLoginRateLimitError(error)) return "rate_limited";
   const candidate = error as { name?: unknown; type?: unknown; code?: unknown; message?: unknown } | null;
@@ -181,8 +241,11 @@ export function classifyServerError(error: unknown): ErrorCategory {
   return "internal";
 }
 
-function sanitizeLogMessage(message: string): string {
-  return message.replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, "[redacted-db-url]");
+export function sanitizeLogMessage(message: string): string {
+  return message
+    .replace(/postgres(?:ql)?:\/\/[^\s"']+/gi, "[redacted-db-url]")
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, "Bearer [redacted-token]")
+    .replace(/((?:password|secret|token|api[_-]?key)\s*[=:]\s*)[^\s,;'"&]+/gi, "$1[redacted]");
 }
 
 /**

@@ -19,7 +19,7 @@ import type {
   PublicTrackingData,
   PublicVattiLoan,
 } from "@/lib/services/tracking";
-import { FREQUENCY_LABELS, LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES, LOAN_STATUS_LABELS, LOAN_STATUS_TONES } from "@/lib/constants";
+import { APP_NAME, FREQUENCY_LABELS, LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES, LOAN_STATUS_LABELS, LOAN_STATUS_TONES } from "@/lib/constants";
 import { formatDateISO } from "@/lib/dates";
 import { D, formatINR } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
@@ -416,10 +416,10 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
         {/* Header */}
         <header className="mb-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
           <div className="flex items-center gap-3">
-            <BrandLogo size="md" className="h-11 w-11 rounded-2xl" />
+            <BrandLogo src={data.logoUrl} size="md" className="h-11 w-11 rounded-2xl" />
             <div>
               <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
-                Siva Thul Finance – Payment Status
+                {data.businessName || APP_NAME} – Payment Status
               </h1>
               <p className="text-xs text-muted-foreground sm:text-sm">View your loan repayment progress</p>
             </div>

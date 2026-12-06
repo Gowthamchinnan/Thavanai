@@ -3,38 +3,191 @@ import { redirect } from "next/navigation";
 import { auth } from "@/auth";
 import { sessionFingerprint } from "@/lib/session-epoch";
 import { prisma } from "@/lib/db";
-import { DatabaseUnavailableError, isDatabaseUnavailableError } from "@/lib/errors";
+import { getControlPrisma, isControlDbConfigured } from "@/lib/control-db";
+import { getActiveClientMetadata } from "@/lib/client-db-manager";
+import {
+  DemoUnavailableError,
+  DatabaseUnavailableError,
+  isDatabaseUnavailableError,
+  isDemoUnavailableError,
+  isTenantUnavailableError,
+  logServerError,
+} from "@/lib/errors";
 import { setDbContext } from "@/lib/db-context";
 import { isDemoSessionActive } from "@/lib/demo/demo-engine";
+import type { AppUserRole } from "@/types/next-auth";
 
 export interface AdminUser {
   id: string;
   email: string;
   name: string;
+  role?: AppUserRole;
+  clientId?: string;
   isDemo?: boolean;
   demoSessionId?: string;
+}
+
+export interface PlatformAdminUser {
+  id: string;
+  email: string;
+  name: string;
+}
+
+interface PlatformAdminCacheEntry {
+  id: string;
+  emailNormalized: string;
+  name: string;
+  passwordHash: string;
+  isActive: boolean;
+  cachedAt: number;
+}
+
+const PLATFORM_ADMIN_TTL_MS = 15_000;
+const globalForAuthCache = globalThis as unknown as {
+  platformAdminCache?: Map<string, PlatformAdminCacheEntry>;
+};
+const platformAdminCache = globalForAuthCache.platformAdminCache ?? new Map<string, PlatformAdminCacheEntry>();
+globalForAuthCache.platformAdminCache = platformAdminCache;
+
+export function evictPlatformAdminCache(platformAdminId?: string): void {
+  if (platformAdminId) {
+    platformAdminCache.delete(platformAdminId);
+  } else {
+    platformAdminCache.clear();
+  }
+}
+
+const getRequestSession = cache(async () => auth());
+
+export const resolvePlatformAdmin = cache(async (): Promise<PlatformAdminUser | null> => {
+  if (!isControlDbConfigured()) return null;
+
+  let session = null;
+  try {
+    session = await getRequestSession();
+  } catch (error) {
+    if (error instanceof Error && error.message.includes("NEXT_REDIRECT")) throw error;
+    logServerError("auth-guard.resolvePlatformAdmin.session", error);
+    return null;
+  }
+
+  if (!session?.user?.id || session.user.role !== "PLATFORM_ADMIN") {
+    return null;
+  }
+
+  try {
+    const canCache = process.env.NODE_ENV !== "test";
+    const cached = canCache ? platformAdminCache.get(session.user.id) : undefined;
+    let admin:
+      | { id: string; emailNormalized: string; name: string; passwordHash: string; isActive: boolean }
+      | undefined;
+
+    if (cached && Date.now() - cached.cachedAt < PLATFORM_ADMIN_TTL_MS) {
+      admin = cached;
+    } else {
+      const control = getControlPrisma();
+      const row = await control.platformAdmin.findUnique({
+        where: { id: session.user.id },
+        select: { id: true, emailNormalized: true, name: true, passwordHash: true, isActive: true },
+      });
+      if (row) {
+        admin = row;
+        if (canCache) {
+          if (platformAdminCache.size >= 50) platformAdminCache.clear();
+          platformAdminCache.set(row.id, { ...row, cachedAt: Date.now() });
+        }
+      }
+    }
+    if (!admin || !admin.isActive) return null;
+
+    if (session.user.sessionEpoch && session.user.sessionEpoch !== sessionFingerprint(admin.passwordHash)) {
+      return null;
+    }
+
+    return {
+      id: admin.id,
+      email: admin.emailNormalized,
+      name: admin.name,
+    };
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      throw new DatabaseUnavailableError("Platform Control DB unavailable.", error);
+    }
+    logServerError("auth-guard.resolvePlatformAdmin.lookup", error);
+    return null;
+  }
+});
+
+export async function requirePlatformAdmin(): Promise<PlatformAdminUser> {
+  let session = null;
+  try {
+    session = await getRequestSession();
+  } catch {
+    redirect("/login");
+  }
+
+  // Client Owners / Demo Guests / Legacy Admins cannot access Platform Admin routes
+  if (session?.user && session.user.role !== "PLATFORM_ADMIN") {
+    redirect("/dashboard");
+  }
+
+  let platformAdmin: PlatformAdminUser | null = null;
+  try {
+    platformAdmin = await resolvePlatformAdmin();
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) {
+      redirect("/login?error=db_unavailable");
+    }
+    throw error;
+  }
+
+  if (!platformAdmin) {
+    redirect("/login");
+  }
+  return platformAdmin;
+}
+
+export async function getApiPlatformAdmin(): Promise<PlatformAdminUser | null> {
+  try {
+    return await resolvePlatformAdmin();
+  } catch (error) {
+    if (isDatabaseUnavailableError(error)) throw error;
+    logServerError("auth-guard.getApiPlatformAdmin", error);
+    return null;
+  }
 }
 
 export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
   let session = null;
   try {
-    session = await auth();
+    session = await getRequestSession();
   } catch (error) {
     if (error instanceof Error && error.message.includes("NEXT_REDIRECT")) {
       throw error;
     }
-    console.error("Session verification error:", error);
+    logServerError("auth-guard.resolveActiveAdmin.session", error);
     return null;
   }
 
   const userId = session?.user?.id;
   if (!userId) return null;
 
-  // Demo user session handling: strictly isolated from production DB
-  if (session?.user?.isDemo && session?.user?.demoSessionId) {
+  // Platform Admins do not operate client business pages via client guard
+  if (session?.user?.role === "PLATFORM_ADMIN") {
+    return null;
+  }
+
+  // Demo user session handling: strictly isolated from production DB (fail-closed)
+  if (session?.user?.isDemo) {
     const sessionId = session.user.demoSessionId;
-    const active = await isDemoSessionActive(sessionId);
-    if (!active) {
+    let active = false;
+    try {
+      active = Boolean(sessionId) && (await isDemoSessionActive(sessionId!));
+    } catch (error) {
+      logServerError("auth-guard.resolveActiveAdmin.demoCheck", error);
+      throw new DemoUnavailableError("Demo session verification failed.", error);
+    }
+    if (!sessionId || !active) {
       try {
         const { cookies } = await import("next/headers");
         const cookieStore = await cookies();
@@ -62,12 +215,49 @@ export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
       id: userId,
       email: session.user.email ?? "demo@thavanai.local",
       name: session.user.name ?? "Demo Administrator",
+      role: "DEMO_GUEST",
       isDemo: true,
       demoSessionId: sessionId,
     };
   }
 
-  // Production admin session handling
+  // Multi-tenant Client Owner session handling
+  if (session?.user?.clientId) {
+    const clientId = session.user.clientId;
+    try {
+      await getActiveClientMetadata(clientId);
+      setDbContext({ isDemo: false, clientId });
+      const admin = await prisma.admin.findUnique({
+        where: { id: userId },
+        select: { id: true, email: true, name: true, passwordHash: true },
+      });
+      if (!admin) return null;
+
+      if (session.user.sessionEpoch && session.user.sessionEpoch !== sessionFingerprint(admin.passwordHash)) {
+        return null;
+      }
+
+      return {
+        id: admin.id,
+        email: admin.email,
+        name: admin.name,
+        role: "CLIENT_OWNER",
+        clientId,
+        isDemo: false,
+      };
+    } catch (error) {
+      if (isTenantUnavailableError(error)) {
+        throw error;
+      }
+      if (isDatabaseUnavailableError(error)) {
+        throw new DatabaseUnavailableError("Database temporarily unavailable while verifying client session.", error);
+      }
+      logServerError("auth-guard.resolveActiveAdmin.clientLookup", error);
+      return null;
+    }
+  }
+
+  // Legacy single-tenant admin session handling
   setDbContext({ isDemo: false });
   try {
     const admin = await prisma.admin.findUnique({
@@ -84,24 +274,41 @@ export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
       id: admin.id,
       email: admin.email,
       name: admin.name,
+      role: "LEGACY_ADMIN",
       isDemo: false,
     };
   } catch (error) {
     if (isDatabaseUnavailableError(error)) {
       throw new DatabaseUnavailableError("Database temporarily unavailable while verifying session.", error);
     }
-    console.error("Admin lookup error:", error);
+    logServerError("auth-guard.resolveActiveAdmin.adminLookup", error);
     return null;
   }
 });
 
 export async function requireAdmin(): Promise<AdminUser> {
+  let session = null;
+  try {
+    session = await getRequestSession();
+  } catch {}
+  if (session?.user?.role === "PLATFORM_ADMIN") {
+    redirect("/platform-admin");
+  }
+
   let admin: AdminUser | null = null;
   try {
     admin = await resolveActiveAdmin();
   } catch (error) {
+    if (isDemoUnavailableError(error)) {
+      logServerError("auth-guard.requireAdmin.demoUnavailable", error);
+      redirect("/login?error=demo_unavailable");
+    }
+    if (isTenantUnavailableError(error)) {
+      logServerError("auth-guard.requireAdmin.tenantUnavailable", error);
+      redirect("/login?error=account_suspended");
+    }
     if (isDatabaseUnavailableError(error)) {
-      console.warn("[auth-guard] Database unavailable during requireAdmin:", error instanceof Error ? error.message : error);
+      logServerError("auth-guard.requireAdmin.dbUnavailable", error);
       redirect("/login?error=db_unavailable");
     }
     throw error;
@@ -116,10 +323,10 @@ export async function getApiAdmin(): Promise<AdminUser | null> {
   try {
     return await resolveActiveAdmin();
   } catch (error) {
-    if (isDatabaseUnavailableError(error)) {
+    if (isDatabaseUnavailableError(error) || isDemoUnavailableError(error) || isTenantUnavailableError(error)) {
       throw error;
     }
-    console.error("getApiAdmin error:", error);
+    logServerError("auth-guard.getApiAdmin", error);
     return null;
   }
 }

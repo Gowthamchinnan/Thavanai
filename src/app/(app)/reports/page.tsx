@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { CalendarRange, FileSpreadsheet, ShieldCheck } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
-import { prisma } from "@/lib/db";
+import { getReportSummaryCounts } from "@/lib/services/reports";
+import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
+import { formatEnabledCategoriesLabel } from "@/lib/loan-permissions";
 import { getIndiaMonthRange, getIndiaTodayISO, formatDateISO } from "@/lib/dates";
 import { REPORT_TYPE_OPTIONS } from "@/lib/constants";
 import { PageHeader } from "@/components/shared/page-header";
@@ -15,12 +17,37 @@ export default async function ReportsPage() {
   await requireAdmin();
   const range = getIndiaMonthRange();
   const today = getIndiaTodayISO();
-  const [customers, activeLoans, postedPayments, overdue] = await Promise.all([
-    prisma.customer.count(),
-    prisma.loan.count({ where: { status: "ACTIVE" } }),
-    prisma.payment.count({ where: { status: "POSTED" } }),
-    prisma.installment.count({ where: { status: "OVERDUE", loan: { status: "ACTIVE" } } }),
+  const [{ customers, activeLoans, postedPayments, overdue }, permissions] = await Promise.all([
+    getReportSummaryCounts(),
+    getActiveLoanCategoryPermissions(),
   ]);
+  const enabledLabel = formatEnabledCategoriesLabel(permissions);
+  const visibleReports = REPORT_TYPE_OPTIONS.filter((report) => {
+    if (report.value === "thavanai") return permissions.enableThavanai;
+    if (report.value === "monthly-vatti") return permissions.enableMonthlyVatti;
+    if (report.value === "run-vati") return permissions.enableWeeklyRunVati;
+    return true;
+  }).map((report) => {
+    if (report.value === "full-workbook") {
+      return {
+        ...report,
+        description: `Comprehensive Excel workbook with Overall Summary, ${enabledLabel}, Collections, and Balances.`,
+      };
+    }
+    if (report.value === "ledger") {
+      return {
+        ...report,
+        description: `Chronological transaction ledger across ${enabledLabel} loan categories.`,
+      };
+    }
+    if (report.value === "outstanding") {
+      return {
+        ...report,
+        description: `Customer-wise exposure across ${enabledLabel}.`,
+      };
+    }
+    return report;
+  });
 
   return (
     <div>
@@ -59,7 +86,7 @@ export default async function ReportsPage() {
             </p>
           </CardHeader>
           <CardContent>
-            <ReportDownloadForm defaultFrom={range.from} defaultTo={today} />
+            <ReportDownloadForm defaultFrom={range.from} defaultTo={today} reportOptions={visibleReports} />
           </CardContent>
         </Card>
 
@@ -70,7 +97,7 @@ export default async function ReportsPage() {
             </CardTitle>
           </CardHeader>
           <CardContent className="space-y-3">
-            {REPORT_TYPE_OPTIONS.map((report) => (
+            {visibleReports.map((report) => (
               <div key={report.value} className="rounded-lg border border-border bg-muted/25 p-3">
                 <p className="text-sm font-medium">{report.label}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">{report.description}</p>

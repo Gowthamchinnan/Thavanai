@@ -1,5 +1,12 @@
 import { PrismaClient } from "@prisma/client";
-import { isTransientDbError } from "@/lib/errors";
+import {
+  DemoUnavailableError,
+  TenantUnavailableError,
+  isDemoUnavailableError,
+  isTenantUnavailableError,
+  isTransientDbError,
+  logServerError,
+} from "@/lib/errors";
 
 const DATABASE_ENV_KEYS = [
   "DATABASE_URL",
@@ -103,7 +110,9 @@ export async function withDbRetry<T>(
 
 export async function checkDatabaseHealth(): Promise<{ ok: true } | { ok: false }> {
   try {
-    await withDbRetry(() => prisma.$queryRaw`SELECT 1`, { attempts: 2, baseDelayMs: 250, context: "healthcheck" });
+    await runWithDbContext({ isDemo: false }, () =>
+      withDbRetry(() => productionPrisma.$queryRaw`SELECT 1`, { attempts: 2, baseDelayMs: 250, context: "healthcheck" }),
+    );
     return { ok: true };
   } catch {
     return { ok: false };
@@ -118,8 +127,8 @@ function createPrismaClient(): PrismaClient {
   const base = new PrismaClient({
     ...(resolvedDatabaseUrl ? { datasources: { db: { url: resolvedDatabaseUrl } } } : {}),
     transactionOptions: {
-      maxWait: 10_000,
-      timeout: 20_000,
+      maxWait: 15_000,
+      timeout: 35_000,
     },
     log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
   });
@@ -140,25 +149,42 @@ function createPrismaClient(): PrismaClient {
   return extended as unknown as PrismaClient;
 }
 
-import { getDbContext } from "@/lib/db-context";
+import {
+  getDbContext,
+  getPrismaClientSchema,
+  registerPrismaClientSchema,
+  runWithDbContext,
+} from "@/lib/db-context";
 import { getDemoPrisma, getCachedDemoPrisma, isDemoSessionActive, isValidDemoSessionId } from "@/lib/demo/demo-engine";
+import { getClientPrisma } from "@/lib/client-db-manager";
 
 const globalForPrisma = globalThis as unknown as { productionPrisma?: PrismaClient; prisma?: PrismaClient };
 
 export const productionPrisma: PrismaClient = globalForPrisma.productionPrisma ?? createPrismaClient();
 globalForPrisma.productionPrisma = productionPrisma;
+registerPrismaClientSchema(productionPrisma, resolvedDatabaseUrl);
 
+/**
+ * Resolves the active Prisma client strictly by explicit request context or verified NextAuth
+ * session, failing closed whenever Demo or Client resolution fails.
+ */
 export async function resolveActivePrisma(): Promise<PrismaClient> {
   const context = getDbContext();
-  if (context?.isDemo && context?.demoSessionId) {
-    try {
-      return await getDemoPrisma(context.demoSessionId);
-    } catch (err) {
-      console.warn("[db] Could not initialize demo prisma client for context; falling back to production:", err);
-      return productionPrisma;
+  if (context) {
+    if (context.isDemo) {
+      if (!context.demoSessionId || !isValidDemoSessionId(context.demoSessionId)) {
+        throw new DemoUnavailableError("Demo session context is invalid.");
+      }
+      try {
+        return await getDemoPrisma(context.demoSessionId);
+      } catch (err) {
+        logServerError("db.resolveActivePrisma.demoContext", err);
+        throw new DemoUnavailableError("Demo database is unavailable.", err);
+      }
     }
-  }
-  if (context && !context.isDemo) {
+    if (context.clientId) {
+      return getClientPrisma(context.clientId);
+    }
     return productionPrisma;
   }
 
@@ -166,36 +192,41 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
     const { auth } = await import("@/auth");
     const session = await auth();
     if (session?.user) {
-      if (session.user.isDemo && session.user.demoSessionId && isValidDemoSessionId(session.user.demoSessionId)) {
-        try {
-          if (await isDemoSessionActive(session.user.demoSessionId)) {
-            return await getDemoPrisma(session.user.demoSessionId);
-          }
-        } catch (err) {
-          console.warn("[db] Demo prisma resolution failed for session; falling back to production:", err);
+      if (session.user.role === "PLATFORM_ADMIN") {
+        throw new TenantUnavailableError("Platform Admin sessions cannot directly access tenant financial databases.");
+      }
+      if (session.user.isDemo) {
+        const sessionId = session.user.demoSessionId;
+        if (!sessionId || !isValidDemoSessionId(sessionId)) {
+          throw new DemoUnavailableError("Demo session identifier is invalid.");
         }
+        let active = false;
+        try {
+          active = await isDemoSessionActive(sessionId);
+        } catch (err) {
+          logServerError("db.resolveActivePrisma.demoStatus", err);
+          throw new DemoUnavailableError("Could not verify demo session status.", err);
+        }
+        if (!active) {
+          throw new DemoUnavailableError("Demo session has expired.");
+        }
+        try {
+          return await getDemoPrisma(sessionId);
+        } catch (err) {
+          logServerError("db.resolveActivePrisma.demoSession", err);
+          throw new DemoUnavailableError("Demo database is unavailable.", err);
+        }
+      }
+      if (session.user.clientId) {
+        return getClientPrisma(session.user.clientId);
       }
       return productionPrisma;
     }
-  } catch {
-    // Session lookup failed or outside request
-  }
-
-  try {
-    const { cookies } = await import("next/headers");
-    const cookieStore = await cookies();
-    const demoId = cookieStore.get("siva_demo_session")?.value;
-    if (demoId && isValidDemoSessionId(demoId)) {
-      try {
-        if (await isDemoSessionActive(demoId)) {
-          return await getDemoPrisma(demoId);
-        }
-      } catch (err) {
-        console.warn("[db] Demo prisma resolution failed for cookie; falling back to production:", err);
-      }
+  } catch (err) {
+    if (isDemoUnavailableError(err) || isTenantUnavailableError(err)) {
+      throw err;
     }
-  } catch {
-    // Outside request context (e.g. scripts, background jobs, unit tests)
+    // Session lookup is unavailable outside Next.js request scopes (CLI scripts, integration tests).
   }
 
   return productionPrisma;
@@ -203,8 +234,15 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
 
 export function getActivePrisma(): PrismaClient {
   const context = getDbContext();
-  if (context?.isDemo && context?.demoSessionId) {
-    return getCachedDemoPrisma(context.demoSessionId) ?? productionPrisma;
+  if (context?.isDemo) {
+    if (!context.demoSessionId || !isValidDemoSessionId(context.demoSessionId)) {
+      throw new DemoUnavailableError("Demo session context is invalid.");
+    }
+    const cached = getCachedDemoPrisma(context.demoSessionId);
+    if (!cached) {
+      throw new DemoUnavailableError("Demo database client is not initialized.");
+    }
+    return cached;
   }
   return productionPrisma;
 }
@@ -217,6 +255,19 @@ export const prisma: PrismaClient = new Proxy({} as PrismaClient, {
       return async function (arg: unknown, options?: unknown) {
         const client = await resolveActivePrisma();
         const txMethod = client.$transaction as (a: unknown, b?: unknown) => Promise<unknown>;
+        const targetSchema = getPrismaClientSchema(client);
+        if (targetSchema && targetSchema !== "public" && typeof arg === "function") {
+          const userFn = arg as (tx: unknown) => Promise<unknown>;
+          return txMethod.apply(client, [
+            async (tx: unknown) => {
+              await (tx as { $executeRawUnsafe: (q: string) => Promise<unknown> }).$executeRawUnsafe(
+                `SET LOCAL search_path TO "${targetSchema}", public`,
+              );
+              return userFn(tx);
+            },
+            options,
+          ]);
+        }
         return txMethod.apply(client, [arg, options]);
       };
     }

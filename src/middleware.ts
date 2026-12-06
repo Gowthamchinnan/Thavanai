@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 
-const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token", "siva_demo_session"];
+const SESSION_COOKIES = ["authjs.session-token", "__Secure-authjs.session-token"];
 
 function hasSessionCookie(request: NextRequest): boolean {
   return SESSION_COOKIES.some((name) => Boolean(request.cookies.get(name)?.value));
@@ -24,5 +24,18 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/", "/login", "/dashboard/:path*", "/customers/:path*", "/loans/:path*", "/collections/:path*", "/payments/:path*", "/reports/:path*", "/settings/:path*"],
+  matcher: [
+    "/",
+    "/login",
+    "/post-login",
+    "/platform-admin",
+    "/platform-admin/:path*",
+    "/dashboard/:path*",
+    "/customers/:path*",
+    "/loans/:path*",
+    "/collections/:path*",
+    "/payments/:path*",
+    "/reports/:path*",
+    "/settings/:path*",
+  ],
 };

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Search, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listCustomers } from "@/lib/services/customers";
+import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
 import { formatINR } from "@/lib/money";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -22,11 +23,14 @@ export default async function CustomersPage({
   await requireAdmin();
   const sp = await searchParams;
   const status = sp.status === "archived" || sp.status === "all" ? sp.status : "active";
-  const result = await listCustomers({
-    q: sp.q,
-    status,
-    page: Number(sp.page ?? 1) || 1,
-  });
+  const [result, permissions] = await Promise.all([
+    listCustomers({
+      q: sp.q,
+      status,
+      page: Number(sp.page ?? 1) || 1,
+    }),
+    getActiveLoanCategoryPermissions(),
+  ]);
   const hasFilters = Boolean(sp.q || (sp.status && sp.status !== "active"));
 
   return (
@@ -34,7 +38,7 @@ export default async function CustomersPage({
       <PageHeader
         title="Customers"
         description="Manage customers and view their loan details."
-        actions={<CustomerCreateDialog />}
+        actions={<CustomerCreateDialog permissions={permissions} />}
       />
 
       <form

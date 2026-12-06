@@ -7,7 +7,22 @@ import { hashPassword, verifyPassword } from "@/lib/password";
 import { writeAudit } from "@/lib/audit";
 import { ServiceError } from "@/lib/services/loans";
 import { APP_NAME } from "@/lib/constants";
-import { isDatabaseUnavailableError } from "@/lib/errors";
+import { isDatabaseUnavailableError, sanitizeLogMessage } from "@/lib/errors";
+import { getScopeKeyFromContext } from "@/lib/db-context";
+import { resolveEffectiveDbContext } from "@/lib/effective-db-context";
+import { getActiveClientMetadata } from "@/lib/client-db-manager";
+
+type ScopedSettingsResult = AppSettings & { primaryColor?: string; secondaryColor?: string; logoUrl?: string | null };
+const SETTINGS_TTL_MS = 15_000;
+const settingsCache = new Map<string, { value: ScopedSettingsResult; cachedAt: number }>();
+
+export function invalidateSettingsCache(clientId?: string): void {
+  if (clientId) {
+    settingsCache.delete(`client:${clientId}`);
+    return;
+  }
+  settingsCache.clear();
+}
 
 const DEFAULT_SETTINGS_DATA = {
   id: "singleton",
@@ -23,9 +38,50 @@ function defaultSettings(): AppSettings {
   return { ...DEFAULT_SETTINGS_DATA, updatedAt: new Date() };
 }
 
-export const getSettings = cache(async (): Promise<AppSettings> => {
+export const getSettings = cache(async (): Promise<ScopedSettingsResult> => {
+  const ctx = await resolveEffectiveDbContext();
+  const scopeKey = getScopeKeyFromContext(ctx);
+  const canCache = process.env.NODE_ENV !== "test";
+
+  if (canCache) {
+    const cached = settingsCache.get(scopeKey);
+    if (cached && Date.now() - cached.cachedAt < SETTINGS_TTL_MS) {
+      return cached.value;
+    }
+  }
+
+  if (ctx?.clientId && !ctx.isDemo) {
+    try {
+      const clientMeta = await getActiveClientMetadata(ctx.clientId);
+      if (clientMeta.branding) {
+        const result: ScopedSettingsResult = {
+          id: "singleton",
+          businessName: clientMeta.branding.businessDisplayName || clientMeta.legalName,
+          currency: "INR",
+          timezone: "Asia/Kolkata",
+          receiptHeader: clientMeta.branding.receiptHeader ?? "Thank you for your payment.",
+          receiptFooter:
+            clientMeta.branding.receiptFooter ??
+            "This is a manually recorded payment receipt. No automatic payment was collected.",
+          updatedAt: new Date(),
+          updatedById: null,
+          primaryColor: clientMeta.branding.primaryColor,
+          secondaryColor: clientMeta.branding.secondaryColor,
+          logoUrl: clientMeta.branding.logoUrl ?? null,
+        };
+        if (canCache) {
+          if (settingsCache.size >= 100) settingsCache.clear();
+          settingsCache.set(scopeKey, { value: result, cachedAt: Date.now() });
+        }
+        return result;
+      }
+    } catch {
+      // Fall through only to safe client DB fallback below if Control DB branding row absent
+    }
+  }
+
   try {
-    return await withDbRetry(
+    const result = await withDbRetry(
       async () => {
         const existing = await prisma.appSettings.findUnique({ where: { id: "singleton" } });
         if (existing) return existing;
@@ -38,11 +94,16 @@ export const getSettings = cache(async (): Promise<AppSettings> => {
       },
       { attempts: 3, baseDelayMs: 300, context: "getSettings" },
     );
+    if (canCache) {
+      if (settingsCache.size >= 100) settingsCache.clear();
+      settingsCache.set(scopeKey, { value: result, cachedAt: Date.now() });
+    }
+    return result;
   } catch (error) {
     if (isDatabaseUnavailableError(error)) {
       console.warn(
         "[settings] Database unavailable while retrieving settings; falling back to default settings:",
-        error instanceof Error ? error.message : error,
+        sanitizeLogMessage(error instanceof Error ? error.message : String(error)),
       );
       return defaultSettings();
     }
@@ -86,6 +147,8 @@ export async function updateSettings(
       }),
     { context: "updateSettings" },
   );
+  const ctx = await resolveEffectiveDbContext();
+  settingsCache.delete(getScopeKeyFromContext(ctx));
   return settings;
 }
 
@@ -152,118 +215,4 @@ export async function getRecentAuditLogs(limit = 25) {
     take: limit,
     include: { actor: { select: { name: true } } },
   });
-}
-
-export interface AdminAccountSummary {
-  id: string;
-  email: string;
-  name: string;
-  createdAt: Date;
-  lastLoginAt: Date | null;
-  loanCount: number;
-  paymentCount: number;
-  auditLogCount: number;
-}
-
-/** Lists all registered administrator accounts without ever returning password hashes. */
-export async function listAdminAccounts(): Promise<AdminAccountSummary[]> {
-  const admins = await prisma.admin.findMany({
-    orderBy: { createdAt: "asc" },
-    select: {
-      id: true,
-      email: true,
-      name: true,
-      createdAt: true,
-      lastLoginAt: true,
-      _count: { select: { loans: true, payments: true, auditLogs: true } },
-    },
-  });
-  return admins.map((a) => ({
-    id: a.id,
-    email: a.email,
-    name: a.name,
-    createdAt: a.createdAt,
-    lastLoginAt: a.lastLoginAt,
-    loanCount: a._count.loans,
-    paymentCount: a._count.payments,
-    auditLogCount: a._count.auditLogs,
-  }));
-}
-
-/**
- * Retains exactly one administrator account, hashes its new password, preserves all
- * financial and audit records, removes any extra admin accounts, and clears login attempts.
- */
-export async function consolidateToSingleAdmin(
-  retainAdminId: string,
-  newPassword: string,
-  actingAdminId: string,
-  ipAddress?: string | null,
-): Promise<{ retainedEmail: string; removedEmails: string[] }> {
-  const passwordHash = await hashPassword(newPassword);
-
-  return withDbRetry(
-    () =>
-      prisma.$transaction(async (tx) => {
-        const allAdmins = await tx.admin.findMany({
-          orderBy: { createdAt: "asc" },
-          select: { id: true, email: true, name: true },
-        });
-        const retained = allAdmins.find((a) => a.id === retainAdminId);
-        if (!retained) {
-          throw new ServiceError("Selected administrator account was not found.");
-        }
-
-        const others = allAdmins.filter((a) => a.id !== retainAdminId);
-        const otherIds = others.map((a) => a.id);
-
-        if (otherIds.length > 0) {
-          await tx.loan.updateMany({
-            where: { createdById: { in: otherIds } },
-            data: { createdById: retainAdminId },
-          });
-          await tx.payment.updateMany({
-            where: { createdById: { in: otherIds } },
-            data: { createdById: retainAdminId },
-          });
-          await tx.auditLog.updateMany({
-            where: { actorId: { in: otherIds } },
-            data: { actorId: retainAdminId },
-          });
-          await tx.admin.deleteMany({
-            where: { id: { in: otherIds } },
-          });
-        }
-
-        await tx.admin.update({
-          where: { id: retainAdminId },
-          data: { passwordHash },
-        });
-
-        await tx.loginAttempt.deleteMany({});
-
-        await writeAudit(tx, {
-          actorId: retainAdminId,
-          action: "ADMIN_ACCOUNTS_CONSOLIDATED",
-          entityType: "Admin",
-          entityId: retainAdminId,
-          summary:
-            others.length > 0
-              ? `Retained single admin ${retained.email} and removed ${others.length} unwanted admin account(s)`
-              : `Updated password and cleared login attempts for single admin ${retained.email}`,
-          metadata: {
-            retainedEmail: retained.email,
-            removedEmails: others.map((o) => o.email),
-            initiatedById: actingAdminId,
-          },
-          ipAddress,
-        });
-
-        return {
-          retainedEmail: retained.email,
-          removedEmails: others.map((o) => o.email),
-        };
-      }),
-    { context: "consolidateToSingleAdmin" },
-  );
 }

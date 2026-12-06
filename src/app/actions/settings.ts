@@ -2,26 +2,22 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth-guard";
-import {
-  consolidateAdminsSchema,
-  passwordSchema,
-  profileSchema,
-  settingsSchema,
-} from "@/lib/validation";
+import { passwordSchema, profileSchema, settingsSchema } from "@/lib/validation";
 import type { z } from "zod";
 import type { ActionResult } from "@/lib/action-result";
 import { actionError, fieldErrorsFromZod } from "@/lib/action-result";
-import {
-  changePassword,
-  consolidateToSingleAdmin,
-  updateProfile,
-  updateSettings,
-} from "@/lib/services/settings";
+import { changePassword, updateProfile, updateSettings } from "@/lib/services/settings";
 import { getActionIp } from "@/lib/request-ip";
 
 export async function updateSettingsAction(values: z.infer<typeof settingsSchema>): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
+    if (admin.role === "CLIENT_OWNER" && !admin.isDemo) {
+      return {
+        ok: false,
+        message: "Business branding is managed by your Platform Administrator and cannot be edited here.",
+      };
+    }
     const parsed = settingsSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
@@ -76,41 +72,5 @@ export async function changePasswordAction(values: {
     return { ok: true, message: "Password updated. Use the new password next time you sign in." };
   } catch (error) {
     return actionError("changePasswordAction", error, "Could not update the password. Please try again.");
-  }
-}
-
-export async function consolidateAdminsAction(values: {
-  retainAdminId: string;
-  newPassword: string;
-  confirmPassword: string;
-  confirmationText: string;
-}): Promise<ActionResult> {
-  try {
-    const admin = await requireAdmin();
-    if (admin.isDemo) {
-      return { ok: false, message: "Modifying administrator accounts is not permitted in demo mode." };
-    }
-    const parsed = consolidateAdminsSchema.safeParse(values);
-    if (!parsed.success) {
-      return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
-    }
-
-    const result = await consolidateToSingleAdmin(
-      parsed.data.retainAdminId,
-      parsed.data.newPassword,
-      admin.id,
-      await getActionIp(),
-    );
-    revalidatePath("/settings");
-    const removedNote =
-      result.removedEmails.length > 0
-        ? ` Removed ${result.removedEmails.length} unwanted account(s).`
-        : "";
-    return {
-      ok: true,
-      message: `Retained ${result.retainedEmail} with a new password and revoked prior sessions.${removedNote}`,
-    };
-  } catch (error) {
-    return actionError("consolidateAdminsAction", error, "Could not update administrator accounts. Please try again.");
   }
 }

@@ -22,35 +22,9 @@ export async function getDashboardData() {
   const monthRange = getIndiaMonthRange();
   const upcomingEnd = isoToUtcMidnight(addDaysISO(today, 7));
 
-  // Fetch active loans with narrow column selection to minimize payload
-  const activeLoans = await prisma.loan.findMany({
-    where: { status: "ACTIVE" },
-    select: {
-      id: true,
-      reference: true,
-      customerId: true,
-      category: true,
-      netDisbursed: true,
-      nominalAmount: true,
-      totalRepayment: true,
-      customer: { select: { id: true, fullName: true, mobile: true, code: true } },
-      installments: {
-        select: { id: true, sequence: true, dueDate: true, scheduledAmount: true, paidAmount: true, status: true },
-      },
-      interestPeriods: {
-        select: { id: true, sequence: true, dueDate: true, scheduledAmount: true, paidAmount: true, status: true },
-      },
-      payments: {
-        where: { status: "POSTED" },
-        select: { id: true, amount: true, principalAmount: true, interestAmount: true, paidAt: true },
-      },
-    },
-  });
-
-  const totalUniqueCustomers = new Set(activeLoans.map((l) => l.customerId)).size;
-
-  // Payments aggregates
+  // Execute dashboard queries in parallel to minimize round trips
   const [
+    activeLoans,
     lifetimePaymentsAgg,
     todayPaymentsAgg,
     weekPaymentsAgg,
@@ -59,6 +33,29 @@ export async function getDashboardData() {
     recentPaymentsRaw,
     trendPaymentsRaw,
   ] = await Promise.all([
+    prisma.loan.findMany({
+      where: { status: "ACTIVE" },
+      select: {
+        id: true,
+        reference: true,
+        customerId: true,
+        category: true,
+        netDisbursed: true,
+        nominalAmount: true,
+        totalRepayment: true,
+        customer: { select: { id: true, fullName: true, mobile: true, code: true } },
+        installments: {
+          select: { id: true, sequence: true, dueDate: true, scheduledAmount: true, paidAmount: true, status: true },
+        },
+        interestPeriods: {
+          select: { id: true, sequence: true, dueDate: true, scheduledAmount: true, paidAmount: true, status: true },
+        },
+        payments: {
+          where: { status: "POSTED" },
+          select: { id: true, amount: true, principalAmount: true, interestAmount: true, paidAt: true },
+        },
+      },
+    }),
     prisma.payment.aggregate({ where: { status: "POSTED" }, _sum: { amount: true } }),
     prisma.payment.aggregate({
       where: { status: "POSTED", paidAt: { gte: todayRange.start, lt: todayRange.end } },
@@ -77,7 +74,12 @@ export async function getDashboardData() {
       where: { status: "POSTED" },
       orderBy: [{ paidAt: "desc" }, { createdAt: "desc" }],
       take: 8,
-      include: {
+      select: {
+        id: true,
+        receiptNumber: true,
+        amount: true,
+        paidAt: true,
+        mode: true,
         customer: { select: { id: true, fullName: true, mobile: true } },
         loan: { select: { id: true, reference: true, category: true } },
       },
@@ -87,6 +89,8 @@ export async function getDashboardData() {
       select: { amount: true, paidAt: true },
     }),
   ]);
+
+  const totalUniqueCustomers = new Set(activeLoans.map((l) => l.customerId)).size;
 
   // Separate loans by category
   const thavanaiLoans = activeLoans.filter((l) => l.category === "THAVANAI");

@@ -402,14 +402,139 @@ export const passwordSchema = z
     message: "New password must be different from the current password",
   });
 
+const LOGIN_IDENTIFIER_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+$/;
+
 export const loginSchema = z.object({
-  email: z.string().trim().email("Enter a valid email"),
+  email: z
+    .string()
+    .trim()
+    .min(3, "Enter a valid login email or identifier")
+    .max(160)
+    .regex(LOGIN_IDENTIFIER_REGEX, "Enter a valid login email or identifier"),
   password: z.string().min(1, "Password is required"),
 });
 
-export const consolidateAdminsSchema = z
+export const createClientSchema = z
   .object({
-    retainAdminId: z.string().trim().min(1, "Select an admin account to retain"),
+    businessName: z.string().trim().min(2, "Business name is required").max(120),
+    slug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9-]*$/, "Use lowercase letters, numbers, and hyphens only")
+      .max(48)
+      .optional(),
+    ownerName: z.string().trim().min(2, "Owner name is required").max(120),
+    ownerEmail: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email("Enter a valid owner email address")
+      .max(160),
+    ownerPassword: z
+      .string()
+      .min(8, "Use at least 8 characters")
+      .max(200)
+      .regex(/[A-Za-z]/, "Include at least one letter")
+      .regex(/\d/, "Include at least one number"),
+    databaseUrl: z.string().trim().min(15, "PostgreSQL database connection URL is required").max(500),
+    supportPhone: z.string().trim().max(30).optional().or(z.literal("")),
+    supportEmail: z.string().trim().email("Enter a valid support email").optional().or(z.literal("")),
+    address: z.string().trim().max(250).optional().or(z.literal("")),
+    primaryColor: z
+      .string()
+      .trim()
+      .regex(/^#[0-9a-fA-F]{6}$/, "Use hex format #rrggbb")
+      .default("#0f766e"),
+    secondaryColor: z
+      .string()
+      .trim()
+      .regex(/^#[0-9a-fA-F]{6}$/, "Use hex format #rrggbb")
+      .default("#0b1f26"),
+    receiptHeader: z.string().trim().max(240).optional().or(z.literal("")),
+    receiptFooter: z.string().trim().max(300).optional().or(z.literal("")),
+    logoDataUrl: z.string().trim().max(460_000, "Logo PNG must be 300 KB or smaller").optional().or(z.literal("")),
+    enableThavanai: z.boolean().default(true),
+    enableMonthlyVatti: z.boolean().default(true),
+    enableWeeklyRunVati: z.boolean().default(true),
+    activateOnCompletion: z.boolean().default(true),
+    idempotencyKey: z.string().trim().max(120).optional(),
+  })
+  .refine(
+    (v) => v.enableThavanai || v.enableMonthlyVatti || v.enableWeeklyRunVati,
+    { path: ["enableThavanai"], message: "Enable at least one loan category for the client." },
+  );
+
+export const attachExistingClientSchema = z
+  .object({
+    businessName: z.string().trim().min(2, "Business display name is required").max(120),
+    slug: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9-]*$/, "Use lowercase letters, numbers, and hyphens only")
+      .max(48)
+      .optional(),
+    ownerEmail: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .email("Enter a valid owner email address")
+      .max(160)
+      .optional()
+      .or(z.literal("")),
+    databaseUrl: z.string().trim().min(15, "PostgreSQL database connection URL is required").max(500),
+    supportPhone: z.string().trim().max(30).optional().or(z.literal("")),
+    supportEmail: z.string().trim().email("Enter a valid support email").optional().or(z.literal("")),
+    address: z.string().trim().max(250).optional().or(z.literal("")),
+    primaryColor: z
+      .string()
+      .trim()
+      .regex(/^#[0-9a-fA-F]{6}$/, "Use hex format #rrggbb")
+      .default("#0f766e"),
+    secondaryColor: z
+      .string()
+      .trim()
+      .regex(/^#[0-9a-fA-F]{6}$/, "Use hex format #rrggbb")
+      .default("#0b1f26"),
+    receiptHeader: z.string().trim().max(240).optional().or(z.literal("")),
+    receiptFooter: z.string().trim().max(300).optional().or(z.literal("")),
+    logoDataUrl: z.string().trim().max(460_000, "Logo PNG must be 300 KB or smaller").optional().or(z.literal("")),
+    enableThavanai: z.boolean().default(true),
+    enableMonthlyVatti: z.boolean().default(true),
+    enableWeeklyRunVati: z.boolean().default(true),
+  })
+  .refine(
+    (v) => v.enableThavanai || v.enableMonthlyVatti || v.enableWeeklyRunVati,
+    { path: ["enableThavanai"], message: "Enable at least one loan category for the client." },
+  );
+
+export const updateClientFeaturesSchema = z
+  .object({
+    enableThavanai: z.boolean(),
+    enableMonthlyVatti: z.boolean(),
+    enableWeeklyRunVati: z.boolean(),
+  })
+  .refine(
+    (v) => v.enableThavanai || v.enableMonthlyVatti || v.enableWeeklyRunVati,
+    { path: ["enableThavanai"], message: "Keep at least one loan category enabled." },
+  );
+
+export const updateClientBrandingSchema = z.object({
+  businessDisplayName: z.string().trim().min(2, "Display name is required").max(120),
+  tagline: z.string().trim().max(160).optional().or(z.literal("")),
+  primaryColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Use hex format #rrggbb"),
+  secondaryColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Use hex format #rrggbb"),
+  supportPhone: z.string().trim().max(30).optional().or(z.literal("")),
+  supportEmail: z.string().trim().email("Enter a valid support email").optional().or(z.literal("")),
+  address: z.string().trim().max(250).optional().or(z.literal("")),
+  receiptHeader: z.string().trim().max(240).optional().or(z.literal("")),
+  receiptFooter: z.string().trim().max(300).optional().or(z.literal("")),
+});
+
+export const changePlatformPasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, "Current password is required"),
     newPassword: z
       .string()
       .min(10, "Use at least 10 characters")
@@ -417,12 +542,12 @@ export const consolidateAdminsSchema = z
       .regex(/[A-Za-z]/, "Include at least one letter")
       .regex(/\d/, "Include at least one number"),
     confirmPassword: z.string().min(1, "Confirm the new password"),
-    confirmationText: z
-      .string()
-      .trim()
-      .refine((v) => v === "RETAIN ONE ADMIN", 'Type "RETAIN ONE ADMIN" to confirm'),
   })
-  .refine((value) => value.newPassword === value.confirmPassword, {
+  .refine((v) => v.newPassword === v.confirmPassword, {
     path: ["confirmPassword"],
     message: "Passwords do not match",
+  })
+  .refine((v) => v.newPassword !== v.currentPassword, {
+    path: ["newPassword"],
+    message: "New password must differ from current password",
   });

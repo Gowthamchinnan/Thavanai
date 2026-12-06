@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import fallbackDdl from "./embedded-ddl.json";
+import { logServerError } from "@/lib/errors";
 
 export function getCompiledMigrationDDL(): string {
   try {
@@ -48,7 +49,7 @@ export function getCompiledMigrationDDL(): string {
     const compiled = ddlStatements.join(";\n") + ";";
     return compiled.length > 100 ? compiled : fallbackDdl;
   } catch (error) {
-    console.warn("[demo] Could not read migrations directory from filesystem; using embedded fallback DDL:", error);
+    logServerError("demo.compiledDdl", error);
     return fallbackDdl;
   }
 }

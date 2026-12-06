@@ -2,7 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft, UserPlus } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
-import { prisma } from "@/lib/db";
+import { listActiveCustomerOptions } from "@/lib/services/customers";
+import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
 import { getIndiaTodayISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -19,17 +20,26 @@ export default async function NewLoanPage({
 }) {
   await requireAdmin();
   const sp = await searchParams;
-  const customers = await prisma.customer.findMany({
-    where: { archivedAt: null },
-    orderBy: { fullName: "asc" },
-    select: { id: true, code: true, fullName: true, mobile: true },
-  });
+  const [customers, permissions] = await Promise.all([
+    listActiveCustomerOptions(),
+    getActiveLoanCategoryPermissions(),
+  ]);
   const today = getIndiaTodayISO();
   const preselected = sp.customerId && customers.some((c) => c.id === sp.customerId) ? sp.customerId : undefined;
-  const initialCategory =
+  const requestedCategory =
     sp.category === "MONTHLY_VATTI" || sp.category === "WEEKLY_RUN_VATI" || sp.category === "THAVANAI"
       ? sp.category
       : "THAVANAI";
+  const initialCategory =
+    (requestedCategory === "THAVANAI" && permissions.enableThavanai) ||
+    (requestedCategory === "MONTHLY_VATTI" && permissions.enableMonthlyVatti) ||
+    (requestedCategory === "WEEKLY_RUN_VATI" && permissions.enableWeeklyRunVati)
+      ? requestedCategory
+      : permissions.enableThavanai
+        ? "THAVANAI"
+        : permissions.enableMonthlyVatti
+          ? "MONTHLY_VATTI"
+          : "WEEKLY_RUN_VATI";
 
   return (
     <div>
@@ -59,6 +69,7 @@ export default async function NewLoanPage({
           today={today}
           initialCustomerId={preselected}
           initialCategory={initialCategory}
+          permissions={permissions}
         />
       )}
     </div>

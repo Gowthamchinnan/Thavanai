@@ -107,9 +107,11 @@ function SidebarLinks({ onNavigate }: { onNavigate?: () => void }) {
 export function AppNav({
   admin,
   businessName,
+  logoUrl,
 }: {
   admin: { name: string; email: string; isDemo?: boolean };
   businessName: string;
+  logoUrl?: string | null;
 }) {
   const [menuOpen, setMenuOpen] = React.useState(false);
   const pathname = usePathname();
@@ -132,7 +134,7 @@ export function AppNav({
     <>
       <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col bg-sidebar text-sidebar-foreground lg:flex">
         <div className="flex h-16 items-center gap-3 px-5">
-          <BrandLogo size="sm" className="h-9 w-9 rounded-xl" />
+          <BrandLogo src={logoUrl} size="sm" className="h-9 w-9 rounded-xl" alt={`${businessName} logo`} />
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <p className="truncate text-sm font-semibold text-white">{businessName}</p>
@@ -177,19 +179,22 @@ export function AppNav({
             >
               <Menu className="h-4 w-4" />
             </Button>
-            <div className="hidden min-w-0 sm:block">
-              <div className="flex items-center gap-1.5">
-                <p className="truncate text-sm font-semibold">{businessName}</p>
-                {admin.isDemo ? (
-                  <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 border border-amber-500/30">
-                    DEMO
-                  </span>
-                ) : null}
+            <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
+              <BrandLogo src={logoUrl} size="sm" className="h-8 w-8 rounded-lg lg:hidden" alt={`${businessName} logo`} />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5">
+                  <p className="truncate text-sm font-semibold">{businessName}</p>
+                  {admin.isDemo ? (
+                    <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300 border border-amber-500/30">
+                      DEMO
+                    </span>
+                  ) : null}
+                </div>
+                <p className="text-xs text-muted-foreground">{dateLabel}</p>
               </div>
-              <p className="text-xs text-muted-foreground">{dateLabel}</p>
             </div>
             <div className="flex items-center gap-2 sm:hidden">
-              <BrandLogo size="sm" className="h-8 w-8 rounded-lg" />
+              <BrandLogo src={logoUrl} size="sm" className="h-8 w-8 rounded-lg" alt={`${businessName} logo`} />
               <span className="truncate text-sm font-semibold">{businessName}</span>
             </div>
           </div>
@@ -241,9 +246,7 @@ export function AppNav({
           <DialogTitle className="sr-only">Navigation</DialogTitle>
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <div className="flex items-center gap-2">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
-                <Wallet className="h-4 w-4" />
-              </div>
+              <BrandLogo src={logoUrl} size="sm" className="h-8 w-8 rounded-lg" alt={`${businessName} logo`} />
               <div>
                 <p className="text-sm font-semibold">{businessName}</p>
                 <p className="text-[11px] text-muted-foreground">Loan &amp; collection management</p>

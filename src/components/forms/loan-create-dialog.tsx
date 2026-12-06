@@ -15,6 +15,9 @@ import {
 } from "@/components/ui/dialog";
 import { RoyalLoader } from "@/components/shared/royal-loader";
 
+import type { LoanCategoryPermissions } from "@/lib/loan-permissions";
+import { formatEnabledCategoriesLabel } from "@/lib/loan-permissions";
+
 const LoanForm = dynamic(
   () => import("@/components/forms/loan-form").then((m) => m.LoanForm),
   { loading: () => <RoyalLoader compact label="Loading loan form…" /> },
@@ -32,6 +35,7 @@ export interface LoanCreateDialogProps {
   today: string;
   initialCustomerId?: string;
   initialCategory?: "THAVANAI" | "MONTHLY_VATTI" | "WEEKLY_RUN_VATI";
+  permissions?: LoanCategoryPermissions;
   trigger?: React.ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -43,11 +47,22 @@ export function LoanCreateDialog({
   today,
   initialCustomerId,
   initialCategory = "THAVANAI",
+  permissions = { enableThavanai: true, enableMonthlyVatti: true, enableWeeklyRunVati: true },
   trigger,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
   onCreated,
 }: LoanCreateDialogProps) {
+  const effectiveInitialCategory =
+    (initialCategory === "THAVANAI" && permissions.enableThavanai) ||
+    (initialCategory === "MONTHLY_VATTI" && permissions.enableMonthlyVatti) ||
+    (initialCategory === "WEEKLY_RUN_VATI" && permissions.enableWeeklyRunVati)
+      ? initialCategory
+      : permissions.enableThavanai
+        ? "THAVANAI"
+        : permissions.enableMonthlyVatti
+          ? "MONTHLY_VATTI"
+          : "WEEKLY_RUN_VATI";
   const router = useRouter();
   const [internalOpen, setInternalOpen] = React.useState(false);
 
@@ -90,7 +105,7 @@ export function LoanCreateDialog({
         <DialogHeader>
           <DialogTitle>Create Loan</DialogTitle>
           <DialogDescription>
-            Issue a Thavanai (Installment), Vatti (Monthly), or Run Vati (Weekly) loan account.
+            Issue a {formatEnabledCategoriesLabel(permissions, "or")} loan account.
           </DialogDescription>
         </DialogHeader>
         <div className="py-2">
@@ -99,7 +114,8 @@ export function LoanCreateDialog({
               customers={customers}
               today={today}
               initialCustomerId={initialCustomerId}
-              initialCategory={initialCategory}
+              initialCategory={effectiveInitialCategory}
+              permissions={permissions}
               isDialog={true}
               onSuccess={handleSuccess}
               onCancel={() => setOpen(false)}

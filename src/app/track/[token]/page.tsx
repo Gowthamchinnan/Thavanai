@@ -1,3 +1,4 @@
+import { cache } from "react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { ShieldOff } from "lucide-react";
@@ -8,11 +9,19 @@ import { getPublicCustomerTracking } from "@/lib/services/tracking";
 import { PublicTrackingView } from "@/components/tracking/public-tracking-view";
 import { Card } from "@/components/ui/card";
 
-export const metadata: Metadata = {
-  title: "Siva Thul Finance – Payment Status",
-  description: "View your loan repayment progress",
-  robots: { index: false, follow: false, nocache: true },
-};
+const getCachedPublicTracking = cache(getPublicCustomerTracking);
+
+export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
+  const { token } = await params;
+  const result = await getCachedPublicTracking(token);
+  const titleText =
+    result.ok && result.businessName ? `${result.businessName} – Payment Status` : "Loan Payment Status";
+  return {
+    title: { absolute: titleText },
+    description: "View your loan repayment progress",
+    robots: { index: false, follow: false, nocache: true },
+  };
+}
 
 export const dynamic = "force-dynamic";
 export const revalidate = 0;
@@ -48,7 +57,7 @@ export default async function PublicTrackingPage({
   }
 
   const { token } = await params;
-  const result = await getPublicCustomerTracking(token);
+  const result = await getCachedPublicTracking(token);
 
   if (!result.ok) {
     recordInvalidTrackingAttempt(ipAddress);

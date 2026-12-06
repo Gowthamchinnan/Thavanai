@@ -49,6 +49,7 @@ export function LoanForm({
   today,
   initialCustomerId,
   initialCategory = "THAVANAI",
+  permissions = { enableThavanai: true, enableMonthlyVatti: true, enableWeeklyRunVati: true },
   onSuccess,
   onCancel,
   isDialog = false,
@@ -57,6 +58,7 @@ export function LoanForm({
   today: string;
   initialCustomerId?: string;
   initialCategory?: "THAVANAI" | "MONTHLY_VATTI" | "WEEKLY_RUN_VATI";
+  permissions?: { enableThavanai: boolean; enableMonthlyVatti: boolean; enableWeeklyRunVati: boolean };
   onSuccess?: (id: string) => void;
   onCancel?: () => void;
   isDialog?: boolean;
@@ -70,11 +72,22 @@ export function LoanForm({
     typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `loan-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   );
 
+  const effectiveInitialCategory: "THAVANAI" | "MONTHLY_VATTI" | "WEEKLY_RUN_VATI" =
+    (initialCategory === "THAVANAI" && permissions.enableThavanai) ||
+    (initialCategory === "MONTHLY_VATTI" && permissions.enableMonthlyVatti) ||
+    (initialCategory === "WEEKLY_RUN_VATI" && permissions.enableWeeklyRunVati)
+      ? initialCategory
+      : permissions.enableThavanai
+        ? "THAVANAI"
+        : permissions.enableMonthlyVatti
+          ? "MONTHLY_VATTI"
+          : "WEEKLY_RUN_VATI";
+
   const form = useForm<LoanInput>({
     resolver: zodResolver(loanInputSchema) as Resolver<LoanInput>,
     defaultValues: {
       customerId: initialCustomerId ?? (customers.length === 1 ? customers[0].id : ""),
-      category: initialCategory,
+      category: effectiveInitialCategory,
       nominalAmount: "",
       deductionAmount: "0",
       totalRepayment: "",
@@ -84,7 +97,7 @@ export function LoanForm({
       firstDueDate: computeDefaultFirstDueDate(today, "WEEKLY"),
       disbursementDate: "",
       installmentCount: "",
-      interestRate: initialCategory === "MONTHLY_VATTI" ? "3.0" : initialCategory === "WEEKLY_RUN_VATI" ? "2.0" : "",
+      interestRate: effectiveInitialCategory === "MONTHLY_VATTI" ? "3.0" : effectiveInitialCategory === "WEEKLY_RUN_VATI" ? "2.0" : "",
       interestType: "FLAT_SIMPLE",
       collectionDay: "",
       maturityDate: "",
@@ -264,72 +277,78 @@ export function LoanForm({
           Select Loan Category
         </p>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-          <button
-            type="button"
-            disabled={isBusy}
-            className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-all ${
-              category === "THAVANAI"
-                ? "border-teal-500 bg-teal-50/70 dark:bg-teal-950/30 ring-2 ring-teal-500/20"
-                : "border-border hover:bg-muted/50"
-            }`}
-            onClick={() => {
-              setValue("category", "THAVANAI");
-              setValue("totalRepayment", nominalAmount ?? "");
-              if (!installmentAmount && nominalAmount) setValue("installmentAmount", money(D(nominalAmount).dividedBy(20)));
-            }}
-          >
-            <div className="flex items-center gap-2 mb-1">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-600/10 text-teal-700 dark:text-teal-300">
-                <ReceiptIndianRupee className="h-3.5 w-3.5" />
-              </span>
-              <span className="font-semibold text-sm">Thavanai</span>
-            </div>
-            <p className="text-xs text-muted-foreground">Fixed installments (daily, weekly, monthly).</p>
-          </button>
+          {permissions.enableThavanai ? (
+            <button
+              type="button"
+              disabled={isBusy}
+              className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-all ${
+                category === "THAVANAI"
+                  ? "border-teal-500 bg-teal-50/70 dark:bg-teal-950/30 ring-2 ring-teal-500/20"
+                  : "border-border hover:bg-muted/50"
+              }`}
+              onClick={() => {
+                setValue("category", "THAVANAI");
+                setValue("totalRepayment", nominalAmount ?? "");
+                if (!installmentAmount && nominalAmount) setValue("installmentAmount", money(D(nominalAmount).dividedBy(20)));
+              }}
+            >
+              <div className="flex items-center gap-2 mb-1">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-600/10 text-teal-700 dark:text-teal-300">
+                  <ReceiptIndianRupee className="h-3.5 w-3.5" />
+                </span>
+                <span className="font-semibold text-sm">Thavanai</span>
+              </div>
+              <p className="text-xs text-muted-foreground">Fixed installments (daily, weekly, monthly).</p>
+            </button>
+          ) : null}
 
-          <button
-            type="button"
-            disabled={isBusy}
-            className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-all ${
-              category === "MONTHLY_VATTI"
-                ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 ring-2 ring-blue-500/20"
-                : "border-border hover:bg-muted/50"
-            }`}
-            onClick={() => {
-              setValue("category", "MONTHLY_VATTI");
-              if (!interestRate) setValue("interestRate", "3.0");
-            }}
-          >
-            <div className="flex items-center gap-2 mb-1">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600/10 text-blue-700 dark:text-blue-300">
-                <Percent className="h-3.5 w-3.5" />
-              </span>
-              <span className="font-semibold text-sm">Vatti</span>
-            </div>
-            <p className="text-xs text-muted-foreground">Monthly interest rate (%) with flexible repayments.</p>
-          </button>
+          {permissions.enableMonthlyVatti ? (
+            <button
+              type="button"
+              disabled={isBusy}
+              className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-all ${
+                category === "MONTHLY_VATTI"
+                  ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 ring-2 ring-blue-500/20"
+                  : "border-border hover:bg-muted/50"
+              }`}
+              onClick={() => {
+                setValue("category", "MONTHLY_VATTI");
+                if (!interestRate) setValue("interestRate", "3.0");
+              }}
+            >
+              <div className="flex items-center gap-2 mb-1">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600/10 text-blue-700 dark:text-blue-300">
+                  <Percent className="h-3.5 w-3.5" />
+                </span>
+                <span className="font-semibold text-sm">Vatti</span>
+              </div>
+              <p className="text-xs text-muted-foreground">Monthly interest rate (%) with flexible repayments.</p>
+            </button>
+          ) : null}
 
-          <button
-            type="button"
-            disabled={isBusy}
-            className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-all ${
-              category === "WEEKLY_RUN_VATI"
-                ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/30 ring-2 ring-amber-500/20"
-                : "border-border hover:bg-muted/50"
-            }`}
-            onClick={() => {
-              setValue("category", "WEEKLY_RUN_VATI");
-              if (!interestRate) setValue("interestRate", "2.0");
-            }}
-          >
-            <div className="flex items-center gap-2 mb-1">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-600/10 text-amber-700 dark:text-amber-300">
-                <Coins className="h-3.5 w-3.5" />
-              </span>
-              <span className="font-semibold text-sm">Run Vati</span>
-            </div>
-            <p className="text-xs text-muted-foreground">Weekly interest rate (%) with weekly collections.</p>
-          </button>
+          {permissions.enableWeeklyRunVati ? (
+            <button
+              type="button"
+              disabled={isBusy}
+              className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-all ${
+                category === "WEEKLY_RUN_VATI"
+                  ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/30 ring-2 ring-amber-500/20"
+                  : "border-border hover:bg-muted/50"
+              }`}
+              onClick={() => {
+                setValue("category", "WEEKLY_RUN_VATI");
+                if (!interestRate) setValue("interestRate", "2.0");
+              }}
+            >
+              <div className="flex items-center gap-2 mb-1">
+                <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-600/10 text-amber-700 dark:text-amber-300">
+                  <Coins className="h-3.5 w-3.5" />
+                </span>
+                <span className="font-semibold text-sm">Run Vati</span>
+              </div>
+              <p className="text-xs text-muted-foreground">Weekly interest rate (%) with weekly collections.</p>
+            </button>
+          ) : null}
         </div>
       </div>
 

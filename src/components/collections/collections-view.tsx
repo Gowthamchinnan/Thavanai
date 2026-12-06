@@ -9,6 +9,7 @@ import {
 } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listCollections, type CollectionScope } from "@/lib/services/collections";
+import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
 import { formatINR } from "@/lib/money";
 import { formatDateISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
@@ -52,15 +53,18 @@ export async function CollectionsView({
   searchParams: { q?: string; category?: string; frequency?: string; from?: string; to?: string; page?: string };
 }) {
   await requireAdmin();
-  const result = await listCollections({
-    scope,
-    q: searchParams.q,
-    category: searchParams.category ?? "ALL",
-    frequency: searchParams.frequency ?? "ALL",
-    from: searchParams.from,
+  const [result, permissions] = await Promise.all([
+    listCollections({
+      scope,
+      q: searchParams.q,
+      category: searchParams.category ?? "ALL",
+      frequency: searchParams.frequency ?? "ALL",
+      from: searchParams.from,
     to: searchParams.to,
-    page: Number(searchParams.page ?? 1) || 1,
-  });
+      page: Number(searchParams.page ?? 1) || 1,
+    }),
+    getActiveLoanCategoryPermissions(),
+  ]);
   const meta = META[scope];
   const hasFilters = Boolean(
     searchParams.q ||
@@ -147,9 +151,15 @@ export async function CollectionsView({
             </label>
             <SelectNative id="collection-category" name="category" defaultValue={searchParams.category ?? "ALL"}>
               <option value="ALL">All categories</option>
-              <option value="THAVANAI">Thavanai (Installment)</option>
-              <option value="MONTHLY_VATTI">Vatti (Monthly)</option>
-              <option value="WEEKLY_RUN_VATI">Run Vati (Weekly)</option>
+              {permissions.enableThavanai || searchParams.category === "THAVANAI" ? (
+                <option value="THAVANAI">Thavanai (Installment)</option>
+              ) : null}
+              {permissions.enableMonthlyVatti || searchParams.category === "MONTHLY_VATTI" ? (
+                <option value="MONTHLY_VATTI">Vatti (Monthly)</option>
+              ) : null}
+              {permissions.enableWeeklyRunVati || searchParams.category === "WEEKLY_RUN_VATI" ? (
+                <option value="WEEKLY_RUN_VATI">Run Vati (Weekly)</option>
+              ) : null}
             </SelectNative>
           </div>
           <div className="space-y-1.5 lg:w-36">

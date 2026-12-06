@@ -1,14 +1,17 @@
 import { describe, expect, it, vi } from "vitest";
 import {
   DatabaseUnavailableError,
+  DemoUnavailableError,
   LoginRateLimitError,
   classifyServerError,
   getErrorCode,
   isDatabaseUnavailableError,
+  isDemoUnavailableError,
   isLoginRateLimitError,
   isNextRedirectError,
   isTransientDbError,
   logServerError,
+  sanitizeLogMessage,
   toSafeErrorMessage,
 } from "@/lib/errors";
 
@@ -41,14 +44,16 @@ describe("database error classification", () => {
 
   it("recognises our explicit error classes", () => {
     expect(isDatabaseUnavailableError(new DatabaseUnavailableError())).toBe(true);
+    expect(isDemoUnavailableError(new DemoUnavailableError())).toBe(true);
     expect(isLoginRateLimitError(new LoginRateLimitError())).toBe(true);
     expect(isLoginRateLimitError(new Error("Too many failed attempts."))).toBe(false);
   });
 });
 
 describe("safe user messages", () => {
-  it("returns a retry message for database outages", () => {
+  it("returns a retry message for database and demo outages", () => {
     expect(toSafeErrorMessage(prismaError("P1001"), "fallback")).toMatch(/temporarily unavailable/i);
+    expect(toSafeErrorMessage(new DemoUnavailableError(), "fallback")).toMatch(/demo session is unavailable/i);
   });
 
   it("maps common Prisma errors without leaking details", () => {
@@ -96,6 +101,9 @@ describe("classification and log scrubbing", () => {
     expect(classifyServerError(prismaError("P2002"))).toBe("conflict");
     expect(spy).toHaveBeenCalledWith(expect.stringContaining("[redacted-db-url]"));
     expect(spy).not.toHaveBeenCalledWith(expect.stringContaining("secretpass"));
+    expect(sanitizeLogMessage("Authorization: Bearer super_secret_token password=topsecret")).toBe(
+      "Authorization: Bearer [redacted-token] password=[redacted]",
+    );
     spy.mockRestore();
   });
 });

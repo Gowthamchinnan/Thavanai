@@ -4,6 +4,8 @@ import { Pool, neonConfig } from "@neondatabase/serverless";
 import { PrismaClient } from "@prisma/client";
 import { generateDemoSeedSQL } from "@/lib/demo/demo-seed";
 import { getCompiledMigrationDDL } from "@/lib/demo/compiled-ddl";
+import { registerPrismaClientSchema } from "@/lib/db-context";
+import { logServerError, sanitizeLogMessage } from "@/lib/errors";
 
 if (typeof WebSocket === "undefined") {
   neonConfig.webSocketConstructor = ws;
@@ -38,13 +40,42 @@ export function buildDemoPrismaUrl(sessionId: string): string {
   return parsed.toString();
 }
 
+interface ParsedPostgresTarget {
+  hostname: string;
+  databasePath: string;
+  schema: string;
+}
+
+function parsePostgresTarget(rawUrl: string, label: string): ParsedPostgresTarget {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    throw new Error(`[demo-isolation] Critical Violation: ${label} is not a valid URL.`);
+  }
+
+  if (parsed.protocol !== "postgresql:" && parsed.protocol !== "postgres:") {
+    throw new Error(`[demo-isolation] Critical Violation: ${label} must use postgresql:// or postgres://.`);
+  }
+
+  const hostname = parsed.hostname.trim().toLowerCase();
+  const databasePath = parsed.pathname.replace(/^\/+|\/+$/g, "");
+  if (!hostname || !databasePath) {
+    throw new Error(`[demo-isolation] Critical Violation: ${label} must specify a valid hostname and database name.`);
+  }
+
+  const rawSchema = parsed.searchParams.get("schema")?.trim();
+  const schema = (rawSchema && rawSchema.length > 0 ? rawSchema : "public").toLowerCase();
+
+  return { hostname, databasePath, schema };
+}
+
 export function validateDemoDatabaseUrl(): string {
   let demoUrl = (
     process.env.DEMO_DATABASE_URL ||
     process.env.DEMO_URL ||
     process.env.DEMO_POSTGRES_URL ||
-    process.env.POSTGRES_DEMO_URL ||
-    process.env.NEXT_PUBLIC_DEMO_DATABASE_URL
+    process.env.POSTGRES_DEMO_URL
   )?.trim();
 
   if (demoUrl) {
@@ -66,22 +97,29 @@ export function validateDemoDatabaseUrl(): string {
     );
   }
 
-  try {
-    const demoParsed = new URL(demoUrl);
-    if (prodUrl) {
-      const prodParsed = new URL(prodUrl);
-      if (
-        demoParsed.hostname.toLowerCase() === prodParsed.hostname.toLowerCase() &&
-        demoParsed.pathname === prodParsed.pathname
-      ) {
+  const demoTarget = parsePostgresTarget(demoUrl, "DEMO_DATABASE_URL");
+  if (demoTarget.schema !== "public") {
+    throw new Error(
+      "[demo-isolation] Critical Violation: DEMO_DATABASE_URL must target the Demo public schema.",
+    );
+  }
+
+  if (prodUrl) {
+    const prodTarget = parsePostgresTarget(prodUrl, "DATABASE_URL");
+    const sameHostAndDb =
+      demoTarget.hostname === prodTarget.hostname && demoTarget.databasePath === prodTarget.databasePath;
+
+    if (sameHostAndDb) {
+      if (prodTarget.schema === "public") {
         throw new Error(
-          "[demo-isolation] Critical Violation: DEMO_DATABASE_URL points to the same host/database as production.",
+          "[demo-isolation] Critical Violation: Non-demo DATABASE_URL cannot target the Demo public schema.",
         );
       }
-    }
-  } catch (error) {
-    if (error instanceof Error && error.message.includes("[demo-isolation]")) {
-      throw error;
+      if (prodTarget.schema === demoTarget.schema) {
+        throw new Error(
+          "[demo-isolation] Critical Violation: DEMO_DATABASE_URL points to the same host/database/schema as production.",
+        );
+      }
     }
   }
 
@@ -149,6 +187,7 @@ export async function getDemoPrisma(sessionId: string): Promise<PrismaClient> {
     log: ["error"],
   });
 
+  registerPrismaClientSchema(client, url);
   demoPrismaCache.set(sessionId, client);
   return client;
 }
@@ -167,7 +206,7 @@ export async function isDemoSessionActive(sessionId: string): Promise<boolean> {
     );
     return res.rowCount !== null && res.rowCount > 0;
   } catch (error) {
-    console.error("[demo] Error checking demo session status:", error);
+    logServerError("demo-engine.isDemoSessionActive", error);
     return false;
   }
 }
@@ -183,7 +222,8 @@ export async function createDemoSession(ipAddress?: string | null): Promise<{
 
   // Lazy cleanup of any expired sessions in background
   cleanupExpiredSessions().catch((err) => {
-    console.warn("[demo] Background cleanup of expired sessions failed:", err?.message);
+    const message = err instanceof Error ? sanitizeLogMessage(err.message) : "unknown error";
+    console.warn("[demo] Background cleanup of expired sessions failed:", message);
   });
 
   await ensureDemoRegistryTable();
@@ -236,7 +276,7 @@ export async function cleanupDemoSession(sessionId: string): Promise<void> {
       demoPrismaCache.delete(sessionId);
     }
   } catch (error) {
-    console.error(`[demo] Failed to clean up session ${sessionId}:`, error);
+    logServerError(`demo-engine.cleanupDemoSession.${sessionId}`, error);
   }
 }
 
@@ -275,7 +315,7 @@ export async function cleanupExpiredSessions(): Promise<number> {
 
     return count;
   } catch (error) {
-    console.error("[demo] Failed to clean up expired sessions:", error);
+    logServerError("demo-engine.cleanupExpiredSessions", error);
     return 0;
   }
 }

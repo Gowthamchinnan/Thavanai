@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
-import { prisma } from "@/lib/db";
+import { getCustomerById } from "@/lib/services/customers";
 import { PageHeader } from "@/components/shared/page-header";
 import { CustomerForm } from "@/components/forms/customer-form";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -15,7 +15,7 @@ export const dynamic = "force-dynamic";
 export default async function EditCustomerPage({ params }: { params: Promise<{ id: string }> }) {
   await requireAdmin();
   const { id } = await params;
-  const customer = await prisma.customer.findUnique({ where: { id } });
+  const customer = await getCustomerById(id);
   if (!customer) notFound();
 
   return (

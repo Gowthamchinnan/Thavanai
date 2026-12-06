@@ -57,9 +57,9 @@ export function SplashScreen() {
   return (
     <div
       role="status"
-      aria-label="Opening Siva Thul Finance"
+      aria-label="Opening THAINOVA Technologies"
       className={cn(
-        "splash-bg fixed inset-0 z-[100] flex flex-col items-center justify-center bg-[#FFFFFF] px-6 select-none transition-opacity duration-[450ms] ease-out",
+        "splash-bg fixed inset-0 z-100 flex flex-col items-center justify-center bg-[#FFFFFF] px-6 select-none transition-opacity duration-450 ease-out",
         phase === "exit" ? "pointer-events-none opacity-0" : "opacity-100",
       )}
     >
@@ -67,7 +67,7 @@ export function SplashScreen() {
         <div className="splash-logo relative overflow-hidden p-2">
           <BrandLogo
             size="2xl"
-            alt="Siva Thul Finance GS logo"
+            alt="THAINOVA Technologies logo"
             priority
             className="drop-shadow-none"
           />
@@ -75,7 +75,7 @@ export function SplashScreen() {
         </div>
 
         <h1 className="splash-title mt-5 text-lg font-semibold tracking-[0.22em] text-[#0B1F2A] sm:text-xl">
-          SIVA THUL CKN
+          THAINOVA TECHNOLOGIES
         </h1>
 
         <p className="splash-tagline mt-2 text-xs font-normal tracking-[0.08em] text-[#64748B] sm:text-sm">

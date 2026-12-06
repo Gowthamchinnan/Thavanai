@@ -77,6 +77,7 @@ export async function voidPaymentAction(values: { paymentId: string; reason: str
     const result = await voidPayment(parsed.data.paymentId, parsed.data.reason, admin.id, await getActionIp());
     if (!result.ok) return result;
     refresh();
+    revalidatePath(`/payments/${parsed.data.paymentId}`);
     return {
       ok: true,
       paymentId: parsed.data.paymentId,

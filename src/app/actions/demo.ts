@@ -1,10 +1,10 @@
 "use server";
 
 import { cookies } from "next/headers";
-import { signIn, signOut } from "@/auth";
-import { createDemoSession, cleanupDemoSession } from "@/lib/demo/demo-engine";
+import { auth, signIn, signOut } from "@/auth";
+import { createDemoSession, cleanupDemoSession, isValidDemoSessionId } from "@/lib/demo/demo-engine";
 import { getActionIp } from "@/lib/request-ip";
-import { isNextRedirectError } from "@/lib/errors";
+import { isNextRedirectError, logServerError, toSafeErrorMessage } from "@/lib/errors";
 
 export interface DemoState {
   error?: string;
@@ -34,28 +34,42 @@ export async function startDemoAction(): Promise<DemoState> {
     if (isNextRedirectError(error)) {
       throw error;
     }
-    console.error("[demo] Failed to start demo session:", error);
-    let message = "Failed to initialize demo environment.";
-    if (error instanceof Error) {
-      if (error.message.includes("DEMO_DATABASE_URL is not configured")) {
-        message = "Demo database is not configured. Please add DEMO_DATABASE_URL in Vercel Settings (Environment Variables) and redeploy.";
-      } else {
-        message = error.message;
-      }
+    logServerError("demo.startDemoAction", error);
+    if (error instanceof Error && error.message.includes("DEMO_DATABASE_URL is not configured")) {
+      return {
+        error: "Demo database is not configured. Please add DEMO_DATABASE_URL in environment settings and redeploy.",
+      };
+    }
+    if (error instanceof Error && error.message.includes("Too many demo sessions created")) {
+      return { error: error.message };
     }
     return {
-      error: message,
+      error: toSafeErrorMessage(error, "Failed to initialize demo environment. Please try again."),
     };
   }
 }
 
-export async function exitDemoAction(sessionId?: string): Promise<void> {
+export async function exitDemoAction(): Promise<void> {
+  const verifiedSessionIds = new Set<string>();
+  try {
+    const session = await auth();
+    if (session?.user?.isDemo && session.user.demoSessionId && isValidDemoSessionId(session.user.demoSessionId)) {
+      verifiedSessionIds.add(session.user.demoSessionId);
+    }
+  } catch (error) {
+    logServerError("demo.exitDemoAction.auth", error);
+  }
+
   try {
     const cookieStore = await cookies();
+    const cookieSessionId = cookieStore.get("siva_demo_session")?.value;
+    if (cookieSessionId && isValidDemoSessionId(cookieSessionId)) {
+      verifiedSessionIds.add(cookieSessionId);
+    }
     cookieStore.delete("siva_demo_session");
   } catch {}
 
-  if (sessionId) {
+  for (const sessionId of verifiedSessionIds) {
     await cleanupDemoSession(sessionId).catch(() => {});
   }
   await signOut({ redirectTo: "/login" });

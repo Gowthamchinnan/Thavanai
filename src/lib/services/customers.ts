@@ -9,6 +9,7 @@ import { paymentBreakdownByLoan, outstandingFrom } from "@/lib/services/balances
 import { syncInstallmentStatuses } from "@/lib/services/status-sync";
 import { getIndiaTodayISO } from "@/lib/dates";
 import { createLoanInTransaction, ServiceError } from "@/lib/services/loans";
+import { assertLoanCategoryEnabled } from "@/lib/services/feature-guard";
 
 export interface CustomerListParams {
   q?: string;
@@ -181,6 +182,10 @@ export async function createCustomer(
     Boolean(input.createInitialLoan) &&
     Boolean(input.initialNominalAmount?.trim()) &&
     Number(input.initialNominalAmount) > 0;
+
+  if (shouldCreateInitialLoan) {
+    await assertLoanCategoryEnabled(input.initialLoanCategory || "THAVANAI");
+  }
 
   return withDbRetry(async () => {
     if (idempotencyKey) {
@@ -540,4 +545,16 @@ export async function getCustomerDetail(id: string) {
       totalOverdue,
     },
   };
+}
+
+export async function listActiveCustomerOptions() {
+  return prisma.customer.findMany({
+    where: { archivedAt: null },
+    orderBy: { fullName: "asc" },
+    select: { id: true, code: true, fullName: true, mobile: true },
+  });
+}
+
+export async function getCustomerById(id: string) {
+  return prisma.customer.findUnique({ where: { id } });
 }

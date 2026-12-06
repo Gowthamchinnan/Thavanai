@@ -12,6 +12,7 @@ import { IndianCurrencyInput } from "@/components/ui/indian-currency-input";
 import { FormField } from "@/components/forms/form-field";
 import { customerInputSchema, type CustomerInput } from "@/lib/validation";
 import { createCustomerAction, updateCustomerAction } from "@/app/actions/customers";
+import { formatEnabledCategoriesLabel } from "@/lib/loan-permissions";
 
 export interface CustomerFormValues {
   id?: string;
@@ -31,11 +32,13 @@ function newCustomerIdempotencyKey() {
 export function CustomerForm({
   mode,
   customer,
+  permissions = { enableThavanai: true, enableMonthlyVatti: true, enableWeeklyRunVati: true },
   onSuccess,
   onCancel,
 }: {
   mode: "create" | "edit";
   customer?: CustomerFormValues;
+  permissions?: { enableThavanai: boolean; enableMonthlyVatti: boolean; enableWeeklyRunVati: boolean };
   onSuccess?: (id: string) => void;
   onCancel?: () => void;
 }) {
@@ -44,6 +47,12 @@ export function CustomerForm({
   const [formError, setFormError] = React.useState<string | null>(null);
   const submittingRef = React.useRef(false);
   const [idempotencyKey, setIdempotencyKey] = React.useState(newCustomerIdempotencyKey);
+
+  const defaultInitialCategory: "THAVANAI" | "MONTHLY_VATTI" | "WEEKLY_RUN_VATI" = permissions.enableThavanai
+    ? "THAVANAI"
+    : permissions.enableMonthlyVatti
+      ? "MONTHLY_VATTI"
+      : "WEEKLY_RUN_VATI";
 
   const form = useForm<CustomerInput>({
     resolver: zodResolver(customerInputSchema) as Resolver<CustomerInput>,
@@ -54,13 +63,13 @@ export function CustomerForm({
       address: customer?.address ?? "",
       notes: customer?.notes ?? "",
       createInitialLoan: false,
-      initialLoanCategory: "THAVANAI",
+      initialLoanCategory: defaultInitialCategory,
       initialNominalAmount: "",
       initialDeductionAmount: "0",
       initialTotalRepayment: "",
       initialInstallmentAmount: "",
       initialFrequency: "WEEKLY",
-      initialInterestRate: "3.0",
+      initialInterestRate: defaultInitialCategory === "WEEKLY_RUN_VATI" ? "2.0" : "3.0",
       initialInterestType: "FLAT_SIMPLE",
     },
   });
@@ -188,7 +197,7 @@ export function CustomerForm({
                 <Wallet className="h-4 w-4 text-teal-600" /> Create first loan immediately
               </span>
               <span className="block text-xs text-muted-foreground mt-0.5">
-                Optionally disburse an initial Thavanai, Vatti, or Run Vati loan right now.
+                Optionally disburse an initial {formatEnabledCategoriesLabel(permissions, "or")} loan right now.
               </span>
             </div>
           </label>
@@ -200,48 +209,54 @@ export function CustomerForm({
                   Select Loan Category
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs font-medium transition-all ${
-                      initialCategory === "THAVANAI"
-                        ? "border-teal-500 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200"
-                        : "border-border hover:bg-muted"
-                    }`}
-                    onClick={() => setValue("initialLoanCategory", "THAVANAI")}
-                  >
-                    <ReceiptIndianRupee className="h-4 w-4 text-teal-600" /> Thavanai
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs font-medium transition-all ${
-                      initialCategory === "MONTHLY_VATTI"
-                        ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 text-blue-900 dark:text-blue-200"
-                        : "border-border hover:bg-muted"
-                    }`}
-                    onClick={() => {
-                      setValue("initialLoanCategory", "MONTHLY_VATTI");
-                      setValue("initialInterestRate", "3.0");
-                    }}
-                  >
-                    <Percent className="h-4 w-4 text-blue-600" /> Vatti
-                  </button>
-                  <button
-                    type="button"
-                    disabled={isBusy}
-                    className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs font-medium transition-all ${
-                      initialCategory === "WEEKLY_RUN_VATI"
-                        ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200"
-                        : "border-border hover:bg-muted"
-                    }`}
-                    onClick={() => {
-                      setValue("initialLoanCategory", "WEEKLY_RUN_VATI");
-                      setValue("initialInterestRate", "2.0");
-                    }}
-                  >
-                    <Coins className="h-4 w-4 text-amber-600" /> Run Vati
-                  </button>
+                  {permissions.enableThavanai ? (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs font-medium transition-all ${
+                        initialCategory === "THAVANAI"
+                          ? "border-teal-500 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200"
+                          : "border-border hover:bg-muted"
+                      }`}
+                      onClick={() => setValue("initialLoanCategory", "THAVANAI")}
+                    >
+                      <ReceiptIndianRupee className="h-4 w-4 text-teal-600" /> Thavanai
+                    </button>
+                  ) : null}
+                  {permissions.enableMonthlyVatti ? (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs font-medium transition-all ${
+                        initialCategory === "MONTHLY_VATTI"
+                          ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 text-blue-900 dark:text-blue-200"
+                          : "border-border hover:bg-muted"
+                      }`}
+                      onClick={() => {
+                        setValue("initialLoanCategory", "MONTHLY_VATTI");
+                        setValue("initialInterestRate", "3.0");
+                      }}
+                    >
+                      <Percent className="h-4 w-4 text-blue-600" /> Vatti
+                    </button>
+                  ) : null}
+                  {permissions.enableWeeklyRunVati ? (
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs font-medium transition-all ${
+                        initialCategory === "WEEKLY_RUN_VATI"
+                          ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200"
+                          : "border-border hover:bg-muted"
+                      }`}
+                      onClick={() => {
+                        setValue("initialLoanCategory", "WEEKLY_RUN_VATI");
+                        setValue("initialInterestRate", "2.0");
+                      }}
+                    >
+                      <Coins className="h-4 w-4 text-amber-600" /> Run Vati
+                    </button>
+                  ) : null}
                 </div>
               </div>
 
