@@ -1,18 +1,46 @@
 import { resolveEffectiveDbContext } from "@/lib/effective-db-context";
 import { getActiveClientMetadata } from "@/lib/client-db-manager";
+import { getClientControlConfig, PRIMARY_VIRTUAL_CLIENT_ID } from "@/lib/platform-control";
 import { FeatureDisabledError } from "@/lib/errors";
 import {
   DEFAULT_LOAN_CATEGORY_PERMISSIONS,
   type LoanCategoryPermissions,
 } from "@/lib/loan-permissions";
-import type { LoanCategory } from "@prisma/client";
+import type { LoanCategory, LoanFrequency } from "@prisma/client";
 
 export type { LoanCategoryPermissions };
 
+export async function isFundPartnersEnabled(): Promise<boolean> {
+  const ctx = await resolveEffectiveDbContext();
+  if (ctx?.isDemo) {
+    return true;
+  }
+  const scopeId = ctx?.clientId || PRIMARY_VIRTUAL_CLIENT_ID;
+  const control = await getClientControlConfig(scopeId);
+  return Boolean(control.enableCapitalLedger);
+}
+
+export async function assertFundPartnersEnabled(): Promise<void> {
+  const enabled = await isFundPartnersEnabled();
+  if (!enabled) {
+    throw new FeatureDisabledError(
+      "Fund & Partners is disabled for this business workspace. Contact your Platform Administrator.",
+    );
+  }
+}
+
 export async function getActiveLoanCategoryPermissions(): Promise<LoanCategoryPermissions> {
   const ctx = await resolveEffectiveDbContext();
-  if (!ctx?.clientId || ctx.isDemo) {
+  if (ctx?.isDemo) {
     return { ...DEFAULT_LOAN_CATEGORY_PERMISSIONS };
+  }
+  if (!ctx?.clientId) {
+    const primary = await getClientControlConfig(PRIMARY_VIRTUAL_CLIENT_ID);
+    return {
+      enableThavanai: primary.enableThavanai ?? true,
+      enableMonthlyVatti: primary.enableMonthlyVatti ?? true,
+      enableWeeklyRunVati: primary.enableWeeklyRunVati ?? true,
+    };
   }
   const meta = await getActiveClientMetadata(ctx.clientId);
   return {
@@ -22,7 +50,7 @@ export async function getActiveLoanCategoryPermissions(): Promise<LoanCategoryPe
   };
 }
 
-export async function assertLoanCategoryEnabled(category: LoanCategory): Promise<void> {
+export async function assertLoanCategoryEnabled(category: LoanCategory, frequency?: LoanFrequency): Promise<void> {
   const perms = await getActiveLoanCategoryPermissions();
   if (category === "THAVANAI" && !perms.enableThavanai) {
     throw new FeatureDisabledError("Thavanai loans are disabled for this business. Contact your Platform Administrator.");
@@ -32,5 +60,17 @@ export async function assertLoanCategoryEnabled(category: LoanCategory): Promise
   }
   if (category === "WEEKLY_RUN_VATI" && !perms.enableWeeklyRunVati) {
     throw new FeatureDisabledError("Weekly Run Vati loans are disabled for this business. Contact your Platform Administrator.");
+  }
+  if (category === "WEEKLY_RUN_VATI" && frequency) {
+    const ctx = await resolveEffectiveDbContext();
+    if (!ctx?.isDemo) {
+      const scopeId = ctx?.clientId || PRIMARY_VIRTUAL_CLIENT_ID;
+      const control = await getClientControlConfig(scopeId);
+      if (!control.allowedRunVatiFrequencies.includes(frequency)) {
+        throw new FeatureDisabledError(
+          `${frequency} frequency is disabled for Run Vati loans by your Platform Administrator.`,
+        );
+      }
+    }
   }
 }

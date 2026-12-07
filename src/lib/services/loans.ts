@@ -78,7 +78,7 @@ export async function createLoanInTransaction(
   const today = getIndiaTodayISO();
   const year = Number(input.startDate.slice(0, 4));
   const category: LoanCategory = input.category ?? "THAVANAI";
-  await assertLoanCategoryEnabled(category);
+  await assertLoanCategoryEnabled(category, input.frequency);
   const idempotencyKey = input.idempotencyKey?.trim() || null;
 
   let installmentCount = 0;

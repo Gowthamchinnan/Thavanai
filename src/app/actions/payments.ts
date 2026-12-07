@@ -12,6 +12,8 @@ import {
 import { actionError, fieldErrorsFromZod } from "@/lib/action-result";
 import { correctPayment, recordPayment, voidPayment } from "@/lib/services/payments";
 import { getActionIp } from "@/lib/request-ip";
+import { checkWriteRateLimit } from "@/lib/rate-limit";
+import { assertTenantWritable, resolveTenantControlScopeKey } from "@/lib/platform-control";
 
 export type PaymentActionResult =
   | {
@@ -39,12 +41,17 @@ function refresh() {
 export async function recordPaymentAction(values: PaymentInput): Promise<PaymentActionResult> {
   try {
     const admin = await requireAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
     const parsed = paymentInputSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the payment details.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
 
-    const result = await recordPayment(parsed.data, admin.id, await getActionIp());
+    const result = await recordPayment(parsed.data, admin.id, ip);
     if (!result.ok) return result;
     refresh();
     revalidatePath(`/loans/${parsed.data.loanId}`);
@@ -69,12 +76,17 @@ export async function recordPaymentAction(values: PaymentInput): Promise<Payment
 export async function voidPaymentAction(values: { paymentId: string; reason: string }): Promise<PaymentActionResult> {
   try {
     const admin = await requireAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
     const parsed = voidPaymentSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "A clear void reason is required.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
 
-    const result = await voidPayment(parsed.data.paymentId, parsed.data.reason, admin.id, await getActionIp());
+    const result = await voidPayment(parsed.data.paymentId, parsed.data.reason, admin.id, ip);
     if (!result.ok) return result;
     refresh();
     revalidatePath(`/payments/${parsed.data.paymentId}`);
@@ -95,12 +107,17 @@ export async function voidPaymentAction(values: { paymentId: string; reason: str
 export async function correctPaymentAction(values: CorrectPaymentInput): Promise<PaymentActionResult> {
   try {
     const admin = await requireAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
     const parsed = correctPaymentSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
 
-    const result = await correctPayment(parsed.data, admin.id, await getActionIp());
+    const result = await correctPayment(parsed.data, admin.id, ip);
     if (!result.ok) return result;
     refresh();
     revalidatePath(`/payments/${result.originalPaymentId}`);

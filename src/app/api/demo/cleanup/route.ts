@@ -4,6 +4,7 @@ import { cleanupExpiredSessions } from "@/lib/demo/demo-engine";
 import { getApiAdmin } from "@/lib/auth-guard";
 import { runWithDbContext } from "@/lib/db-context";
 import { logServerError } from "@/lib/errors";
+import { checkApiRateLimit, clientIpFromHeaders } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,6 +19,15 @@ function matchesSecret(candidate: string | null, expected: string): boolean {
 
 export async function GET(request: Request) {
   try {
+    const ip = clientIpFromHeaders(request.headers);
+    const limit = checkApiRateLimit("demo-cleanup", ip ?? "unknown", 30);
+    if (limit.limited) {
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds), "Cache-Control": "no-store" } },
+      );
+    }
+
     const expectedSecret = process.env.CRON_SECRET?.trim();
     if (!expectedSecret) {
       return NextResponse.json({ error: "Demo cleanup service is not configured." }, { status: 503 });

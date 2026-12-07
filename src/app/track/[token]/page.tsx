@@ -14,6 +14,11 @@ const getCachedPublicTracking = cache(async (token: string, demoSessionId?: stri
   getPublicCustomerTracking(token, demoSessionId ? { demoSessionId } : undefined),
 );
 
+const checkRequestTrackingRateLimit = cache(async () => {
+  const ipAddress = clientIpFromHeaders(await headers());
+  return { ipAddress, limited: isTrackingRateLimited(ipAddress) };
+});
+
 async function resolveTrackingDemoSessionId(
   searchParams?: Promise<{ demo?: string }>,
 ): Promise<string | undefined> {
@@ -43,6 +48,14 @@ export async function generateMetadata({
   params: Promise<{ token: string }>;
   searchParams?: Promise<{ demo?: string }>;
 }): Promise<Metadata> {
+  const { limited } = await checkRequestTrackingRateLimit();
+  if (limited) {
+    return {
+      title: { absolute: "Loan Payment Status" },
+      description: "View your loan repayment progress",
+      robots: { index: false, follow: false, nocache: true },
+    };
+  }
   const [{ token }, demoSessionId] = await Promise.all([
     params,
     resolveTrackingDemoSessionId(searchParams),
@@ -87,8 +100,8 @@ export default async function PublicTrackingPage({
   params: Promise<{ token: string }>;
   searchParams?: Promise<{ demo?: string }>;
 }) {
-  const ipAddress = clientIpFromHeaders(await headers());
-  if (isTrackingRateLimited(ipAddress)) {
+  const { ipAddress, limited } = await checkRequestTrackingRateLimit();
+  if (limited) {
     return <UnavailableView rateLimited />;
   }
 

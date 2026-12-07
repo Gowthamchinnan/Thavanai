@@ -195,6 +195,12 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
       if (session.user.role === "PLATFORM_ADMIN") {
         throw new TenantUnavailableError("Platform Admin sessions cannot directly access tenant financial databases.");
       }
+      if (session.user.role === "CLIENT_OWNER" && !session.user.clientId) {
+        throw new TenantUnavailableError("Client session is missing tenant assignment.");
+      }
+      if (session.user.role === "DEMO_GUEST" && !session.user.isDemo) {
+        throw new DemoUnavailableError("Demo session is invalid.");
+      }
       if (session.user.isDemo) {
         const sessionId = session.user.demoSessionId;
         if (!sessionId || !isValidDemoSessionId(sessionId)) {

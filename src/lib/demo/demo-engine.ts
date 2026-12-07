@@ -6,6 +6,7 @@ import { generateDemoSeedSQL } from "@/lib/demo/demo-seed";
 import { getCompiledMigrationDDL } from "@/lib/demo/compiled-ddl";
 import { registerPrismaClientSchema } from "@/lib/db-context";
 import { logServerError, sanitizeLogMessage } from "@/lib/errors";
+import { checkSlidingWindowRateLimit } from "@/lib/security";
 
 if (typeof WebSocket === "undefined") {
   neonConfig.webSocketConstructor = ws;
@@ -16,7 +17,6 @@ export const DEMO_ADMIN_ID = "demo_admin_singleton";
 
 let demoPool: Pool | null = null;
 const demoPrismaCache = new Map<string, PrismaClient>();
-const demoCreationRateLimitMap = new Map<string, number[]>();
 let cachedDDL: string | null = null;
 
 export function buildDemoPrismaUrl(sessionId: string): string {
@@ -135,21 +135,9 @@ export function getDemoPool(): Pool {
 }
 
 export function isDemoRateLimited(ipAddress: string | null): boolean {
-  if (!ipAddress) return false;
-  const now = Date.now();
   const windowMs = 10 * 60 * 1000; // 10 minutes
   const maxAttempts = 10;
-
-  const timestamps = demoCreationRateLimitMap.get(ipAddress) ?? [];
-  const valid = timestamps.filter((t) => now - t < windowMs);
-
-  if (valid.length >= maxAttempts) {
-    return true;
-  }
-
-  valid.push(now);
-  demoCreationRateLimitMap.set(ipAddress, valid);
-  return false;
+  return checkSlidingWindowRateLimit("demo-entry", ipAddress, maxAttempts, windowMs, { consume: true }).limited;
 }
 
 export function isValidDemoSessionId(sessionId: string): boolean {

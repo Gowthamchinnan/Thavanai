@@ -13,6 +13,8 @@ import {
   writeOffLoan,
 } from "@/lib/services/loans";
 import { getActionIp } from "@/lib/request-ip";
+import { checkWriteRateLimit } from "@/lib/rate-limit";
+import { assertTenantWritable, resolveTenantControlScopeKey } from "@/lib/platform-control";
 
 function revalidateLoanPaths(id?: string) {
   revalidatePath("/dashboard");
@@ -32,12 +34,17 @@ function revalidateLoanPaths(id?: string) {
 export async function createLoanAction(values: LoanInput): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
     const parsed = loanInputSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
 
-    const loan = await createLoan(parsed.data, admin.id, await getActionIp());
+    const loan = await createLoan(parsed.data, admin.id, ip);
     revalidateLoanPaths(loan.id);
     return {
       ok: true,
@@ -52,7 +59,12 @@ export async function createLoanAction(values: LoanInput): Promise<ActionResult>
 export async function activateLoanAction(id: string): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
-    const loan = await activateLoan(id, admin.id, await getActionIp());
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
+    const loan = await activateLoan(id, admin.id, ip);
     revalidateLoanPaths(id);
     return { ok: true, id, message: `Loan ${loan.reference} activated.` };
   } catch (error) {
@@ -63,7 +75,12 @@ export async function activateLoanAction(id: string): Promise<ActionResult> {
 export async function cancelLoanAction(id: string): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
-    await cancelDraftLoan(id, admin.id, await getActionIp());
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
+    await cancelDraftLoan(id, admin.id, ip);
     revalidateLoanPaths(id);
     return { ok: true, id, message: "Draft loan cancelled." };
   } catch (error) {
@@ -74,12 +91,17 @@ export async function cancelLoanAction(id: string): Promise<ActionResult> {
 export async function writeOffLoanAction(values: { loanId: string; reason: string }): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
     const parsed = writeOffSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
 
-    const res = await writeOffLoan(parsed.data.loanId, parsed.data.reason, admin.id, await getActionIp());
+    const res = await writeOffLoan(parsed.data.loanId, parsed.data.reason, admin.id, ip);
     revalidateLoanPaths(parsed.data.loanId);
     revalidatePath(`/customers/${res.customerId}`);
     return {
@@ -95,12 +117,17 @@ export async function writeOffLoanAction(values: { loanId: string; reason: strin
 export async function updateLoanAction(values: LoanUpdateInput): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
     const parsed = loanUpdateSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
 
-    const updated = await updateLoan(parsed.data, admin.id, await getActionIp());
+    const updated = await updateLoan(parsed.data, admin.id, ip);
     revalidateLoanPaths(updated.id);
     return { ok: true, id: updated.id, message: `Loan ${updated.reference} updated.` };
   } catch (error) {

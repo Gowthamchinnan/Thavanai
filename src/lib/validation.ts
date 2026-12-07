@@ -3,6 +3,7 @@ import { isValidMoneyInput, D, MAX_AMOUNT, money } from "@/lib/money";
 import { isValidISODate } from "@/lib/dates";
 import { normalizeMobile } from "@/lib/whatsapp";
 import { MAX_INSTALLMENTS, buildSchedule } from "@/lib/schedule";
+import { sanitizeText } from "@/lib/security";
 
 const positiveMoney = z
   .string()
@@ -41,11 +42,23 @@ const optionalDate = z
   .default("")
   .refine((value) => value === "" || isValidISODate(value), "Enter a valid date");
 
-const optionalText = (max: number) => z.string().trim().max(max, `Maximum ${max} characters`).optional().default("");
+const sanitizedRequiredText = (min: number, minMessage: string, max: number) =>
+  z
+    .string()
+    .transform(sanitizeText)
+    .pipe(z.string().min(min, minMessage).max(max, `Maximum ${max} characters`));
+
+const optionalText = (max: number) =>
+  z
+    .string()
+    .optional()
+    .default("")
+    .transform((v) => sanitizeText(v))
+    .pipe(z.string().max(max, `Maximum ${max} characters`));
 
 export const customerInputSchema = z
   .object({
-    fullName: z.string().trim().min(2, "Full name is required").max(120, "Maximum 120 characters"),
+    fullName: sanitizedRequiredText(2, "Full name is required", 120),
     mobile: z
       .string()
       .trim()
@@ -148,7 +161,7 @@ const installmentCountField = z
 
 export const loanInputSchema = z
   .object({
-    customerId: z.string().trim().min(1, "Select a customer"),
+    customerId: z.string().trim().min(1, "Select a customer").max(100),
     category: z.enum(["THAVANAI", "MONTHLY_VATTI", "WEEKLY_RUN_VATI"]).default("THAVANAI"),
     nominalAmount: positiveMoney,
     deductionAmount: nonNegativeMoney.default("0"),
@@ -263,7 +276,7 @@ export type LoanParsed = z.infer<typeof loanInputSchema>;
 
 export const paymentInputSchema = z
   .object({
-    loanId: z.string().trim().min(1, "Loan is required"),
+    loanId: z.string().trim().min(1, "Loan is required").max(100),
     amount: positiveMoney,
     paidAt: z
       .string()
@@ -294,14 +307,14 @@ export type PaymentInput = z.input<typeof paymentInputSchema>;
 export type PaymentParsed = z.infer<typeof paymentInputSchema>;
 
 export const voidPaymentSchema = z.object({
-  paymentId: z.string().trim().min(1),
-  reason: z.string().trim().min(5, "Give a clear reason (at least 5 characters)").max(500),
+  paymentId: z.string().trim().min(1).max(100),
+  reason: sanitizedRequiredText(5, "Give a clear reason (at least 5 characters)", 500),
 });
 
 export const correctPaymentSchema = z
   .object({
-    paymentId: z.string().trim().min(1, "Payment is required"),
-    reason: z.string().trim().min(5, "Give a clear reason (at least 5 characters)").max(500),
+    paymentId: z.string().trim().min(1, "Payment is required").max(100),
+    reason: sanitizedRequiredText(5, "Give a clear reason (at least 5 characters)", 500),
     amount: positiveMoney,
     paidAt: z
       .string()
@@ -329,8 +342,8 @@ export const correctPaymentSchema = z
 export type CorrectPaymentInput = z.input<typeof correctPaymentSchema>;
 
 export const loanUpdateSchema = z.object({
-  loanId: z.string().trim().min(1, "Loan is required"),
-  reason: z.string().trim().min(5, "Give a clear reason (at least 5 characters)").max(500),
+  loanId: z.string().trim().min(1, "Loan is required").max(100),
+  reason: sanitizedRequiredText(5, "Give a clear reason (at least 5 characters)", 500),
   nominalAmount: positiveMoney.optional(),
   deductionAmount: nonNegativeMoney.optional(),
   installmentAmount: nonNegativeMoney.optional(),
@@ -367,18 +380,18 @@ export const loanUpdateSchema = z.object({
 export type LoanUpdateInput = z.input<typeof loanUpdateSchema>;
 
 export const writeOffSchema = z.object({
-  loanId: z.string().trim().min(1),
-  reason: z.string().trim().min(5, "Give a clear reason (at least 5 characters)").max(500),
+  loanId: z.string().trim().min(1).max(100),
+  reason: sanitizedRequiredText(5, "Give a clear reason (at least 5 characters)", 500),
 });
 
 export const settingsSchema = z.object({
-  businessName: z.string().trim().min(2, "Business display name is required").max(100),
-  receiptHeader: z.string().trim().max(500).optional().default(""),
-  receiptFooter: z.string().trim().max(500).optional().default(""),
+  businessName: sanitizedRequiredText(2, "Business display name is required", 100),
+  receiptHeader: optionalText(500),
+  receiptFooter: optionalText(500),
 });
 
 export const profileSchema = z.object({
-  name: z.string().trim().min(2, "Name is required").max(100),
+  name: sanitizedRequiredText(2, "Name is required", 100),
   email: z.string().trim().email("Enter a valid email address").max(200),
 });
 
@@ -416,7 +429,7 @@ export const loginSchema = z.object({
 
 export const createClientSchema = z
   .object({
-    businessName: z.string().trim().min(2, "Business name is required").max(120),
+    businessName: sanitizedRequiredText(2, "Business name is required", 120),
     slug: z
       .string()
       .trim()
@@ -424,7 +437,7 @@ export const createClientSchema = z
       .regex(/^[a-z0-9-]*$/, "Use lowercase letters, numbers, and hyphens only")
       .max(48)
       .optional(),
-    ownerName: z.string().trim().min(2, "Owner name is required").max(120),
+    ownerName: sanitizedRequiredText(2, "Owner name is required", 120),
     ownerEmail: z
       .string()
       .trim()
@@ -438,9 +451,9 @@ export const createClientSchema = z
       .regex(/[A-Za-z]/, "Include at least one letter")
       .regex(/\d/, "Include at least one number"),
     databaseUrl: z.string().trim().min(15, "PostgreSQL database connection URL is required").max(500),
-    supportPhone: z.string().trim().max(30).optional().or(z.literal("")),
+    supportPhone: z.string().transform(sanitizeText).pipe(z.string().max(30)).optional().or(z.literal("")),
     supportEmail: z.string().trim().email("Enter a valid support email").optional().or(z.literal("")),
-    address: z.string().trim().max(250).optional().or(z.literal("")),
+    address: z.string().transform(sanitizeText).pipe(z.string().max(250)).optional().or(z.literal("")),
     primaryColor: z
       .string()
       .trim()
@@ -451,8 +464,8 @@ export const createClientSchema = z
       .trim()
       .regex(/^#[0-9a-fA-F]{6}$/, "Use hex format #rrggbb")
       .default("#0b1f26"),
-    receiptHeader: z.string().trim().max(240).optional().or(z.literal("")),
-    receiptFooter: z.string().trim().max(300).optional().or(z.literal("")),
+    receiptHeader: z.string().transform(sanitizeText).pipe(z.string().max(240)).optional().or(z.literal("")),
+    receiptFooter: z.string().transform(sanitizeText).pipe(z.string().max(300)).optional().or(z.literal("")),
     logoDataUrl: z.string().trim().max(460_000, "Logo PNG must be 300 KB or smaller").optional().or(z.literal("")),
     enableThavanai: z.boolean().default(true),
     enableMonthlyVatti: z.boolean().default(true),
@@ -467,7 +480,7 @@ export const createClientSchema = z
 
 export const attachExistingClientSchema = z
   .object({
-    businessName: z.string().trim().min(2, "Business display name is required").max(120),
+    businessName: sanitizedRequiredText(2, "Business display name is required", 120),
     slug: z
       .string()
       .trim()
@@ -484,9 +497,9 @@ export const attachExistingClientSchema = z
       .optional()
       .or(z.literal("")),
     databaseUrl: z.string().trim().min(15, "PostgreSQL database connection URL is required").max(500),
-    supportPhone: z.string().trim().max(30).optional().or(z.literal("")),
+    supportPhone: z.string().transform(sanitizeText).pipe(z.string().max(30)).optional().or(z.literal("")),
     supportEmail: z.string().trim().email("Enter a valid support email").optional().or(z.literal("")),
-    address: z.string().trim().max(250).optional().or(z.literal("")),
+    address: z.string().transform(sanitizeText).pipe(z.string().max(250)).optional().or(z.literal("")),
     primaryColor: z
       .string()
       .trim()
@@ -497,8 +510,8 @@ export const attachExistingClientSchema = z
       .trim()
       .regex(/^#[0-9a-fA-F]{6}$/, "Use hex format #rrggbb")
       .default("#0b1f26"),
-    receiptHeader: z.string().trim().max(240).optional().or(z.literal("")),
-    receiptFooter: z.string().trim().max(300).optional().or(z.literal("")),
+    receiptHeader: z.string().transform(sanitizeText).pipe(z.string().max(240)).optional().or(z.literal("")),
+    receiptFooter: z.string().transform(sanitizeText).pipe(z.string().max(300)).optional().or(z.literal("")),
     logoDataUrl: z.string().trim().max(460_000, "Logo PNG must be 300 KB or smaller").optional().or(z.literal("")),
     enableThavanai: z.boolean().default(true),
     enableMonthlyVatti: z.boolean().default(true),
@@ -514,6 +527,7 @@ export const updateClientFeaturesSchema = z
     enableThavanai: z.boolean(),
     enableMonthlyVatti: z.boolean(),
     enableWeeklyRunVati: z.boolean(),
+    enableCapitalLedger: z.boolean().optional(),
   })
   .refine(
     (v) => v.enableThavanai || v.enableMonthlyVatti || v.enableWeeklyRunVati,
@@ -521,15 +535,15 @@ export const updateClientFeaturesSchema = z
   );
 
 export const updateClientBrandingSchema = z.object({
-  businessDisplayName: z.string().trim().min(2, "Display name is required").max(120),
-  tagline: z.string().trim().max(160).optional().or(z.literal("")),
+  businessDisplayName: sanitizedRequiredText(2, "Display name is required", 120),
+  tagline: z.string().transform(sanitizeText).pipe(z.string().max(160)).optional().or(z.literal("")),
   primaryColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Use hex format #rrggbb"),
   secondaryColor: z.string().trim().regex(/^#[0-9a-fA-F]{6}$/, "Use hex format #rrggbb"),
-  supportPhone: z.string().trim().max(30).optional().or(z.literal("")),
+  supportPhone: z.string().transform(sanitizeText).pipe(z.string().max(30)).optional().or(z.literal("")),
   supportEmail: z.string().trim().email("Enter a valid support email").optional().or(z.literal("")),
-  address: z.string().trim().max(250).optional().or(z.literal("")),
-  receiptHeader: z.string().trim().max(240).optional().or(z.literal("")),
-  receiptFooter: z.string().trim().max(300).optional().or(z.literal("")),
+  address: z.string().transform(sanitizeText).pipe(z.string().max(250)).optional().or(z.literal("")),
+  receiptHeader: z.string().transform(sanitizeText).pipe(z.string().max(240)).optional().or(z.literal("")),
+  receiptFooter: z.string().transform(sanitizeText).pipe(z.string().max(300)).optional().or(z.literal("")),
 });
 
 export const changePlatformPasswordSchema = z
@@ -551,3 +565,36 @@ export const changePlatformPasswordSchema = z
     path: ["newPassword"],
     message: "New password must differ from current password",
   });
+
+export const createFundPartnerSchema = z.object({
+  name: sanitizedRequiredText(2, "Partner name is required", 80),
+  phone: optionalText(20),
+  role: z.enum(["OWNER", "PARTNER"]),
+  returnModel: z.enum(["PROFIT_SHARE", "FIXED_MONTHLY"]),
+  ratePercent: z
+    .string()
+    .trim()
+    .min(1, "Percentage is required")
+    .refine((val) => {
+      const n = Number(val);
+      return Number.isFinite(n) && n >= 0.1 && n <= 100;
+    }, "Percentage must be between 0.1 and 100"),
+  initialCapital: optionalNonNegativeMoney,
+  initialMode: z.enum(["CASH", "UPI", "BANK_TRANSFER"]).default("BANK_TRANSFER"),
+});
+export type CreateFundPartnerInput = z.input<typeof createFundPartnerSchema>;
+
+export const toggleFundPartnerStatusSchema = z.object({
+  partnerId: z.string().trim().min(1, "Partner ID is required").max(80),
+  status: z.enum(["ACTIVE", "SETTLED"]),
+});
+
+export const recordFundTransactionSchema = z.object({
+  partnerId: z.string().trim().min(1, "Select a partner").max(80),
+  type: z.enum(["CAPITAL_IN", "CAPITAL_OUT", "PROFIT_PAYOUT"]),
+  amount: positiveMoney,
+  mode: z.enum(["CASH", "UPI", "BANK_TRANSFER"]).default("CASH"),
+  entryDate: isoDate,
+  note: optionalText(300),
+});
+export type RecordFundTransactionInput = z.input<typeof recordFundTransactionSchema>;

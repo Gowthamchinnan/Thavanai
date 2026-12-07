@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getApiAdmin } from "@/lib/auth-guard";
+import { checkApiRateLimit, clientIpFromHeaders } from "@/lib/rate-limit";
+import { isClientInMaintenanceMode, resolveTenantControlScopeKey } from "@/lib/platform-control";
 import { getPaymentDetail } from "@/lib/services/payments";
 import { getSettings } from "@/lib/services/settings";
 import { buildReceiptPdf } from "@/lib/pdf/receipt";
@@ -10,10 +12,24 @@ import { isDatabaseUnavailableError, logServerError } from "@/lib/errors";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     const admin = await getApiAdmin();
     if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const maint = await isClientInMaintenanceMode(resolveTenantControlScopeKey(admin));
+    if (maint.maintenanceMode) {
+      return NextResponse.json({ error: maint.maintenanceNotice }, { status: 503 });
+    }
+
+    const ip = clientIpFromHeaders(request.headers);
+    const limit = checkApiRateLimit("payments-receipt", `${admin.id}:${ip ?? "unknown"}`, 60);
+    if (limit.limited) {
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds), "Cache-Control": "no-store" } },
+      );
+    }
 
     const { id } = await params;
     const detail = await getPaymentDetail(id);

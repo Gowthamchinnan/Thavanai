@@ -2,6 +2,7 @@
 
 import { auth, signIn, signOut } from "@/auth";
 import { loginSchema } from "@/lib/validation";
+import { sanitizeRedirectPath } from "@/lib/security";
 import {
   getErrorCode,
   isDatabaseUnavailableError,
@@ -38,10 +39,16 @@ export async function loginAction(_previous: LoginState, formData: FormData): Pr
       }
     } catch {}
 
+    const rawCallback = formData.get("callbackUrl");
+    const safeRedirect =
+      typeof rawCallback === "string" && rawCallback.trim()
+        ? sanitizeRedirectPath(rawCallback, "/post-login")
+        : "/post-login";
+
     await signIn("credentials", {
       email: parsed.data.email,
       password: parsed.data.password,
-      redirectTo: "/post-login",
+      redirectTo: safeRedirect,
     });
   } catch (error) {
     if (isNextRedirectError(error)) {

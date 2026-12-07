@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { requirePlatformAdmin } from "@/lib/auth-guard";
 import { actionError, fieldErrorsFromZod, type ActionResult } from "@/lib/action-result";
 import { getActionIp } from "@/lib/request-ip";
+import { checkWriteRateLimit } from "@/lib/rate-limit";
 import {
   attachExistingClientSchema,
   changePlatformPasswordSchema,
@@ -26,12 +27,16 @@ import {
   updateClientLogo,
   updateClientStatus,
 } from "@/lib/services/platform-clients";
-import { validateClientLogoPngBuffer } from "@/lib/branding-logo";
+import { MAX_CLIENT_LOGO_BYTES, validateClientLogoPngBuffer } from "@/lib/branding-logo";
 import type { z } from "zod";
 
 export async function createClientAction(values: z.infer<typeof createClientSchema>): Promise<ActionResult> {
   try {
     const admin = await requirePlatformAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
     const parsed = createClientSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
@@ -40,7 +45,7 @@ export async function createClientAction(values: z.infer<typeof createClientSche
     const result = await onboardNewClient({
       ...parsed.data,
       platformAdminId: admin.id,
-      ipAddress: await getActionIp(),
+      ipAddress: ip,
     });
 
     evictLatestClientIdCache();
@@ -67,11 +72,15 @@ export async function updateClientBrandingAction(
 ): Promise<ActionResult> {
   try {
     const admin = await requirePlatformAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
     const parsed = updateClientBrandingSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
-    await updateClientBranding(clientId, parsed.data, admin.id, await getActionIp());
+    await updateClientBranding(clientId, parsed.data, admin.id, ip);
     revalidatePath("/platform-admin");
     revalidatePath("/platform-admin/clients");
     revalidatePath(`/platform-admin/clients/${clientId}`);
@@ -87,15 +96,27 @@ export async function updateClientFeaturesAction(
 ): Promise<ActionResult> {
   try {
     const admin = await requirePlatformAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
     const parsed = updateClientFeaturesSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "At least one loan category must remain enabled.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
-    await updateClientFeatureFlags(clientId, parsed.data, admin.id, await getActionIp());
+    await updateClientFeatureFlags(clientId, parsed.data, admin.id, ip);
+    if (parsed.data.enableCapitalLedger !== undefined) {
+      const { updateClientControlConfig } = await import("@/lib/platform-control");
+      await updateClientControlConfig(clientId, {
+        enableCapitalLedger: parsed.data.enableCapitalLedger,
+      });
+    }
     revalidatePath("/platform-admin");
     revalidatePath("/platform-admin/clients");
     revalidatePath(`/platform-admin/clients/${clientId}`);
-    return { ok: true, message: "Loan feature permissions updated." };
+    revalidatePath("/fund-partners");
+    revalidatePath("/dashboard");
+    return { ok: true, message: "Workspace module permissions updated." };
   } catch (error) {
     return actionError("updateClientFeaturesAction", error, "Could not update loan permissions.");
   }
@@ -108,7 +129,11 @@ export async function updateClientStatusAction(
 ): Promise<ActionResult> {
   try {
     const admin = await requirePlatformAdmin();
-    const res = await updateClientStatus(clientId, nextStatus, admin.id, reason, await getActionIp());
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
+    const res = await updateClientStatus(clientId, nextStatus, admin.id, reason, ip);
     if (!res.ok) return { ok: false, message: res.message };
     revalidatePath("/platform-admin");
     revalidatePath("/platform-admin/clients");
@@ -126,10 +151,14 @@ export async function retryClientProvisioningAction(
 ): Promise<ActionResult> {
   try {
     const admin = await requirePlatformAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
     if (!ownerPassword || ownerPassword.length < 8) {
       return { ok: false, message: "Provide an initial owner password (at least 8 characters) to complete retry." };
     }
-    const res = await retryClientProvisioning(clientId, admin.id, ownerPassword, newDatabaseUrl, await getActionIp());
+    const res = await retryClientProvisioning(clientId, admin.id, ownerPassword, newDatabaseUrl, ip);
     evictLatestClientIdCache();
     revalidatePath("/platform-admin");
     revalidatePath("/platform-admin/clients");
@@ -144,10 +173,14 @@ export async function retryClientProvisioningAction(
 export async function cancelClientProvisioningAction(clientId: string, reason: string): Promise<ActionResult> {
   try {
     const admin = await requirePlatformAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
     if (!reason || reason.trim().length < 3) {
       return { ok: false, message: "Enter a short cancellation reason (at least 3 characters)." };
     }
-    const res = await cancelClientProvisioning(clientId, admin.id, reason, await getActionIp());
+    const res = await cancelClientProvisioning(clientId, admin.id, reason, ip);
     if (!res.ok) return { ok: false, message: res.message };
     evictLatestClientIdCache();
     revalidatePath("/platform-admin");
@@ -164,6 +197,10 @@ export async function changePlatformPasswordAction(
 ): Promise<ActionResult> {
   try {
     const admin = await requirePlatformAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
     const parsed = changePlatformPasswordSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
@@ -172,7 +209,7 @@ export async function changePlatformPasswordAction(
       admin.id,
       parsed.data.currentPassword,
       parsed.data.newPassword,
-      await getActionIp(),
+      ip,
     );
     if (!res.ok) return { ok: false, message: res.message };
     revalidatePath("/platform-admin/settings");
@@ -187,6 +224,10 @@ export async function attachExistingClientAction(
 ): Promise<ActionResult> {
   try {
     const admin = await requirePlatformAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
     const parsed = attachExistingClientSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
@@ -195,7 +236,7 @@ export async function attachExistingClientAction(
     const result = await attachExistingClient({
       ...parsed.data,
       platformAdminId: admin.id,
-      ipAddress: await getActionIp(),
+      ipAddress: ip,
     });
 
     evictLatestClientIdCache();
@@ -222,13 +263,20 @@ export async function uploadClientLogoAction(
 ): Promise<ActionResult & { logoUrl?: string | null }> {
   try {
     const admin = await requirePlatformAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
     const file = formData.get("logo");
     if (!(file instanceof File)) {
       return { ok: false, message: "Select a PNG logo file to upload." };
     }
+    if (file.size > MAX_CLIENT_LOGO_BYTES) {
+      return { ok: false, message: "Logo PNG must be 300 KB or smaller." };
+    }
     const buf = Buffer.from(await file.arrayBuffer());
     const validated = validateClientLogoPngBuffer(buf);
-    await updateClientLogo(clientId, validated, admin.id, await getActionIp());
+    await updateClientLogo(clientId, validated, admin.id, ip);
     revalidatePath("/platform-admin");
     revalidatePath("/platform-admin/clients");
     revalidatePath(`/platform-admin/clients/${clientId}`);
@@ -241,7 +289,11 @@ export async function uploadClientLogoAction(
 export async function removeClientLogoAction(clientId: string): Promise<ActionResult> {
   try {
     const admin = await requirePlatformAdmin();
-    await updateClientLogo(clientId, null, admin.id, await getActionIp());
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
+    await updateClientLogo(clientId, null, admin.id, ip);
     revalidatePath("/platform-admin");
     revalidatePath("/platform-admin/clients");
     revalidatePath(`/platform-admin/clients/${clientId}`);
@@ -254,7 +306,11 @@ export async function removeClientLogoAction(clientId: string): Promise<ActionRe
 export async function deleteClientAction(clientId: string): Promise<ActionResult> {
   try {
     const admin = await requirePlatformAdmin();
-    const res = await deleteClientRegistration(clientId, admin.id, await getActionIp());
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
+    const res = await deleteClientRegistration(clientId, admin.id, ip);
     if (!res.ok) return { ok: false, message: res.message };
     revalidatePath("/platform-admin");
     revalidatePath("/platform-admin/clients");

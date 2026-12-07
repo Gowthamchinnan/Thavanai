@@ -1,7 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowRight, Building2, PlusCircle, Search } from "lucide-react";
+import { requirePlatformAdmin } from "@/lib/auth-guard";
 import { listPlatformClients } from "@/lib/services/platform-clients";
+import { getPlatformSuperControlData } from "@/lib/services/platform-fleet";
+import { PRIMARY_VIRTUAL_CLIENT_ID } from "@/lib/platform-control";
 import { formatDateTimeIndia } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent } from "@/components/ui/card";
@@ -18,8 +21,13 @@ export default async function PlatformClientsPage({
 }: {
   searchParams?: Promise<{ q?: string; status?: string }>;
 }) {
+  await requirePlatformAdmin();
   const sp = searchParams ? await searchParams : {};
-  const clients = await listPlatformClients({ q: sp.q, status: sp.status });
+  const [clients, fleet] = await Promise.all([
+    listPlatformClients({ q: sp.q, status: sp.status }),
+    getPlatformSuperControlData({ includeLiveTelemetry: false }),
+  ]);
+  const primaryEnvClient = fleet.clients.find((c) => c.id === PRIMARY_VIRTUAL_CLIENT_ID) ?? null;
 
   return (
     <div className="space-y-5">
@@ -75,7 +83,38 @@ export default async function PlatformClientsPage({
         </form>
       </Card>
 
-      {clients.length === 0 ? (
+      {primaryEnvClient && !sp.q && (!sp.status || sp.status === "ACTIVE") ? (
+        <Card className="border-[#235347]/35 bg-[#F6FBF7] dark:border-[#8EB69B]/25 dark:bg-[#0B2B26]">
+          <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+            <div className="min-w-0 space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-base font-semibold">{primaryEnvClient.name}</span>
+                <ClientStatusBadge status="ACTIVE" />
+                <Badge variant="outline">Primary DATABASE_URL</Badge>
+                <span className="font-mono text-xs text-muted-foreground">/{primaryEnvClient.slug}</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Host: <span className="font-mono">{primaryEnvClient.maskedHost}</span> · DB:{" "}
+                <span className="font-mono">
+                  {primaryEnvClient.databaseName} ({primaryEnvClient.schemaName})
+                </span>
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild size="sm" variant="outline">
+                <Link href="/platform-admin/clients/attach">Attach to Vault</Link>
+              </Button>
+              <Button asChild size="sm">
+                <Link href="/platform-admin">
+                  Super-Control <ArrowRight className="h-4 w-4" />
+                </Link>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      ) : null}
+
+      {clients.length === 0 && !primaryEnvClient ? (
         <Card className="p-10 text-center">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-muted">
             <Building2 className="h-6 w-6 text-muted-foreground" />

@@ -7,16 +7,23 @@ import type { ActionResult } from "@/lib/action-result";
 import { actionError, fieldErrorsFromZod } from "@/lib/action-result";
 import { createCustomer, setCustomerArchived, updateCustomer } from "@/lib/services/customers";
 import { getActionIp } from "@/lib/request-ip";
+import { checkWriteRateLimit } from "@/lib/rate-limit";
+import { assertTenantWritable, resolveTenantControlScopeKey } from "@/lib/platform-control";
 
 export async function createCustomerAction(values: CustomerInput): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
     const parsed = customerInputSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
 
-    const customer = await createCustomer(parsed.data, admin.id, await getActionIp());
+    const customer = await createCustomer(parsed.data, admin.id, ip);
     revalidatePath("/customers");
     revalidatePath("/dashboard");
     return { ok: true, id: customer.id, message: `Customer ${customer.code} created.` };
@@ -28,12 +35,17 @@ export async function createCustomerAction(values: CustomerInput): Promise<Actio
 export async function updateCustomerAction(id: string, values: CustomerInput): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
     const parsed = customerInputSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
 
-    await updateCustomer(id, parsed.data, admin.id, await getActionIp());
+    await updateCustomer(id, parsed.data, admin.id, ip);
     revalidatePath("/customers");
     revalidatePath(`/customers/${id}`);
     revalidatePath("/dashboard");
@@ -47,7 +59,12 @@ export async function updateCustomerAction(id: string, values: CustomerInput): P
 export async function setCustomerArchivedAction(id: string, archived: boolean): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
-    await setCustomerArchived(id, archived, admin.id, await getActionIp());
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
+    await setCustomerArchived(id, archived, admin.id, ip);
     revalidatePath("/customers");
     revalidatePath(`/customers/${id}`);
     revalidatePath("/dashboard");

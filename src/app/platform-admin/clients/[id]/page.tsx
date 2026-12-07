@@ -2,7 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Database, History, Palette, ShieldCheck, Sliders, UserCheck } from "lucide-react";
+import { requirePlatformAdmin } from "@/lib/auth-guard";
 import { getPlatformClientDetail } from "@/lib/services/platform-clients";
+import { getClientControlConfig } from "@/lib/platform-control";
 import { formatDateTimeIndia } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,8 +26,12 @@ export default async function PlatformClientDetailPage({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  await requirePlatformAdmin();
   const { id } = await params;
-  const detail = await getPlatformClientDetail(id);
+  const [detail, clientControl] = await Promise.all([
+    getPlatformClientDetail(id),
+    getClientControlConfig(id),
+  ]);
   if (!detail) notFound();
 
   const { client, auditLogs } = detail;
@@ -161,7 +167,7 @@ export default async function PlatformClientDetailPage({
           <Card>
             <CardHeader>
               <CardTitle className="flex items-center gap-2 text-base">
-                <Sliders className="h-4 w-4 text-primary" /> Loan Feature Permissions
+                <Sliders className="h-4 w-4 text-primary" /> Module &amp; Feature Permissions
               </CardTitle>
             </CardHeader>
             <CardContent>
@@ -171,6 +177,7 @@ export default async function PlatformClientDetailPage({
                   enableThavanai: client.enableThavanai,
                   enableMonthlyVatti: client.enableMonthlyVatti,
                   enableWeeklyRunVati: client.enableWeeklyRunVati,
+                  enableCapitalLedger: clientControl.enableCapitalLedger,
                 }}
               />
             </CardContent>

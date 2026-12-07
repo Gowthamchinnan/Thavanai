@@ -239,12 +239,16 @@ export function ClientFeaturesForm({
         <input type="checkbox" {...register("enableWeeklyRunVati")} className="h-4 w-4 rounded border-border" />
         <span>Enable Weekly Run Vati</span>
       </label>
+      <label className="flex items-center gap-2.5 text-sm">
+        <input type="checkbox" {...register("enableCapitalLedger")} className="h-4 w-4 rounded border-border" />
+        <span>Enable Fund &amp; Partners</span>
+      </label>
       <p className="text-xs text-muted-foreground">
-        Disabling a category blocks new loan creation for that category while keeping existing collections, receipts, and reports intact.
+        Disabling a loan category blocks new loan creation for that category while keeping existing collections, receipts, and reports intact. Fund &amp; Partners controls the partner equity, capital cashbook, and profit-split ledger.
       </p>
       <Button type="submit" size="sm" disabled={formState.isSubmitting}>
         {formState.isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-        Save Loan Permissions
+        Save Module Permissions
       </Button>
     </form>
   );

@@ -9,6 +9,7 @@ import {
   ChevronLeft,
   ChevronRight,
   FileSpreadsheet,
+  Landmark,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -40,6 +41,7 @@ const ICONS = {
   LayoutDashboard,
   Users,
   Wallet,
+  Landmark,
   CalendarClock,
   TriangleAlert,
   CalendarDays,
@@ -50,7 +52,7 @@ const ICONS = {
 
 const GROUPS = [
   { label: "Overview", hrefs: ["/dashboard"] },
-  { label: "Portfolio", hrefs: ["/customers", "/loans"] },
+  { label: "Portfolio", hrefs: ["/customers", "/loans", "/fund-partners"] },
   { label: "Collections", hrefs: ["/collections/today", "/collections/overdue", "/collections/upcoming", "/payments"] },
   { label: "Insights", hrefs: ["/reports", "/settings"] },
 ];
@@ -64,16 +66,19 @@ function isActive(pathname: string, href: string): boolean {
   if (href === "/dashboard") return pathname === "/dashboard";
   if (href === "/customers") return pathname === "/customers" || (pathname.startsWith("/customers/") && pathname !== "/customers/new");
   if (href === "/loans") return pathname === "/loans" || pathname.startsWith("/loans/");
+  if (href === "/fund-partners") return pathname === "/fund-partners" || pathname.startsWith("/fund-partners/");
   if (href === "/settings") return pathname === "/settings" || pathname.startsWith("/settings/");
   return pathname === href;
 }
 
-function RailLinks({ collapsed }: { collapsed: boolean }) {
+function RailLinks({ collapsed, enableFundPartners }: { collapsed: boolean; enableFundPartners: boolean }) {
   const pathname = usePathname();
   return (
     <nav className="flex flex-1 flex-col gap-3 overflow-y-auto overflow-x-hidden py-3" aria-label="Workspace navigation">
       {GROUPS.map((group) => {
-        const items = NAV_ITEMS.filter((item) => group.hrefs.includes(item.href));
+        const items = NAV_ITEMS.filter(
+          (item) => group.hrefs.includes(item.href) && (item.href !== "/fund-partners" || enableFundPartners),
+        );
         if (!items.length) return null;
         return (
           <div key={group.label}>
@@ -140,12 +145,20 @@ function RailLinks({ collapsed }: { collapsed: boolean }) {
   );
 }
 
-function DrawerLinks({ onNavigate }: { onNavigate?: () => void }) {
+function DrawerLinks({
+  enableFundPartners,
+  onNavigate,
+}: {
+  enableFundPartners: boolean;
+  onNavigate?: () => void;
+}) {
   const pathname = usePathname();
   return (
     <nav className="flex flex-1 flex-col gap-4 overflow-y-auto px-3 py-4">
       {GROUPS.map((group) => {
-        const items = NAV_ITEMS.filter((item) => group.hrefs.includes(item.href));
+        const items = NAV_ITEMS.filter(
+          (item) => group.hrefs.includes(item.href) && (item.href !== "/fund-partners" || enableFundPartners),
+        );
         if (!items.length) return null;
         return (
           <div key={group.label}>
@@ -184,11 +197,13 @@ export function AppNav({
   admin,
   businessName,
   logoUrl,
+  enableFundPartners = false,
   children,
 }: {
   admin: { name: string; email: string; isDemo?: boolean };
   businessName: string;
   logoUrl?: string | null;
+  enableFundPartners?: boolean;
   children?: React.ReactNode;
 }) {
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -260,7 +275,7 @@ export function AppNav({
           </button>
         </div>
 
-        <RailLinks collapsed={collapsed} />
+        <RailLinks collapsed={collapsed} enableFundPartners={enableFundPartners} />
 
         <div className="shrink-0 border-t border-white/10 p-2.5">
           {collapsed ? (
@@ -423,7 +438,7 @@ export function AppNav({
             </Button>
           </div>
           <div className="max-h-[70vh] overflow-y-auto">
-            <DrawerLinks onNavigate={() => setMenuOpen(false)} />
+            <DrawerLinks enableFundPartners={enableFundPartners} onNavigate={() => setMenuOpen(false)} />
           </div>
           <form action={logoutAction} className="border-t border-border p-3">
             <Button type="submit" variant="outline" className="w-full justify-start">

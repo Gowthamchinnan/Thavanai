@@ -15,6 +15,7 @@ import {
 } from "@/lib/errors";
 import { setDbContext } from "@/lib/db-context";
 import { isDemoSessionActive } from "@/lib/demo/demo-engine";
+import { getClientControlConfig, PRIMARY_VIRTUAL_CLIENT_ID } from "@/lib/platform-control";
 import type { AppUserRole } from "@/types/next-auth";
 
 export interface AdminUser {
@@ -177,6 +178,14 @@ export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
     return null;
   }
 
+  // Fail closed on role/context mismatches (prevent tenant downgrade/escape)
+  if (session?.user?.role === "CLIENT_OWNER" && !session.user.clientId) {
+    return null;
+  }
+  if (session?.user?.role === "DEMO_GUEST" && !session.user.isDemo) {
+    return null;
+  }
+
   // Demo user session handling: strictly isolated from production DB (fail-closed)
   if (session?.user?.isDemo) {
     const sessionId = session.user.demoSessionId;
@@ -237,6 +246,14 @@ export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
         return null;
       }
 
+      const clientControl = await getClientControlConfig(clientId);
+      if (
+        clientControl.forceLogoutBefore &&
+        (!session.user.sessionIssuedAt || session.user.sessionIssuedAt < clientControl.forceLogoutBefore)
+      ) {
+        return null;
+      }
+
       return {
         id: admin.id,
         email: admin.email,
@@ -267,6 +284,14 @@ export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
     if (!admin) return null;
 
     if (session?.user?.sessionEpoch && session.user.sessionEpoch !== sessionFingerprint(admin.passwordHash)) {
+      return null;
+    }
+
+    const primaryControl = await getClientControlConfig(PRIMARY_VIRTUAL_CLIENT_ID);
+    if (
+      primaryControl.forceLogoutBefore &&
+      (!session?.user?.sessionIssuedAt || session.user.sessionIssuedAt < primaryControl.forceLogoutBefore)
+    ) {
       return null;
     }
 

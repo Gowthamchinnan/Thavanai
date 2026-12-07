@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { requirePlatformAdmin } from "@/lib/auth-guard";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { CreateClientForm } from "@/components/platform-admin/create-client-form";
@@ -8,7 +9,8 @@ import { CreateClientForm } from "@/components/platform-admin/create-client-form
 export const metadata: Metadata = { title: "Create Client" };
 export const dynamic = "force-dynamic";
 
-export default function CreateClientPage() {
+export default async function CreateClientPage() {
+  await requirePlatformAdmin();
   return (
     <div className="space-y-5">
       <PageHeader

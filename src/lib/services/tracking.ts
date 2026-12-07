@@ -6,6 +6,7 @@ import { getActiveClientMetadata } from "@/lib/client-db-manager";
 import { isDemoSessionActive, isValidDemoSessionId } from "@/lib/demo/demo-engine";
 import type { LoanCategory, LoanFrequency, LoanStatus } from "@prisma/client";
 import { writeAudit } from "@/lib/audit";
+import { sanitizeLogMessage } from "@/lib/errors";
 import { getIndiaTodayISO, formatDateTimeIndia } from "@/lib/dates";
 import { D, money, percent, sumMoney, type MoneyInput } from "@/lib/money";
 import { computeInstallmentStatus, installmentOutstanding } from "@/lib/installments";
@@ -175,7 +176,14 @@ async function syncTrackingRouteIndex(tokenHash: string): Promise<void> {
       create: { tokenHash, clientId: ctx.clientId, status: "ACTIVE" },
     });
   } catch (err) {
-    console.warn("[tracking] Failed to sync PublicTrackingRouteIndex:", err instanceof Error ? err.message : String(err));
+    if (process.env.NODE_ENV === "development") {
+      console.warn(
+        "[tracking] Failed to sync PublicTrackingRouteIndex:",
+        sanitizeLogMessage(err instanceof Error ? err.message : String(err)),
+      );
+    } else {
+      console.warn("[tracking] Failed to sync PublicTrackingRouteIndex.", (err as Error)?.name ?? "UnknownError");
+    }
   }
 }
 
@@ -190,7 +198,14 @@ async function revokeTrackingRouteIndexes(tokenHashes: string[]): Promise<void> 
       data: { status: "REVOKED", revokedAt: new Date() },
     });
   } catch (err) {
-    console.warn("[tracking] Failed to revoke PublicTrackingRouteIndex:", err instanceof Error ? err.message : String(err));
+    if (process.env.NODE_ENV === "development") {
+      console.warn(
+        "[tracking] Failed to revoke PublicTrackingRouteIndex:",
+        sanitizeLogMessage(err instanceof Error ? err.message : String(err)),
+      );
+    } else {
+      console.warn("[tracking] Failed to revoke PublicTrackingRouteIndex.", (err as Error)?.name ?? "UnknownError");
+    }
   }
 }
 

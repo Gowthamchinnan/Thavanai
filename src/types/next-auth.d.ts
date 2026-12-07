@@ -9,6 +9,7 @@ declare module "next-auth" {
       role?: AppUserRole;
       clientId?: string;
       sessionEpoch?: string;
+      sessionIssuedAt?: number;
       isDemo?: boolean;
       demoSessionId?: string;
     } & DefaultSession["user"];
@@ -18,6 +19,7 @@ declare module "next-auth" {
     role?: AppUserRole;
     clientId?: string;
     sessionEpoch?: string;
+    sessionIssuedAt?: number;
     isDemo?: boolean;
     demoSessionId?: string;
   }
@@ -29,6 +31,7 @@ declare module "@auth/core/jwt" {
     role?: AppUserRole;
     clientId?: string;
     sessionEpoch?: string;
+    sessionIssuedAt?: number;
     isDemo?: boolean;
     demoSessionId?: string;
   }

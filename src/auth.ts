@@ -9,8 +9,10 @@ import { verifyPassword } from "@/lib/password";
 import { sessionFingerprint } from "@/lib/session-epoch";
 import {
   clientIpFromHeaders,
+  isAuthIpRateLimited,
   isLoginRateLimited,
   isPlatformLoginRateLimited,
+  recordAuthIpFailure,
   recordLoginAttempt,
   recordPlatformLoginAttempt,
 } from "@/lib/rate-limit";
@@ -95,6 +97,17 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
     },
   },
   session: { strategy: "jwt", maxAge: 8 * 60 * 60, updateAge: 15 * 60 },
+  cookies: {
+    sessionToken: {
+      name: process.env.NODE_ENV === "production" ? "__Secure-authjs.session-token" : "authjs.session-token",
+      options: {
+        httpOnly: true,
+        sameSite: "lax",
+        path: "/",
+        secure: process.env.NODE_ENV === "production",
+      },
+    },
+  },
   pages: { signIn: "/login" },
   providers: [
     Credentials({
@@ -110,6 +123,9 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (!identifier || !password) return null;
 
         const ipAddress = clientIpFromHeaders(request.headers);
+        if (isAuthIpRateLimited(ipAddress)) {
+          throw new LoginRateLimitError();
+        }
 
         // Multi-tenant Control DB authentication path (Platform Admin + Client Owner separation)
         if (isControlDbConfigured()) {
@@ -133,10 +149,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             if (platformRateLimited) throw new LoginRateLimitError();
             if (!platformAdmin.isActive) {
               await verifyPassword(DUMMY_ARGON2_HASH, password).catch(() => false);
+              recordAuthIpFailure(ipAddress);
               return null;
             }
             const valid = await verifyPassword(platformAdmin.passwordHash, password);
             if (!valid) {
+              recordAuthIpFailure(ipAddress);
               await Promise.allSettled([
                 recordPlatformLoginAttempt(identifier, ipAddress, false),
                 control.platformAuditLog.create({
@@ -192,12 +210,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
 
           if (!ownerIndex) {
             await verifyPassword(DUMMY_ARGON2_HASH, password).catch(() => false);
+            recordAuthIpFailure(ipAddress);
             await recordPlatformLoginAttempt(identifier, ipAddress, false).catch(() => {});
             return null;
           }
 
           if (ownerIndex.client.status !== "ACTIVE" || ownerIndex.reservationStatus !== "ACTIVE") {
             await verifyPassword(DUMMY_ARGON2_HASH, password).catch(() => false);
+            recordAuthIpFailure(ipAddress);
             return null;
           }
 
@@ -232,6 +252,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
           if (ownerRateLimited) throw new LoginRateLimitError();
           if (!ownerAdmin) {
             await verifyPassword(DUMMY_ARGON2_HASH, password).catch(() => false);
+            recordAuthIpFailure(ipAddress);
             return null;
           }
 
@@ -240,7 +261,10 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
             .create({ data: { email: identifier, ipAddress, success: validOwner } })
             .catch(() => {});
 
-          if (!validOwner) return null;
+          if (!validOwner) {
+            recordAuthIpFailure(ipAddress);
+            return null;
+          }
 
           await clientPrisma.admin
             .update({ where: { id: ownerAdmin.id }, data: { lastLoginAt: new Date() } })
@@ -270,12 +294,14 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         if (rateLimited) throw new LoginRateLimitError();
 
         if (!admin) {
+          recordAuthIpFailure(ipAddress);
           await recordAttempt(identifier, ipAddress, false);
           return null;
         }
 
         const valid = await verifyPassword(admin.passwordHash, password);
         if (!valid) {
+          recordAuthIpFailure(ipAddress);
           await recordAttempt(identifier, ipAddress, false);
           return null;
         }
@@ -333,6 +359,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         token.role = user.role;
         token.clientId = user.clientId;
         token.sessionEpoch = user.sessionEpoch;
+        token.sessionIssuedAt = Date.now();
         token.isDemo = user.isDemo ?? false;
         token.demoSessionId = user.demoSessionId;
       }
@@ -346,6 +373,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       session.user.role = token.role as AppUserRole | undefined;
       session.user.clientId = typeof token.clientId === "string" ? token.clientId : undefined;
       if (typeof token.sessionEpoch === "string") session.user.sessionEpoch = token.sessionEpoch;
+      if (typeof token.sessionIssuedAt === "number") session.user.sessionIssuedAt = token.sessionIssuedAt;
       session.user.isDemo = Boolean(token.isDemo);
       session.user.demoSessionId = token.demoSessionId as string | undefined;
       return session;

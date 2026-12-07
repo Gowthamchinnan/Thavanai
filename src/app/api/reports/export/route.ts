@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { getApiAdmin } from "@/lib/auth-guard";
+import { checkApiRateLimit, clientIpFromHeaders } from "@/lib/rate-limit";
+import { isClientInMaintenanceMode, resolveTenantControlScopeKey } from "@/lib/platform-control";
 import { generateReport, isReportType } from "@/lib/services/reports";
 import { isDatabaseUnavailableError, logServerError } from "@/lib/errors";
 
@@ -10,6 +12,20 @@ export async function GET(request: Request) {
   try {
     const admin = await getApiAdmin();
     if (!admin) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+    const maint = await isClientInMaintenanceMode(resolveTenantControlScopeKey(admin));
+    if (maint.maintenanceMode) {
+      return NextResponse.json({ error: maint.maintenanceNotice }, { status: 503 });
+    }
+
+    const ip = clientIpFromHeaders(request.headers);
+    const limit = checkApiRateLimit("reports-export", `${admin.id}:${ip ?? "unknown"}`, 30);
+    if (limit.limited) {
+      return NextResponse.json(
+        { error: "Too many requests" },
+        { status: 429, headers: { "Retry-After": String(limit.retryAfterSeconds), "Cache-Control": "no-store" } },
+      );
+    }
 
     const url = new URL(request.url);
     const type = url.searchParams.get("type") ?? "";

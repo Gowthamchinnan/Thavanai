@@ -1,23 +1,56 @@
 import { requireAdmin } from "@/lib/auth-guard";
 import { getSettings } from "@/lib/services/settings";
+import {
+  getClientControlConfig,
+  getGlobalBroadcastBanner,
+  isBroadcastActive,
+  resolveTenantControlScopeKey,
+} from "@/lib/platform-control";
 import { AppNav } from "@/components/layout/app-nav";
 import { DemoBanner } from "@/components/layout/demo-banner";
+import {
+  TenantBillingHoldBanner,
+  TenantGlobalBroadcastBanner,
+  TenantMaintenanceScreen,
+} from "@/components/layout/tenant-banners";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
-  const settings = await getSettings();
+  const controlScopeId = resolveTenantControlScopeKey(admin);
+  const [settings, clientControl, broadcast] = await Promise.all([
+    getSettings(),
+    getClientControlConfig(controlScopeId),
+    getGlobalBroadcastBanner(),
+  ]);
+
+  if (!admin.isDemo && clientControl.maintenanceMode) {
+    return (
+      <TenantMaintenanceScreen
+        businessName={settings.businessName}
+        logoUrl={settings.logoUrl}
+        notice={clientControl.maintenanceNotice}
+      />
+    );
+  }
 
   const cssOverrides = settings.primaryColor
     ? ({ "--primary": settings.primaryColor } as React.CSSProperties)
     : undefined;
 
+  const showBroadcast = isBroadcastActive(broadcast);
+  const showBillingHold = !admin.isDemo && clientControl.billingHold;
+  const enableFundPartners = admin.isDemo || Boolean(clientControl.enableCapitalLedger);
+
   return (
     <div className="min-h-screen" style={cssOverrides}>
       {admin.isDemo ? <DemoBanner /> : null}
+      {showBroadcast ? <TenantGlobalBroadcastBanner banner={broadcast} /> : null}
+      {showBillingHold ? <TenantBillingHoldBanner /> : null}
       <AppNav
         admin={{ name: admin.name, email: admin.email, isDemo: admin.isDemo }}
         businessName={settings.businessName}
         logoUrl={settings.logoUrl}
+        enableFundPartners={enableFundPartners}
       >
         {children}
       </AppNav>

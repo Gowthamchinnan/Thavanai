@@ -184,7 +184,7 @@ export async function createCustomer(
     Number(input.initialNominalAmount) > 0;
 
   if (shouldCreateInitialLoan) {
-    await assertLoanCategoryEnabled(input.initialLoanCategory || "THAVANAI");
+    await assertLoanCategoryEnabled(input.initialLoanCategory || "THAVANAI", input.initialFrequency);
   }
 
   return withDbRetry(async () => {
