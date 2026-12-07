@@ -196,4 +196,43 @@ describe("Weekly Run Vati calculation engine", () => {
     expect(res.rows[1].fromDate).toBe("2026-01-08");
     expect(res.rows[1].dueDate).toBe("2026-01-15");
   });
+
+  it("builds Daily Run Vati schedule with 90 periods by default and +1 day increments", () => {
+    // ₹1,00,000 at 0.5% daily = ₹500.00 / day
+    expect(calculateWeeklyInterest({ principal: "100000", rate: "0.5" })).toBe("500.00");
+
+    const res = buildWeeklyInterestSchedule({
+      startDate: "2026-01-01",
+      principal: "100000",
+      rate: "0.5",
+      frequency: "DAILY",
+      collectionDay: null,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.rows.length).toBe(90);
+    expect(res.rows[0].sequence).toBe(1);
+    expect(res.rows[0].fromDate).toBe("2026-01-01");
+    expect(res.rows[0].dueDate).toBe("2026-01-02");
+    expect(res.rows[0].scheduledAmount).toBe("500.00");
+    expect(res.rows[1].fromDate).toBe("2026-01-02");
+    expect(res.rows[1].dueDate).toBe("2026-01-03");
+    expect(res.rows[89].dueDate).toBe("2026-04-01");
+  });
+
+  it("builds Monthly Run Vati schedule with 12 periods by default and collectionDay support", () => {
+    const res = buildWeeklyInterestSchedule({
+      startDate: "2026-01-31",
+      principal: "100000",
+      rate: "3",
+      frequency: "MONTHLY",
+      collectionDay: 31,
+    });
+
+    expect(res.ok).toBe(true);
+    expect(res.rows.length).toBe(12);
+    expect(res.rows[0].dueDate).toBe("2026-02-28");
+    expect(res.rows[0].scheduledAmount).toBe("3000.00");
+    expect(res.rows[1].dueDate).toBe("2026-03-31");
+  });
 });

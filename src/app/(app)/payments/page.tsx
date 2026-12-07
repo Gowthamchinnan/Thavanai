@@ -9,6 +9,7 @@ import { formatINR } from "@/lib/money";
 import { formatDateTimeIndia } from "@/lib/dates";
 import { PAYMENT_MODE_LABELS } from "@/lib/constants";
 import { PageHeader } from "@/components/shared/page-header";
+import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, SelectNative } from "@/components/ui/input";
@@ -61,26 +62,26 @@ export default async function PaymentsPage({
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Matching entries</p>
-          <p className="num mt-1 text-xl font-semibold">{result.total}</p>
+      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <Card className="border-l-[3px] border-l-[#051F20] p-4 dark:border-l-[#DAF1DE]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Matching entries</p>
+          <p className="num mt-1.5 text-xl font-semibold text-[#051F20] dark:text-[#DAF1DE]">{result.total}</p>
         </Card>
-        <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Total Posted</p>
-          <p className="num mt-1 text-lg font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(result.summary.postedAmount)}</p>
-          <p className="text-[10px] text-muted-foreground">
+        <Card className="border-l-[3px] border-l-[#235347] p-4 dark:border-l-[#8EB69B]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Total Posted</p>
+          <div className="mt-1.5"><CurrencyDisplay amount={result.summary.postedAmount} tone="emerald" size="lg" /></div>
+          <p className="num mt-1 text-[10px] text-[#4A6B5D] dark:text-[#8EB69B]">
             Prin: {formatINR(result.summary.principalAmount)} | Int: {formatINR(result.summary.interestAmount)}
           </p>
         </Card>
-        <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Voided entries</p>
-          <p className="num mt-1 text-lg font-semibold text-rose-600 dark:text-rose-400">{result.summary.voidedCount}</p>
-          <p className="text-[10px] text-muted-foreground">Excluded from totals</p>
+        <Card className="border-l-[3px] border-l-rose-700 p-4">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Voided entries</p>
+          <p className="num mt-1.5 text-xl font-semibold text-[#BE123C] dark:text-rose-400">{result.summary.voidedCount}</p>
+          <p className="text-[10px] text-[#4A6B5D] dark:text-[#8EB69B]">Excluded from totals</p>
         </Card>
-        <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Scope</p>
-          <p className="mt-1 text-sm font-medium">{hasFilters ? "Filtered ledger" : "All recorded payments"}</p>
+        <Card className="border-l-[3px] border-l-[#163832] p-4 dark:border-l-[#8EB69B]">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Scope</p>
+          <p className="mt-1.5 text-sm font-medium">{hasFilters ? "Filtered ledger" : "All recorded payments"}</p>
         </Card>
       </div>
 
@@ -217,8 +218,12 @@ export default async function PaymentsPage({
                         <LoanCategoryBadge category={payment.loan.category} className="text-[10px]" />
                       </td>
                       <td className="px-4 py-3 text-xs">{formatDateTimeIndia(payment.paidAt)}</td>
-                      <td className={`num px-4 py-3 text-right font-semibold ${payment.status === "VOIDED" ? "line-through text-muted-foreground" : ""}`}>
-                        {formatINR(payment.amount)}
+                      <td className="px-4 py-3 text-right">
+                        <CurrencyDisplay
+                          amount={payment.amount}
+                          size="sm"
+                          strikethrough={payment.status === "VOIDED"}
+                        />
                       </td>
                       <td className="px-4 py-3 text-xs">{PAYMENT_MODE_LABELS[payment.mode] ?? payment.mode}</td>
                       <td className="px-4 py-3">
@@ -259,10 +264,14 @@ export default async function PaymentsPage({
                 </div>
                 <div className="mt-3 flex items-end justify-between">
                   <div>
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Amount</p>
-                    <p className={`num text-lg font-semibold ${payment.status === "VOIDED" ? "line-through" : ""}`}>
-                      {formatINR(payment.amount)}
-                    </p>
+                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Amount</p>
+                    <div className="mt-0.5">
+                      <CurrencyDisplay
+                        amount={payment.amount}
+                        size="lg"
+                        strikethrough={payment.status === "VOIDED"}
+                      />
+                    </div>
                     <p className="text-[11px] text-muted-foreground">
                       {payment.loan.reference} · {PAYMENT_MODE_LABELS[payment.mode] ?? payment.mode}
                     </p>

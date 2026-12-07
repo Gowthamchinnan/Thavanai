@@ -50,8 +50,10 @@ export function TrackingLinkCard({
 
   const getFullUrl = React.useCallback((): string | null => {
     if (!state.trackingPath) return null;
-    const base = typeof window !== "undefined" && window.location?.origin ? window.location.origin : originHint;
-    return `${base.replace(/\/$/, "")}${state.trackingPath}`;
+    const windowOrigin = typeof window !== "undefined" && window.location?.origin ? window.location.origin : "";
+    const envOrigin = process.env.NEXT_PUBLIC_APP_URL?.trim() ?? "";
+    const base = windowOrigin || originHint || envOrigin;
+    return base ? `${base.replace(/\/$/, "")}${state.trackingPath}` : state.trackingPath;
   }, [state.trackingPath, originHint]);
 
   async function handleGenerate() {
@@ -172,7 +174,7 @@ export function TrackingLinkCard({
           <>
             <div className="rounded-lg border border-border bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
               {isDemo
-                ? "Demo Mode link: works only in this browser while Demo Mode is active (not accessible externally)."
+                ? "Demo Mode link: active for this 1-hour sample workspace session (expires automatically when the demo ends)."
                 : "Active link is ready (token hidden for privacy). Copy or share via WhatsApp — the same link always reflects newly recorded payments."}
             </div>
             <div className="flex flex-wrap gap-2">

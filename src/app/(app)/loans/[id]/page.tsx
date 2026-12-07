@@ -13,17 +13,20 @@ import {
 import { requireAdmin } from "@/lib/auth-guard";
 import { getLoanDetail } from "@/lib/services/loans";
 import { getSettings } from "@/lib/services/settings";
-import { formatINR, percent } from "@/lib/money";
+import { D, formatINR, money, percent } from "@/lib/money";
 import { formatDateISO, formatDateTimeIndia, indiaDateTimeInputNow } from "@/lib/dates";
 import {
   FREQUENCY_LABELS,
   INTEREST_CALCULATION_METHOD_LABELS,
   LOAN_STATUS_LABELS,
   PAYMENT_MODE_LABELS,
+  WEEKDAY_NAMES,
 } from "@/lib/constants";
+import { calculateWeeklyInterest } from "@/lib/run-vati-engine";
 import { installmentOutstanding } from "@/lib/installments";
 import { buildPaymentWhatsAppMessage, buildStatementWhatsAppMessage } from "@/lib/whatsapp";
 import { PageHeader } from "@/components/shared/page-header";
+import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -51,6 +54,45 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
 
   const isThavanai = loan.category === "THAVANAI";
   const isMonthlyVatti = loan.category === "MONTHLY_VATTI";
+  const isRunVati = loan.category === "WEEKLY_RUN_VATI";
+
+  const monthlyCollectionDay =
+    loan.collectionDay != null && loan.collectionDay >= 1 && loan.collectionDay <= 31
+      ? loan.collectionDay
+      : loan.startDate.getUTCDate();
+
+  const weeklyWeekdayIndex =
+    loan.collectionDay != null && loan.collectionDay >= 0 && loan.collectionDay <= 6
+      ? loan.collectionDay
+      : loan.startDate.getUTCDay();
+  const weeklyFrequencyLabel = `Weekly (Every ${WEEKDAY_NAMES[weeklyWeekdayIndex] ?? "Monday"})`;
+
+  const runVatiFrequency: "DAILY" | "WEEKLY" | "MONTHLY" =
+    loan.frequency === "DAILY" || loan.frequency === "WEEKLY" || loan.frequency === "MONTHLY"
+      ? loan.frequency
+      : "WEEKLY";
+  const runVatiRateUnit =
+    runVatiFrequency === "DAILY" ? "/ day" : runVatiFrequency === "MONTHLY" ? "/ month" : "/ week";
+  const runVatiFrequencyLabel =
+    runVatiFrequency === "DAILY"
+      ? "Daily"
+      : runVatiFrequency === "MONTHLY"
+      ? `Monthly (Day ${monthlyCollectionDay})`
+      : weeklyFrequencyLabel;
+
+  const weeklyRatePrincipal =
+    (loan.interestType ?? "FLAT_SIMPLE") === "REDUCING_BALANCE" && Number(stats.outstandingPrincipal) > 0
+      ? stats.outstandingPrincipal
+      : loan.nominalAmount.toString();
+  const weeklyVattiAmount = isRunVati
+    ? calculateWeeklyInterest({
+        principal: weeklyRatePrincipal,
+        rate: loan.interestRate?.toString() ?? "0",
+        method: loan.interestType ?? "FLAT_SIMPLE",
+      })
+    : null;
+  const fourWeekTotal = weeklyVattiAmount ? money(D(weeklyVattiAmount).times(4)) : null;
+  const thirtyDayTotal = weeklyVattiAmount ? money(D(weeklyVattiAmount).times(30)) : null;
 
   const statementMessage = buildStatementWhatsAppMessage({
     businessName: settings.businessName,
@@ -108,7 +150,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
             ? `Loan No: ${loan.reference} · ${customer.mobile} · ${FREQUENCY_LABELS[loan.frequency]} schedule`
             : isMonthlyVatti
             ? `Loan No: ${loan.reference} · ${customer.mobile} · ${loan.interestRate}% / month`
-            : `Loan No: ${loan.reference} · ${customer.mobile} · ${loan.interestRate}% / week`
+            : `Loan No: ${loan.reference} · ${customer.mobile} · ${loan.interestRate}% ${runVatiRateUnit}`
         }
         actions={
           <>
@@ -118,6 +160,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 loanReference={loan.reference}
                 customerName={customer.fullName}
                 category={loan.category}
+                frequency={loan.frequency}
                 outstanding={stats.outstanding}
                 installmentAmount={loan.installmentAmount ? loan.installmentAmount.toString() : "0"}
                 principalOutstanding={stats.outstandingPrincipal}
@@ -125,6 +168,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 nextDueDate={stats.nextDueDate ? formatDateISO(stats.nextDueDate) : null}
                 nextDueAmount={stats.nextDueAmount}
                 nextDueSequence={stats.nextDueSequence}
+                weeklyScheduledInterest={weeklyVattiAmount}
                 nowInput={indiaDateTimeInputNow()}
                 loanStatus={loan.status}
               />
@@ -173,38 +217,38 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-x-5 gap-y-3 text-sm">
             <div>
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Original loan amount</p>
-              <p className="num mt-0.5 font-semibold">{formatINR(loan.nominalAmount)}</p>
+              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Original loan amount</p>
+              <div className="mt-0.5"><CurrencyDisplay amount={loan.nominalAmount} size="md" /></div>
             </div>
             {Number(loan.deductionAmount) > 0 ? (
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Deduction / Net given</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Deduction / Net given</p>
                 <p className="num mt-0.5 font-medium">
-                  {formatINR(loan.deductionAmount)} · <span className="text-foreground">{formatINR(loan.netDisbursed)}</span>
+                  {formatINR(loan.deductionAmount)} · <CurrencyDisplay amount={loan.netDisbursed} size="sm" />
                 </p>
               </div>
             ) : (
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Cash disbursed</p>
-                <p className="num mt-0.5 font-medium">{formatINR(loan.netDisbursed)}</p>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cash disbursed</p>
+                <div className="mt-0.5"><CurrencyDisplay amount={loan.netDisbursed} size="md" /></div>
               </div>
             )}
 
             {isThavanai ? (
               <>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Installment amount</p>
-                  <p className="num mt-0.5 font-semibold">{formatINR(loan.installmentAmount)}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Installment amount</p>
+                  <div className="mt-0.5"><CurrencyDisplay amount={loan.installmentAmount} size="md" /></div>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Payment frequency</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Payment frequency</p>
                   <p className="mt-0.5 font-medium">
                     {FREQUENCY_LABELS[loan.frequency]} · {loan.installmentCount} installments
                   </p>
                 </div>
                 <div>
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Total repayment amount</p>
-                  <p className="num mt-0.5 font-semibold">{formatINR(loan.totalRepayment)}</p>
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total repayment amount</p>
+                  <div className="mt-0.5"><CurrencyDisplay amount={loan.totalRepayment} size="md" /></div>
                 </div>
               </>
             ) : (
@@ -212,8 +256,17 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 <div>
                   <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interest rate</p>
                   <p className="num mt-0.5 font-semibold">
-                    {loan.interestRate?.toString()}% {isMonthlyVatti ? "/ month" : "/ week"}
+                    {loan.interestRate?.toString()}% {isMonthlyVatti ? "/ month" : runVatiRateUnit}
                   </p>
+                  {isRunVati && weeklyVattiAmount ? (
+                    <p className="num mt-0.5 text-xs text-muted-foreground">
+                      {runVatiFrequency === "DAILY" && thirtyDayTotal
+                        ? `Daily Vatti: ${formatINR(weeklyVattiAmount)} · 30-Day Total: ${formatINR(thirtyDayTotal)}`
+                        : runVatiFrequency === "WEEKLY" && fourWeekTotal
+                        ? `Weekly Vatti: ${formatINR(weeklyVattiAmount)} · 4-Week Total: ${formatINR(fourWeekTotal)}`
+                        : `Monthly Vatti: ${formatINR(weeklyVattiAmount)}`}
+                    </p>
+                  ) : null}
                 </div>
                 <div>
                   <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interest method</p>
@@ -224,7 +277,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 <div>
                   <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Payment frequency</p>
                   <p className="mt-0.5 font-medium">
-                    {isMonthlyVatti ? `Monthly (Day ${loan.collectionDay ?? 1})` : `Weekly (Day ${loan.collectionDay ?? 1})`}
+                    {isMonthlyVatti ? `Monthly (Day ${monthlyCollectionDay})` : runVatiFrequencyLabel}
                   </p>
                 </div>
               </>
@@ -260,54 +313,63 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           </CardHeader>
           <CardContent className="space-y-4 text-sm">
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="rounded-lg bg-muted/45 p-3">
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+              <div className="rounded-lg border border-border border-l-[3px] border-l-[#051F20] bg-[#DAF1DE]/35 p-3 dark:border-l-[#DAF1DE] dark:bg-[#163832]/60">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
                   {isThavanai ? "Total to collect" : "Principal + Accrued"}
                 </p>
-                <p className="num mt-0.5 text-base font-semibold">
-                  {formatINR(isThavanai ? loan.totalRepayment : Number(loan.nominalAmount) + Number(stats.interestAccrued))}
-                </p>
+                <div className="mt-1">
+                  <CurrencyDisplay
+                    amount={isThavanai ? loan.totalRepayment : Number(loan.nominalAmount) + Number(stats.interestAccrued)}
+                    size="md"
+                  />
+                </div>
               </div>
-              <div className="rounded-lg bg-muted/45 p-3">
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Total collected</p>
-                <p className="num mt-0.5 text-base font-semibold text-emerald-700 dark:text-emerald-400">
-                  {formatINR(stats.collected)}
-                </p>
+              <div className="rounded-lg border border-border border-l-[3px] border-l-[#235347] bg-[#DAF1DE]/65 p-3 dark:border-l-[#8EB69B] dark:bg-[#163832]">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Total collected</p>
+                <div className="mt-1">
+                  <CurrencyDisplay amount={stats.collected} tone="emerald" size="md" />
+                </div>
                 {!isThavanai ? (
-                  <p className="num text-[10px] text-muted-foreground">
+                  <p className="num mt-1 text-[10px] text-[#4A6B5D] dark:text-[#8EB69B]">
                     Prin: {formatINR(stats.principalPaid)} · Int: {formatINR(stats.interestPaid)}
                   </p>
                 ) : null}
               </div>
-              <div className="col-span-2 rounded-lg border border-primary/25 bg-accent/60 p-3 sm:col-span-1">
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Remaining balance</p>
-                <p className="num mt-0.5 text-lg font-bold text-primary">{formatINR(stats.outstanding)}</p>
+              <div className="col-span-2 rounded-lg border border-border border-l-[3px] border-l-amber-600 bg-amber-50/70 p-3 dark:bg-amber-950/30 sm:col-span-1">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Remaining balance</p>
+                <div className="mt-1">
+                  <CurrencyDisplay amount={stats.outstanding} tone="gold" size="lg" />
+                </div>
                 {!isThavanai ? (
-                  <p className="num text-[10px] text-muted-foreground">
+                  <p className="num mt-1 text-[10px] text-[#4A6B5D] dark:text-[#8EB69B]">
                     Prin: {formatINR(stats.outstandingPrincipal)} · Int: {formatINR(stats.interestPending)}
                   </p>
                 ) : null}
               </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-3 border-t border-border pt-3 text-xs">
+            <div className="grid grid-cols-3 gap-3 border-t border-[#D3E6D8]/60 pt-3 text-xs dark:border-[#163832]">
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
                   Paid {isThavanai ? "installments" : "cycles"}
                 </p>
                 <p className="num mt-0.5 text-sm font-semibold">{stats.paidInstallments}</p>
               </div>
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
                   Pending {isThavanai ? "installments" : "cycles"}
                 </p>
                 <p className="num mt-0.5 text-sm font-semibold">{pendingInstallmentCount}</p>
               </div>
               <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Overdue amount</p>
-                <p className={`num mt-0.5 text-sm font-semibold ${stats.overdueCount > 0 ? "text-rose-600 dark:text-rose-400" : ""}`}>
-                  {formatINR(stats.overdueAmount)}
-                </p>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Overdue amount</p>
+                <div className="mt-0.5">
+                  <CurrencyDisplay
+                    amount={stats.overdueAmount}
+                    tone={stats.overdueCount > 0 ? "rose" : "default"}
+                    size="sm"
+                  />
+                </div>
               </div>
             </div>
 
@@ -322,8 +384,8 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                     : "No pending dues"}
                 </span>
               </div>
-              <div className="mt-1.5 h-2 overflow-hidden rounded-full bg-muted">
-                <div className="h-full rounded-full bg-primary transition-all" style={{ width: `${progress}%` }} />
+              <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[#DAF1DE] dark:bg-[#163832]">
+                <div className="h-full rounded-full bg-[#235347] transition-all dark:bg-[#8EB69B]" style={{ width: `${progress}%` }} />
               </div>
             </div>
           </CardContent>
@@ -383,7 +445,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Interest cycle schedule</CardTitle>
             <p className="text-xs text-muted-foreground">
-              {isMonthlyVatti ? "Monthly" : "Weekly"} interest cycles. Payments allocate to the oldest unpaid cycles first.
+              {isMonthlyVatti ? "Monthly" : FREQUENCY_LABELS[runVatiFrequency] ?? "Weekly"} interest cycles. Payments allocate to the oldest unpaid cycles first.
             </p>
           </CardHeader>
           <CardContent>
@@ -471,8 +533,12 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                         {payment.notes ? <p className="max-w-[160px] truncate text-[10px] text-muted-foreground">{payment.notes}</p> : null}
                       </td>
                       <td className="px-2 py-2 text-xs">{formatDateTimeIndia(payment.paidAt)}</td>
-                      <td className={`num px-2 py-2 text-right font-semibold ${payment.status === "VOIDED" ? "line-through" : ""}`}>
-                        {formatINR(payment.amount)}
+                      <td className="px-2 py-2 text-right">
+                        <CurrencyDisplay
+                          amount={payment.amount}
+                          size="sm"
+                          strikethrough={payment.status === "VOIDED"}
+                        />
                       </td>
                       <td className="px-2 py-2 text-xs">
                         {isThavanai ? (

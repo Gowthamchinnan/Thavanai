@@ -1,9 +1,20 @@
 import Link from "next/link";
-import { ArrowRight, CalendarClock, CheckCircle2 } from "lucide-react";
+import {
+  ArrowRight,
+  CalendarClock,
+  CheckCircle2,
+  Coins,
+  Hourglass,
+  Landmark,
+  Percent,
+  ReceiptIndianRupee,
+  TriangleAlert,
+} from "lucide-react";
 import type { DashboardData } from "@/lib/services/dashboard";
 import { DEFAULT_LOAN_CATEGORY_PERMISSIONS, type LoanCategoryPermissions } from "@/lib/loan-permissions";
-import { formatINR } from "@/lib/money";
+import { percent } from "@/lib/money";
 import { Button } from "@/components/ui/button";
+import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES, PAYMENT_MODE_LABELS } from "@/lib/constants";
 
 export function DashboardView({
@@ -26,143 +37,257 @@ export function DashboardView({
         ? "md:grid-cols-2"
         : "md:grid-cols-3";
 
+  const totalBookValue = Number(overall.activeCollected) + Number(overall.outstandingReceivables);
+  const collectionProgress = totalBookValue > 0 ? Math.min(100, percent(overall.activeCollected, totalBookValue)) : 0;
+
   return (
     <div className="space-y-6">
-      {/* Main Collection Overview */}
-      <section aria-label="Main collection overview" className="grid gap-3 sm:grid-cols-3">
+      {/* 4-Card KPI Overview */}
+      <section aria-label="Main collection overview" className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
+        {/* Total Disbursed - Forest Obsidian / Mint Pearl */}
+        <Link
+          href="/loans"
+          className="card-surface group flex flex-col justify-between border-l-[3px] border-l-[#051F20] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:border-l-[#DAF1DE] dark:hover:border-[#235347] sm:p-4"
+        >
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              Total Disbursed
+            </span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE]/70 text-[#051F20] dark:bg-[#163832] dark:text-[#DAF1DE]">
+              <Landmark className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-2.5">
+            <CurrencyDisplay amount={overall.cashDisbursed} size="xl" />
+          </div>
+          <div className="mt-2.5 border-t border-[#D3E6D8]/60 pt-2 text-[11px] text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B]">
+            <span className="num font-semibold text-[#051F20] dark:text-[#DAF1DE]">{overall.activeLoans}</span> active ·{" "}
+            <span className="num font-semibold text-[#051F20] dark:text-[#DAF1DE]">{overall.totalCustomers}</span> customers
+          </div>
+        </Link>
+
+        {/* Total Collected - Rich Pine Emerald */}
         <Link
           href="/collections/today"
-          className="group flex flex-col justify-between rounded-xl border border-border bg-card p-4 transition-colors hover:bg-muted/30 sm:p-5"
+          className="card-surface group flex flex-col justify-between border-l-[3px] border-l-[#235347] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:border-l-[#8EB69B] dark:hover:border-[#235347] sm:p-4"
         >
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-foreground/85">Today&apos;s Collection</p>
-              <p className="text-[11px] text-muted-foreground">Innaiku Vasool</p>
-            </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              Total Collected
+            </span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]">
+              <ReceiptIndianRupee className="h-4 w-4" />
+            </span>
           </div>
-          <div className="mt-3">
-            <p className="num text-2xl font-bold tracking-tight text-foreground">{formatINR(overall.todayCollection)}</p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              Week: {formatINR(overall.weekCollection)} · Month: {formatINR(overall.monthCollection)}
-            </p>
+          <div className="mt-2.5">
+            <CurrencyDisplay amount={overall.activeCollected} tone="emerald" size="xl" />
+          </div>
+          <div className="mt-2.5 space-y-1.5 border-t border-[#D3E6D8]/60 pt-2 dark:border-[#163832]">
+            <div className="flex flex-wrap items-center justify-between gap-1 text-[11px] text-[#4A6B5D] dark:text-[#8EB69B]">
+              <span>
+                Today:{" "}
+                <CurrencyDisplay amount={overall.todayCollection} tone="emerald" size="xs" showDecimals={false} />
+              </span>
+              <span className="num font-semibold">{collectionProgress}%</span>
+            </div>
+            <div className="h-1 w-full overflow-hidden rounded-full bg-[#DAF1DE] dark:bg-[#163832]">
+              <div
+                className="h-full rounded-full bg-[#235347] transition-all dark:bg-[#8EB69B]"
+                style={{ width: `${collectionProgress}%` }}
+              />
+            </div>
           </div>
         </Link>
 
+        {/* Pending Balance - Semantic Amber */}
         <Link
           href="/loans?status=ACTIVE"
-          className="group flex flex-col justify-between rounded-xl border border-primary/25 bg-accent/45 p-4 transition-colors hover:bg-accent/70 sm:p-5"
+          className="card-surface group flex flex-col justify-between border-l-[3px] border-l-amber-600 p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347] sm:p-4"
         >
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-foreground/90">Total Pending Amount</p>
-              <p className="text-[11px] text-muted-foreground">Innum Vasool Aaganum</p>
-            </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-primary/70 transition-transform group-hover:translate-x-0.5" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              Pending Balance
+            </span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
+              <Hourglass className="h-4 w-4" />
+            </span>
           </div>
-          <div className="mt-3">
-            <p className="num text-2xl font-bold tracking-tight text-primary">{formatINR(overall.outstandingReceivables)}</p>
-            <p className="mt-1 text-[11px] text-muted-foreground">Amount left across active loans</p>
+          <div className="mt-2.5">
+            <CurrencyDisplay amount={overall.outstandingReceivables} tone="gold" size="xl" />
+          </div>
+          <div className="mt-2.5 flex flex-wrap items-center gap-x-2 border-t border-[#D3E6D8]/60 pt-2 text-[11px] text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B]">
+            <span>
+              Wk: <CurrencyDisplay amount={overall.weekCollection} size="xs" showDecimals={false} />
+            </span>
+            <span>·</span>
+            <span>
+              Mo: <CurrencyDisplay amount={overall.monthCollection} size="xs" showDecimals={false} />
+            </span>
           </div>
         </Link>
 
+        {/* Overdue Amount - Semantic Rose */}
         <Link
           href="/collections/overdue"
-          className={`group flex flex-col justify-between rounded-xl border p-4 transition-colors sm:p-5 ${
-            hasOverdue
-              ? "border-rose-200 bg-rose-50/70 hover:bg-rose-100/70 dark:border-rose-900 dark:bg-rose-950/30"
-              : "border-border bg-card hover:bg-muted/30"
-          }`}
+          className="card-surface group flex flex-col justify-between border-l-[3px] border-l-rose-700 p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347] sm:p-4"
         >
           <div className="flex items-start justify-between gap-2">
-            <div>
-              <p className="text-xs font-medium text-foreground/85">Overdue Amount</p>
-              <p className="text-[11px] text-muted-foreground">Due Thaandina Thogai</p>
-            </div>
-            <ArrowRight className="h-4 w-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-0.5" />
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              Overdue Amount
+            </span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400">
+              <TriangleAlert className="h-4 w-4" />
+            </span>
           </div>
-          <div className="mt-3">
-            <p className={`num text-2xl font-bold tracking-tight ${hasOverdue ? "text-rose-700 dark:text-rose-300" : "text-foreground"}`}>
-              {formatINR(overall.overdueAmount)}
-            </p>
-            <p className="mt-1 text-[11px] text-muted-foreground">
-              {hasOverdue ? "Tap to view overdue accounts" : "All accounts up to date"}
-            </p>
+          <div className="mt-2.5">
+            <CurrencyDisplay
+              amount={overall.overdueAmount}
+              tone={hasOverdue ? "rose" : "default"}
+              size="xl"
+            />
+          </div>
+          <div className="mt-2.5 border-t border-[#D3E6D8]/60 pt-2 text-[11px] text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B]">
+            {hasOverdue ? (
+              <span className="font-semibold text-[#BE123C] dark:text-rose-400">Review overdue accounts →</span>
+            ) : (
+              <span>All accounts up to date</span>
+            )}
           </div>
         </Link>
-      </section>
-
-      {/* Compact Portfolio Overview */}
-      <section
-        aria-label="Portfolio overview"
-        className="grid grid-cols-1 divide-y divide-border rounded-xl border border-border bg-card sm:grid-cols-3 sm:divide-x sm:divide-y-0"
-      >
-        <div className="px-4 py-3.5 sm:px-5">
-          <p className="text-xs font-medium text-muted-foreground">Total Customers</p>
-          <p className="text-[11px] text-muted-foreground/80">Motha Customers</p>
-          <p className="num mt-1 text-lg font-semibold text-foreground">{overall.totalCustomers}</p>
-        </div>
-        <div className="px-4 py-3.5 sm:px-5">
-          <p className="text-xs font-medium text-muted-foreground">Active Loans</p>
-          <p className="text-[11px] text-muted-foreground/80">Ippo Running-la Irukkura Loans</p>
-          <p className="num mt-1 text-lg font-semibold text-foreground">{overall.activeLoans}</p>
-        </div>
-        <div className="px-4 py-3.5 sm:px-5">
-          <p className="text-xs font-medium text-muted-foreground">Total Received</p>
-          <p className="text-[11px] text-muted-foreground/80">Ippo Varai Vasool Aanathu</p>
-          <p className="num mt-1 text-lg font-semibold text-emerald-700 dark:text-emerald-400">
-            {formatINR(overall.activeCollected)}
-          </p>
-          <p className="num mt-0.5 text-[11px] text-muted-foreground">Total Given: {formatINR(overall.cashDisbursed)}</p>
-        </div>
       </section>
 
       {/* Loan Category Overview */}
-      <section aria-label="Loan categories" className="space-y-2.5">
+      <section aria-label="Loan categories" className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold tracking-tight text-foreground">Loan Categories</h2>
-          <Link href="/loans" className="text-xs font-medium text-primary hover:underline">
+          <h2 className="text-sm font-semibold tracking-tight text-[#051F20] dark:text-[#DAF1DE]">
+            Loan Categories
+          </h2>
+          <Link
+            href="/loans"
+            className="text-xs font-semibold text-[#235347] hover:underline dark:text-[#8EB69B]"
+          >
             View all loans →
           </Link>
         </div>
 
-        <div className={`grid grid-cols-1 divide-y divide-border rounded-xl border border-border bg-card ${categoryGridCols} md:divide-x md:divide-y-0`}>
+        <div className={`grid grid-cols-1 gap-3 ${categoryGridCols}`}>
           {showThavanai ? (
-            <Link href="/loans?category=THAVANAI" className="block p-4 transition-colors hover:bg-muted/30">
+            <Link
+              href="/loans?category=THAVANAI"
+              className="card-surface block p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347]"
+            >
               <div className="flex items-center justify-between gap-2">
-                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${LOAN_CATEGORY_TONES.THAVANAI}`}>
-                  Thavanai
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#DAF1DE]">
+                    <ReceiptIndianRupee className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Thavanai</p>
+                    <p className="text-[11px] text-[#4A6B5D] dark:text-[#8EB69B]">Installments</p>
+                  </div>
+                </div>
+                <span className="num rounded-full border border-[#8EB69B]/60 bg-[#DAF1DE] px-2.5 py-0.5 text-[11px] font-semibold text-[#235347] dark:border-[#235347] dark:bg-[#163832] dark:text-[#DAF1DE]">
+                  {thavanai.totalLoans} active
                 </span>
-                <span className="num text-xs text-muted-foreground">{thavanai.totalLoans} active</span>
               </div>
-              <p className="mt-2.5 text-[11px] text-muted-foreground">Amount Left · Installments</p>
-              <p className="num mt-0.5 text-lg font-semibold text-foreground">{formatINR(thavanai.remainingBalance)}</p>
+              <div className="mt-3.5 grid grid-cols-2 gap-3 border-t border-[#D3E6D8]/60 pt-3 dark:border-[#163832]">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                    Amount Left
+                  </p>
+                  <div className="mt-0.5">
+                    <CurrencyDisplay amount={thavanai.remainingBalance} size="md" />
+                  </div>
+                </div>
+                <div className="border-l border-[#D3E6D8]/60 pl-3 dark:border-[#163832]">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                    Period Collection
+                  </p>
+                  <div className="mt-0.5">
+                    <CurrencyDisplay amount={thavanai.todayInstallmentsAmount} tone="emerald" size="md" />
+                  </div>
+                </div>
+              </div>
             </Link>
           ) : null}
 
           {showMonthlyVatti ? (
-            <Link href="/loans?category=MONTHLY_VATTI" className="block p-4 transition-colors hover:bg-muted/30">
+            <Link
+              href="/loans?category=MONTHLY_VATTI"
+              className="card-surface block p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347]"
+            >
               <div className="flex items-center justify-between gap-2">
-                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${LOAN_CATEGORY_TONES.MONTHLY_VATTI}`}>
-                  Vatti
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#EEF7F0] text-[#163832] dark:bg-[#163832] dark:text-[#8EB69B]">
+                    <Percent className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Vatti</p>
+                    <p className="text-[11px] text-[#4A6B5D] dark:text-[#8EB69B]">Monthly interest</p>
+                  </div>
+                </div>
+                <span className="num rounded-full border border-[#8EB69B]/55 bg-[#EEF7F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#163832] dark:border-[#235347] dark:bg-[#0B2B26] dark:text-[#8EB69B]">
+                  {monthlyVatti.activeLoans} active
                 </span>
-                <span className="num text-xs text-muted-foreground">{monthlyVatti.activeLoans} active</span>
               </div>
-              <p className="mt-2.5 text-[11px] text-muted-foreground">Amount Left · Monthly interest</p>
-              <p className="num mt-0.5 text-lg font-semibold text-foreground">{formatINR(monthlyVatti.totalOutstanding)}</p>
+              <div className="mt-3.5 grid grid-cols-2 gap-3 border-t border-[#D3E6D8]/60 pt-3 dark:border-[#163832]">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                    Amount Left
+                  </p>
+                  <div className="mt-0.5">
+                    <CurrencyDisplay amount={monthlyVatti.totalOutstanding} size="md" />
+                  </div>
+                </div>
+                <div className="border-l border-[#D3E6D8]/60 pl-3 dark:border-[#163832]">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                    Period Collection
+                  </p>
+                  <div className="mt-0.5">
+                    <CurrencyDisplay amount={monthlyVatti.monthCollections} tone="emerald" size="md" />
+                  </div>
+                </div>
+              </div>
             </Link>
           ) : null}
 
           {showRunVati ? (
-            <Link href="/loans?category=WEEKLY_RUN_VATI" className="block p-4 transition-colors hover:bg-muted/30">
+            <Link
+              href="/loans?category=WEEKLY_RUN_VATI"
+              className="card-surface block p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347]"
+            >
               <div className="flex items-center justify-between gap-2">
-                <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-medium ${LOAN_CATEGORY_TONES.WEEKLY_RUN_VATI}`}>
-                  Run Vati
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#FFFBEB] text-[#B45309] dark:bg-amber-950/50 dark:text-amber-400">
+                    <Coins className="h-4 w-4" />
+                  </span>
+                  <div>
+                    <p className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Run Vati</p>
+                    <p className="text-[11px] text-[#4A6B5D] dark:text-[#8EB69B]">Daily / Weekly / Monthly</p>
+                  </div>
+                </div>
+                <span className="num rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-0.5 text-[11px] font-semibold text-[#B45309] dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-400">
+                  {runVati.activeLoans} active
                 </span>
-                <span className="num text-xs text-muted-foreground">{runVati.activeLoans} active</span>
               </div>
-              <p className="mt-2.5 text-[11px] text-muted-foreground">Amount Left · Weekly interest</p>
-              <p className="num mt-0.5 text-lg font-semibold text-foreground">{formatINR(runVati.totalOutstanding)}</p>
+              <div className="mt-3.5 grid grid-cols-2 gap-3 border-t border-[#D3E6D8]/60 pt-3 dark:border-[#163832]">
+                <div>
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                    Amount Left
+                  </p>
+                  <div className="mt-0.5">
+                    <CurrencyDisplay amount={runVati.totalOutstanding} size="md" />
+                  </div>
+                </div>
+                <div className="border-l border-[#D3E6D8]/60 pl-3 dark:border-[#163832]">
+                  <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                    Period Collection
+                  </p>
+                  <div className="mt-0.5">
+                    <CurrencyDisplay amount={runVati.weekCollections} tone="emerald" size="md" />
+                  </div>
+                </div>
+              </div>
             </Link>
           ) : null}
         </div>
@@ -170,11 +295,11 @@ export function DashboardView({
 
       {/* Due Today & Recent Collections */}
       <section className="grid gap-4 lg:grid-cols-2">
-        <div className="rounded-xl border border-border bg-card">
+        <div className="card-surface">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <div>
-              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-foreground">
-                <CalendarClock className="h-4 w-4 text-primary" /> Due Today
+              <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+                <CalendarClock className="h-4 w-4 text-[#235347] dark:text-[#8EB69B]" /> Due Today
               </h2>
               <p className="text-[11px] text-muted-foreground">Innaiku Kattanum</p>
             </div>
@@ -187,7 +312,7 @@ export function DashboardView({
           <div className="px-4 py-2">
             {dueToday.length === 0 ? (
               <div className="flex flex-col items-center justify-center py-8 text-center text-xs text-muted-foreground">
-                <CheckCircle2 className="mb-2 h-7 w-7 text-emerald-500/80" />
+                <CheckCircle2 className="mb-2 h-7 w-7 text-[#235347]/80 dark:text-[#8EB69B]/80" />
                 <p className="text-sm font-medium text-foreground">All clear for today</p>
                 <p className="mt-0.5">No collections scheduled for today.</p>
               </div>
@@ -200,7 +325,7 @@ export function DashboardView({
                         <Link href={`/loans/${item.loan.id}`} className="truncate font-semibold text-foreground hover:underline">
                           {item.customer.fullName}
                         </Link>
-                        <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] ${LOAN_CATEGORY_TONES[item.category]}`}>
+                        <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${LOAN_CATEGORY_TONES[item.category]}`}>
                           {LOAN_CATEGORY_LABELS[item.category]}
                         </span>
                       </div>
@@ -209,8 +334,13 @@ export function DashboardView({
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <p className="num font-semibold text-primary">{formatINR(item.outstanding)}</p>
-                      <Link href={`/loans/${item.loan.id}?pay=1`} className="text-[11px] font-medium text-primary hover:underline">
+                      <div>
+                        <CurrencyDisplay amount={item.outstanding} size="sm" tone="indigo" />
+                      </div>
+                      <Link
+                        href={`/loans/${item.loan.id}?pay=1`}
+                        className="text-[11px] font-semibold text-[#235347] hover:underline dark:text-[#8EB69B]"
+                      >
                         Pay →
                       </Link>
                     </div>
@@ -221,10 +351,10 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="rounded-xl border border-border bg-card">
+        <div className="card-surface">
           <div className="flex items-center justify-between border-b border-border px-4 py-3">
             <div>
-              <h2 className="text-sm font-semibold text-foreground">Recent Collections</h2>
+              <h2 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Recent Collections</h2>
               <p className="text-[11px] text-muted-foreground">Samibathiya Vasool</p>
             </div>
             <Button asChild variant="ghost" size="sm">
@@ -249,7 +379,9 @@ export function DashboardView({
                       </p>
                     </div>
                     <div className="shrink-0 text-right">
-                      <p className="num font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(p.amount)}</p>
+                      <div>
+                        <CurrencyDisplay amount={p.amount} size="sm" tone="emerald" />
+                      </div>
                       <p className="text-[10px] text-muted-foreground">{PAYMENT_MODE_LABELS[p.mode] ?? p.mode}</p>
                     </div>
                   </div>

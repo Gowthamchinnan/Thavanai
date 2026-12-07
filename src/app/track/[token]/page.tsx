@@ -3,17 +3,51 @@ import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { ShieldOff } from "lucide-react";
 import { BrandLogo } from "@/components/shared/brand-logo";
+import { isValidDemoSessionId } from "@/lib/demo/demo-engine";
 import { clientIpFromHeaders } from "@/lib/rate-limit";
 import { isTrackingRateLimited, recordInvalidTrackingAttempt } from "@/lib/tracking";
 import { getPublicCustomerTracking } from "@/lib/services/tracking";
 import { PublicTrackingView } from "@/components/tracking/public-tracking-view";
 import { Card } from "@/components/ui/card";
 
-const getCachedPublicTracking = cache(getPublicCustomerTracking);
+const getCachedPublicTracking = cache(async (token: string, demoSessionId?: string) =>
+  getPublicCustomerTracking(token, demoSessionId ? { demoSessionId } : undefined),
+);
 
-export async function generateMetadata({ params }: { params: Promise<{ token: string }> }): Promise<Metadata> {
-  const { token } = await params;
-  const result = await getCachedPublicTracking(token);
+async function resolveTrackingDemoSessionId(
+  searchParams?: Promise<{ demo?: string }>,
+): Promise<string | undefined> {
+  const sp = searchParams ? await searchParams : undefined;
+  const paramDemo = sp?.demo?.trim();
+  if (paramDemo && isValidDemoSessionId(paramDemo)) {
+    return paramDemo;
+  }
+
+  try {
+    const { auth } = await import("@/auth");
+    const session = await auth();
+    if (session?.user?.isDemo && session.user.demoSessionId && isValidDemoSessionId(session.user.demoSessionId)) {
+      return session.user.demoSessionId;
+    }
+  } catch {
+    // Public customer viewer without an active NextAuth session
+  }
+
+  return undefined;
+}
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams?: Promise<{ demo?: string }>;
+}): Promise<Metadata> {
+  const [{ token }, demoSessionId] = await Promise.all([
+    params,
+    resolveTrackingDemoSessionId(searchParams),
+  ]);
+  const result = await getCachedPublicTracking(token, demoSessionId);
   const titleText =
     result.ok && result.businessName ? `${result.businessName} – Payment Status` : "Loan Payment Status";
   return {
@@ -48,16 +82,21 @@ function UnavailableView({ rateLimited = false }: { rateLimited?: boolean }) {
 
 export default async function PublicTrackingPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ token: string }>;
+  searchParams?: Promise<{ demo?: string }>;
 }) {
   const ipAddress = clientIpFromHeaders(await headers());
   if (isTrackingRateLimited(ipAddress)) {
     return <UnavailableView rateLimited />;
   }
 
-  const { token } = await params;
-  const result = await getCachedPublicTracking(token);
+  const [{ token }, demoSessionId] = await Promise.all([
+    params,
+    resolveTrackingDemoSessionId(searchParams),
+  ]);
+  const result = await getCachedPublicTracking(token, demoSessionId);
 
   if (!result.ok) {
     recordInvalidTrackingAttempt(ipAddress);

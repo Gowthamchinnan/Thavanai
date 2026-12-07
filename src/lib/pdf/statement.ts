@@ -222,7 +222,10 @@ export async function buildStatementPdf(data: StatementPdfData, settings: AppSet
           ]
         : [
             { label: "Principal amount", value: formatINR(data.loan.nominalAmount) },
-            { label: "Interest percentage", value: `${data.loan.interestRate ?? "0"}% (${category === "MONTHLY_VATTI" ? "Monthly" : "Weekly"})` },
+            {
+              label: "Interest percentage",
+              value: `${data.loan.interestRate ?? "0"}% (${category === "MONTHLY_VATTI" ? "Monthly" : FREQUENCY_LABELS[data.loan.frequency] ?? "Weekly"})`,
+            },
             { label: "Calculation method", value: INTEREST_CALCULATION_METHOD_LABELS[data.loan.interestType ?? "FLAT_SIMPLE"] ?? data.loan.interestType ?? "Flat Simple" },
             { label: "Net cash disbursed", value: formatINR(data.loan.netDisbursed) },
             { label: "Principal repaid to date", value: formatINR(data.stats.principalPaid ?? "0.00") },
@@ -291,7 +294,9 @@ export async function buildStatementPdf(data: StatementPdfData, settings: AppSet
       });
     } else {
       doc.font("Heading").fontSize(10.5).fillColor(PDF_COLORS.ink).text(
-        category === "MONTHLY_VATTI" ? "Monthly interest schedule" : "Weekly interest schedule",
+        category === "MONTHLY_VATTI"
+          ? "Monthly interest schedule"
+          : `${FREQUENCY_LABELS[data.loan.frequency] ?? "Weekly"} interest schedule`,
         left,
         y,
       );

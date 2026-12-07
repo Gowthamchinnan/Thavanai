@@ -44,12 +44,14 @@ export function scheduleForLoanInput(input: LoanInput) {
     });
   }
   if (input.category === "WEEKLY_RUN_VATI") {
+    const freq = input.frequency ?? "WEEKLY";
     return buildWeeklyInterestSchedule({
       startDate: input.startDate,
       principal: input.nominalAmount,
       rate: input.interestRate || "0",
       method: input.interestType ?? "FLAT_SIMPLE",
-      collectionDay: input.collectionDay ? Number(input.collectionDay) : null,
+      frequency: freq,
+      collectionDay: freq === "DAILY" ? null : input.collectionDay ? Number(input.collectionDay) : null,
       maturityDate: input.maturityDate || null,
     });
   }
@@ -109,17 +111,33 @@ export async function createLoanInTransaction(
     if (!vattiSchedule.ok) throw new ServiceError(vattiSchedule.errors[0] ?? "The interest schedule is invalid.");
     installmentCount = vattiSchedule.rows.length;
   } else if (category === "WEEKLY_RUN_VATI") {
+    const runVatiFreq = input.frequency ?? "WEEKLY";
     runVatiSchedule = buildWeeklyInterestSchedule({
       startDate: input.startDate,
       principal: input.nominalAmount,
       rate: input.interestRate || "0",
       method: input.interestType ?? "FLAT_SIMPLE",
-      collectionDay: input.collectionDay ? Number(input.collectionDay) : null,
+      frequency: runVatiFreq,
+      collectionDay: runVatiFreq === "DAILY" ? null : input.collectionDay ? Number(input.collectionDay) : null,
       maturityDate: input.maturityDate || null,
     });
     if (!runVatiSchedule.ok) throw new ServiceError(runVatiSchedule.errors[0] ?? "The interest schedule is invalid.");
     installmentCount = runVatiSchedule.rows.length;
   }
+
+  const resolvedFrequency: LoanFrequency =
+    category === "THAVANAI"
+      ? (input.frequency ?? "WEEKLY")
+      : category === "WEEKLY_RUN_VATI"
+        ? (input.frequency ?? "WEEKLY")
+        : "MONTHLY";
+
+  const resolvedCollectionDay =
+    category === "WEEKLY_RUN_VATI" && resolvedFrequency === "DAILY"
+      ? null
+      : input.collectionDay
+        ? Number(input.collectionDay)
+        : null;
 
   const created = await tx.loan.create({
     data: {
@@ -132,13 +150,13 @@ export async function createLoanInTransaction(
       totalRepayment: money(nominal),
       installmentAmount: category === "THAVANAI" ? money(input.installmentAmount || "0") : "0.00",
       installmentCount,
-      frequency: category === "THAVANAI" ? input.frequency : category === "WEEKLY_RUN_VATI" ? "WEEKLY" : "MONTHLY",
+      frequency: resolvedFrequency,
       startDate: isoToUtcMidnight(input.startDate),
       firstDueDate: input.firstDueDate ? isoToUtcMidnight(input.firstDueDate) : null,
       disbursementDate: isoToUtcMidnight(input.disbursementDate || input.startDate),
       interestRate: input.interestRate ? D(input.interestRate).toFixed(3) : null,
       interestType: input.interestType ?? "FLAT_SIMPLE",
-      collectionDay: input.collectionDay ? Number(input.collectionDay) : null,
+      collectionDay: resolvedCollectionDay,
       maturityDate: input.maturityDate ? isoToUtcMidnight(input.maturityDate) : null,
       principalRepaymentArrangement: input.principalRepaymentArrangement?.trim() || null,
       unpaidInterestHandling: input.unpaidInterestHandling?.trim() || "PENDING_ACCUMULATION",
@@ -380,12 +398,14 @@ export async function activateLoan(id: string, adminId: string, ipAddress?: stri
       return updated;
     } else {
       // WEEKLY_RUN_VATI
+      const runVatiFreq = loan.frequency ?? "WEEKLY";
       const schedule = buildWeeklyInterestSchedule({
         startDate: loan.startDate.toISOString().slice(0, 10),
         principal: loan.nominalAmount.toString(),
         rate: loan.interestRate?.toString() || "0",
         method: loan.interestType ?? "FLAT_SIMPLE",
-        collectionDay: loan.collectionDay,
+        frequency: runVatiFreq,
+        collectionDay: runVatiFreq === "DAILY" ? null : loan.collectionDay,
         maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
       });
       if (!schedule.ok) throw new ServiceError(schedule.errors[0] ?? "The interest schedule is invalid.");
@@ -865,7 +885,8 @@ export async function updateLoan(
                         principal: money(loan.nominalAmount),
                         rate: loan.interestRate ? loan.interestRate.toString() : "0",
                         method: loan.interestType ?? "FLAT_SIMPLE",
-                        collectionDay: loan.collectionDay,
+                        frequency: loan.frequency ?? "WEEKLY",
+                        collectionDay: (loan.frequency ?? "WEEKLY") === "DAILY" ? null : loan.collectionDay,
                         maturityDate: null,
                         periodCount: existingPeriods.length,
                       });
@@ -1000,7 +1021,8 @@ export async function updateLoan(
               principal: money(nextNominal),
               rate: nextInterestRate,
               method: nextInterestType,
-              collectionDay: nextCollectionDay,
+              frequency: nextFrequency,
+              collectionDay: nextFrequency === "DAILY" ? null : nextCollectionDay,
               maturityDate: nextMaturity || null,
             });
             if (!runVatiSchedule.ok) {
@@ -1008,6 +1030,16 @@ export async function updateLoan(
             }
             nextInstallmentCount = runVatiSchedule.rows.length;
           }
+
+          const updatedFrequency: LoanFrequency =
+            loan.category === "THAVANAI"
+              ? nextFrequency
+              : loan.category === "WEEKLY_RUN_VATI"
+                ? nextFrequency
+                : "MONTHLY";
+
+          const updatedCollectionDay =
+            loan.category === "WEEKLY_RUN_VATI" && updatedFrequency === "DAILY" ? null : nextCollectionDay;
 
           const updated = await tx.loan.update({
             where: { id: loan.id },
@@ -1018,7 +1050,7 @@ export async function updateLoan(
               totalRepayment: money(nextNominal),
               installmentAmount: loan.category === "THAVANAI" ? money(nextInstallmentAmount) : "0.00",
               installmentCount: nextInstallmentCount,
-              frequency: loan.category === "THAVANAI" ? nextFrequency : loan.category === "WEEKLY_RUN_VATI" ? "WEEKLY" : "MONTHLY",
+              frequency: updatedFrequency,
               startDate: isoToUtcMidnight(nextStartDate),
               firstDueDate: loan.category === "THAVANAI" ? isoToUtcMidnight(nextFirstDue || nextStartDate) : null,
               disbursementDate: input.disbursementDate
@@ -1026,7 +1058,7 @@ export async function updateLoan(
                 : loan.disbursementDate,
               interestRate: nextInterestRate,
               interestType: nextInterestType,
-              collectionDay: nextCollectionDay,
+              collectionDay: updatedCollectionDay,
               maturityDate: nextMaturity ? isoToUtcMidnight(nextMaturity) : null,
               notes: input.notes !== undefined ? input.notes.trim() || null : loan.notes,
               terms: input.terms !== undefined ? input.terms.trim() || null : loan.terms,
@@ -1348,7 +1380,8 @@ export interface LoanListParams {
 }
 
 export async function listLoans(params: LoanListParams) {
-  await syncInstallmentStatuses();
+  const today = getIndiaTodayISO();
+  await syncInstallmentStatuses(today);
   const page = Math.max(1, params.page ?? 1);
   const pageSize = Math.min(100, Math.max(5, params.pageSize ?? 20));
   const where: Prisma.LoanWhereInput = {};
@@ -1365,7 +1398,7 @@ export async function listLoans(params: LoanListParams) {
     ];
   }
 
-  const [total, loans, sums, paymentsSum, statusGroups] = await Promise.all([
+  const [total, loans, sums, paymentsSum, statusGroups, allMatchingLoans] = await Promise.all([
     prisma.loan.count({ where }),
     prisma.loan.findMany({
       where,
@@ -1387,9 +1420,23 @@ export async function listLoans(params: LoanListParams) {
     prisma.loan.aggregate({ where, _sum: { totalRepayment: true, netDisbursed: true, nominalAmount: true } }),
     prisma.payment.aggregate({ where: { status: "POSTED", loan: where }, _sum: { amount: true } }),
     prisma.loan.groupBy({ by: ["status"], where, _count: { _all: true } }),
+    prisma.loan.findMany({
+      where,
+      select: {
+        id: true,
+        category: true,
+        status: true,
+        nominalAmount: true,
+        totalRepayment: true,
+        interestPeriods: {
+          where: { dueDate: { lte: isoToUtcMidnight(today) } },
+          select: { scheduledAmount: true },
+        },
+      },
+    }),
   ]);
 
-  const breakdowns = await paymentBreakdownByLoan(loans.map((l) => l.id));
+  const breakdowns = await paymentBreakdownByLoan(allMatchingLoans.map((l) => l.id));
 
   const items = loans.map((loan) => {
     const b = breakdowns.get(loan.id) ?? { totalAmount: "0.00", principalAmount: "0.00", interestAmount: "0.00" };
@@ -1404,11 +1451,14 @@ export async function listLoans(params: LoanListParams) {
       nextDueDate = next ? next.dueDate.toISOString().slice(0, 10) : null;
       nextDueAmount = next ? installmentOutstanding(next.scheduledAmount, next.paidAmount) : null;
     } else {
-      // Vatti or Run Vati
-      const principalRemaining = D(loan.nominalAmount).minus(D(b.principalAmount));
-      const accrued = sumMoney(loan.interestPeriods.map((p) => p.scheduledAmount));
-      const pendingInterest = accrued.minus(D(b.interestAmount));
-      const safePendingInterest = pendingInterest.lt(0) ? D(0) : pendingInterest;
+      // Vatti or Run Vati: remaining principal + accrued pending interest (dueDate <= today)
+      const principalRemaining = D(loan.nominalAmount).minus(D(b.principalAmount)).clamp(0, Infinity);
+      const accrued = sumMoney(
+        loan.interestPeriods
+          .filter((p) => p.dueDate.toISOString().slice(0, 10) <= today)
+          .map((p) => p.scheduledAmount),
+      );
+      const safePendingInterest = accrued.minus(D(b.interestAmount)).clamp(0, Infinity);
       outstanding = money(principalRemaining.plus(safePendingInterest));
 
       const nextPeriod = loan.interestPeriods.find((p) => D(p.paidAmount).lt(D(p.scheduledAmount)));
@@ -1449,6 +1499,24 @@ export async function listLoans(params: LoanListParams) {
   const statusCounts: Record<string, number> = {};
   for (const group of statusGroups) statusCounts[group.status] = group._count._all;
 
+  const totalOutstanding = money(
+    sumMoney(
+      allMatchingLoans.map((loan) => {
+        if (loan.status === "COMPLETED" || loan.status === "CANCELLED" || loan.status === "WRITTEN_OFF") {
+          return D(0);
+        }
+        const b = breakdowns.get(loan.id) ?? { totalAmount: "0.00", principalAmount: "0.00", interestAmount: "0.00" };
+        if (loan.category === "THAVANAI") {
+          return D(outstandingFrom(loan.totalRepayment, b.totalAmount));
+        }
+        const principalRemaining = D(loan.nominalAmount).minus(D(b.principalAmount)).clamp(0, Infinity);
+        const accrued = sumMoney(loan.interestPeriods.map((p) => p.scheduledAmount));
+        const pendingInterest = accrued.minus(D(b.interestAmount)).clamp(0, Infinity);
+        return principalRemaining.plus(pendingInterest);
+      }),
+    ),
+  );
+
   return {
     items,
     total,
@@ -1460,7 +1528,7 @@ export async function listLoans(params: LoanListParams) {
       totalDisbursed,
       totalNominal,
       totalCollected,
-      totalOutstanding: outstandingFrom(totalRepayment, totalCollected),
+      totalOutstanding,
       statusCounts,
     },
   };

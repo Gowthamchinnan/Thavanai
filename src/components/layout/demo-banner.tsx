@@ -15,7 +15,7 @@ export function DemoBanner() {
   };
 
   return (
-    <div className="relative z-40 w-full px-3 pt-3 sm:px-4 lg:pl-[calc(16rem+1rem)]">
+    <div className="relative z-40 w-full px-3 pt-3 sm:px-4 lg:pl-68">
       <div className="mx-auto flex w-full max-w-2xl flex-col items-center justify-between gap-3 rounded-2xl border border-amber-300/70 bg-linear-to-r from-amber-50 via-white to-amber-50 px-4 py-3 shadow-[0_8px_24px_-12px_rgba(180,83,9,0.35)] ring-1 ring-amber-500/10 sm:flex-row sm:gap-4 sm:px-5 dark:border-amber-800/60 dark:from-amber-950/50 dark:via-zinc-950 dark:to-amber-950/50 dark:ring-amber-400/10">
         <div className="flex min-w-0 items-center gap-3">
           <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-amber-400/50 bg-amber-500/15 text-amber-700 shadow-inner dark:border-amber-500/30 dark:text-amber-300">

@@ -377,6 +377,7 @@ export async function generateReport(
       const totalOutstanding = outstandingPrincipal.plus(pendingInterest);
       const overduePeriods = loan.interestPeriods.filter((p) => p.status === "OVERDUE");
       const overdueInterest = sumMoney(overduePeriods.map((p) => D(p.scheduledAmount).minus(D(p.paidAmount))));
+      const rateUnit = loan.frequency === "DAILY" ? "/ day" : loan.frequency === "MONTHLY" ? "/ mo" : "/ wk";
 
       return {
         reference: loan.reference,
@@ -384,8 +385,9 @@ export async function generateReport(
         code: loan.customer.code,
         mobile: loan.customer.mobile,
         status: LOAN_STATUS_LABELS[loan.status] ?? loan.status,
+        frequency: FREQUENCY_LABELS[loan.frequency] ?? loan.frequency,
         principal: money(loan.nominalAmount),
-        rate: `${loan.interestRate ?? "0"}% / wk`,
+        rate: `${loan.interestRate ?? "0"}% ${rateUnit}`,
         method: INTEREST_CALCULATION_METHOD_LABELS[loan.interestType ?? "FLAT_SIMPLE"] ?? loan.interestType,
         principalPaid: b.principalAmount,
         interestPaid: b.interestAmount,
@@ -401,15 +403,16 @@ export async function generateReport(
 
     return {
       name: "Run Vati Loans",
-      title: "Run Vati (Weekly Interest Loan) Report",
+      title: "Run Vati Loans Report",
       columns: [
         { header: "Reference", key: "reference", width: 16 },
         { header: "Customer", key: "customer", width: 22 },
         { header: "Code", key: "code", width: 12 },
         { header: "Mobile", key: "mobile", width: 14 },
         { header: "Status", key: "status", width: 12 },
+        { header: "Frequency", key: "frequency", width: 12 },
         { header: "Principal", key: "principal", width: 14, money: true },
-        { header: "Weekly Rate", key: "rate", width: 14 },
+        { header: "Rate", key: "rate", width: 14 },
         { header: "Method", key: "method", width: 24 },
         { header: "Principal Paid", key: "principalPaid", width: 14, money: true },
         { header: "Interest Paid", key: "interestPaid", width: 14, money: true },

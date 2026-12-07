@@ -19,6 +19,7 @@ export interface PaymentDialogProps {
   loanReference: string;
   customerName: string;
   category: string;
+  frequency?: string;
   outstanding: string;
   installmentAmount: string;
   principalOutstanding: string;
@@ -26,6 +27,7 @@ export interface PaymentDialogProps {
   nextDueDate: string | null;
   nextDueAmount: string | null;
   nextDueSequence: number | null;
+  weeklyScheduledInterest?: string | null;
   nowInput: string;
   loanStatus: string;
 }

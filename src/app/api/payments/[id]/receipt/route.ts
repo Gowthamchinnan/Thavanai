@@ -55,6 +55,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
         loan: {
           reference: loan.reference,
           category: loan.category,
+          frequency: loan.frequency,
           nominalAmount: money(loan.nominalAmount),
           deductionAmount: money(loan.deductionAmount),
           netDisbursed: money(loan.netDisbursed),

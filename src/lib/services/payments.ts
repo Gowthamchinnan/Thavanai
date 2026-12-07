@@ -5,10 +5,21 @@ import type { LoanCategory, PaymentMode, PaymentStatus } from "@prisma/client";
 import { D, money, sumMoney } from "@/lib/money";
 import { allocateToInstallments } from "@/lib/allocation";
 import { computeInstallmentStatus } from "@/lib/installments";
-import { allocateInterestToPeriods, computeInterestPeriodStatus, calculateMonthlyInterest } from "@/lib/vatti-engine";
-import { calculateWeeklyInterest } from "@/lib/run-vati-engine";
+import {
+  allocateInterestToPeriods,
+  buildMonthlyInterestSchedule,
+  computeInterestPeriodStatus,
+  calculateMonthlyInterest,
+} from "@/lib/vatti-engine";
+import { buildWeeklyInterestSchedule, calculateWeeklyInterest } from "@/lib/run-vati-engine";
 import { formatReceiptNumber, temporaryReference } from "@/lib/references";
-import { getIndiaTodayISO, indiaDayRangeUTC, indiaLocalInputToDate, isValidISODate } from "@/lib/dates";
+import {
+  getIndiaTodayISO,
+  indiaDayRangeUTC,
+  indiaLocalInputToDate,
+  isoToUtcMidnight,
+  isValidISODate,
+} from "@/lib/dates";
 import { writeAudit } from "@/lib/audit";
 import type { CorrectPaymentInput, PaymentInput } from "@/lib/validation";
 import { ServiceError } from "@/lib/services/loans";
@@ -202,13 +213,16 @@ async function postPaymentInTx(
       paidAmount: money(p.paidAmount),
     }));
 
-  const totalPendingInterest = sumMoney(openPeriods.map((p) => D(p.scheduledAmount).minus(D(p.paidAmount))));
+  const accruedOpenPeriods = openPeriods.filter((p) => p.dueDate <= today);
+  const accruedPendingInterest = sumMoney(
+    accruedOpenPeriods.map((p) => D(p.scheduledAmount).minus(D(p.paidAmount))),
+  );
 
   let principalPortion = D(0);
   let interestPortion = D(0);
 
   if (input.paymentType === "FULL_SETTLEMENT") {
-    interestPortion = totalPendingInterest;
+    interestPortion = accruedPendingInterest;
     principalPortion = currentRemainingPrincipal;
   } else if (input.paymentType === "INTEREST_ONLY") {
     interestPortion = amount;
@@ -230,15 +244,15 @@ async function postPaymentInTx(
     principalPortion = D(input.principalAmount);
     interestPortion = D(0);
   } else {
-    if (amount.eq(currentRemainingPrincipal.plus(totalPendingInterest))) {
-      interestPortion = totalPendingInterest;
+    if (amount.eq(currentRemainingPrincipal.plus(accruedPendingInterest))) {
+      interestPortion = accruedPendingInterest;
       principalPortion = currentRemainingPrincipal;
-    } else if (amount.lte(totalPendingInterest)) {
+    } else if (amount.lte(accruedPendingInterest)) {
       interestPortion = amount;
       principalPortion = D(0);
     } else {
-      interestPortion = totalPendingInterest;
-      principalPortion = amount.minus(totalPendingInterest);
+      interestPortion = accruedPendingInterest;
+      principalPortion = amount.minus(accruedPendingInterest);
     }
   }
 
@@ -256,8 +270,8 @@ async function postPaymentInTx(
     interestAllocationResults = allocation.allocations;
   }
 
-  const previousInterest = money(totalPendingInterest);
-  const newInterest = money(totalPendingInterest.minus(interestPortion).clamp(0, Infinity));
+  const previousInterest = money(accruedPendingInterest);
+  const newInterest = money(accruedPendingInterest.minus(interestPortion).clamp(0, Infinity));
 
   const payment = await tx.payment.create({
     data: {
@@ -332,6 +346,14 @@ async function postPaymentInTx(
   const isCompleted = newRemainingPrincipal.lte(0) && D(newInterest).lte(0);
   if (isCompleted) {
     await tx.loan.update({ where: { id: loan.id }, data: { status: "COMPLETED", closedAt: new Date() } });
+    // Remove remaining unaccrued unpaid future placeholder periods so settled loans have zero pending cycles
+    await tx.interestPeriod.deleteMany({
+      where: {
+        loanId: loan.id,
+        dueDate: { gt: isoToUtcMidnight(today) },
+        paidAmount: { lte: 0 },
+      },
+    });
   }
 
   if (!options.skipAudit) {
@@ -495,6 +517,64 @@ async function voidPaymentInTx(
 
     if (payment.loan.status === "COMPLETED") {
       await tx.loan.update({ where: { id: payment.loanId }, data: { status: "ACTIVE", closedAt: null } });
+
+      // Restore any unaccrued future placeholder periods that were removed on loan closure
+      const remainingPayments = await tx.payment.findMany({
+        where: { loanId: payment.loanId, status: "POSTED", id: { not: paymentId } },
+        select: { principalAmount: true },
+      });
+      const restoredPaidPrincipal = sumMoney(remainingPayments.map((p) => p.principalAmount));
+      const restoredRemainingPrincipal = D(payment.loan.nominalAmount).minus(restoredPaidPrincipal).clamp(0, Infinity);
+      const rate = payment.loan.interestRate?.toString() || "0";
+      const basePrincipalForFuture =
+        payment.loan.interestType === "REDUCING_BALANCE" ? restoredRemainingPrincipal : D(payment.loan.nominalAmount);
+
+      const expectedSchedule =
+        payment.loan.category === "MONTHLY_VATTI"
+          ? buildMonthlyInterestSchedule({
+              startDate: payment.loan.startDate.toISOString().slice(0, 10),
+              principal: money(basePrincipalForFuture),
+              rate,
+              method: payment.loan.interestType ?? "FLAT_SIMPLE",
+              collectionDay: payment.loan.collectionDay,
+              maturityDate: payment.loan.maturityDate ? payment.loan.maturityDate.toISOString().slice(0, 10) : null,
+              periodCount: payment.loan.installmentCount > 0 ? payment.loan.installmentCount : null,
+            })
+          : buildWeeklyInterestSchedule({
+              startDate: payment.loan.startDate.toISOString().slice(0, 10),
+              principal: money(basePrincipalForFuture),
+              rate,
+              method: payment.loan.interestType ?? "FLAT_SIMPLE",
+              frequency: payment.loan.frequency ?? "WEEKLY",
+              collectionDay: (payment.loan.frequency ?? "WEEKLY") === "DAILY" ? null : payment.loan.collectionDay,
+              maturityDate: payment.loan.maturityDate ? payment.loan.maturityDate.toISOString().slice(0, 10) : null,
+              periodCount: payment.loan.installmentCount > 0 ? payment.loan.installmentCount : null,
+            });
+
+      if (expectedSchedule.ok) {
+        const existingSeqs = new Set(payment.loan.interestPeriods.map((p) => p.sequence));
+        const missingRows = expectedSchedule.rows.filter((r) => !existingSeqs.has(r.sequence));
+        if (missingRows.length > 0) {
+          await tx.interestPeriod.createMany({
+            data: missingRows.map((row) => ({
+              loanId: payment.loanId,
+              sequence: row.sequence,
+              fromDate: isoToUtcMidnight(row.fromDate),
+              dueDate: isoToUtcMidnight(row.dueDate),
+              principalBase: row.principalBase,
+              interestRate: row.interestRate,
+              scheduledAmount: row.scheduledAmount,
+              paidAmount: "0.00",
+              status: computeInterestPeriodStatus({
+                dueDate: row.dueDate,
+                scheduledAmount: row.scheduledAmount,
+                paidAmount: "0",
+                today,
+              }),
+            })),
+          });
+        }
+      }
     }
   }
 
@@ -754,8 +834,13 @@ export async function getPaymentDetail(id: string) {
     }
   } else {
     // Vatti or Run Vati
+    const today = getIndiaTodayISO();
     const remainingPrincipal = D(payment.loan.nominalAmount).minus(D(principalPaid)).clamp(0, Infinity);
-    const accrued = sumMoney(payment.loan.interestPeriods.map((p) => p.scheduledAmount));
+    const accrued = sumMoney(
+      payment.loan.interestPeriods
+        .filter((p) => p.dueDate.toISOString().slice(0, 10) <= today)
+        .map((p) => p.scheduledAmount),
+    );
     const pendingInterest = accrued.minus(D(interestPaid)).clamp(0, Infinity);
     remaining = money(remainingPrincipal.plus(pendingInterest));
 

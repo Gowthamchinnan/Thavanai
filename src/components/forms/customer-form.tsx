@@ -13,6 +13,18 @@ import { FormField } from "@/components/forms/form-field";
 import { customerInputSchema, type CustomerInput } from "@/lib/validation";
 import { createCustomerAction, updateCustomerAction } from "@/app/actions/customers";
 import { formatEnabledCategoriesLabel } from "@/lib/loan-permissions";
+import {
+  INTEREST_METHOD_EXPLANATIONS,
+  INTEREST_METHOD_FORM_OPTIONS,
+  RUN_VATI_DEFAULT_RATES,
+  RUN_VATI_FREQUENCY_OPTIONS,
+  RUN_VATI_RATE_HELPERS,
+  RUN_VATI_RATE_LABELS,
+  VATTI_RATE_HELPER_TEXT,
+} from "@/lib/constants";
+import { calculateMonthlyInterest } from "@/lib/vatti-engine";
+import { calculateWeeklyInterest } from "@/lib/run-vati-engine";
+import { D, formatINR, money } from "@/lib/money";
 
 export interface CustomerFormValues {
   id?: string;
@@ -80,6 +92,45 @@ export function CustomerForm({
   const createInitialLoan = watch("createInitialLoan");
   const initialCategory = watch("initialLoanCategory");
   const initialNominalAmount = watch("initialNominalAmount");
+  const initialDeductionAmount = watch("initialDeductionAmount");
+  const initialFrequency = watch("initialFrequency");
+  const initialInterestRate = watch("initialInterestRate");
+  const initialInterestType = watch("initialInterestType");
+  const interestRateEditedRef = React.useRef(false);
+  const runVatiFrequency: "DAILY" | "WEEKLY" | "MONTHLY" =
+    initialFrequency === "DAILY" || initialFrequency === "WEEKLY" || initialFrequency === "MONTHLY"
+      ? initialFrequency
+      : "WEEKLY";
+
+  const initialNetDisbursed = React.useMemo(() => {
+    if (!initialNominalAmount || !/^\d{1,11}(\.\d{1,2})?$/.test(initialNominalAmount.trim())) return null;
+    const nom = D(initialNominalAmount);
+    const dedStr = initialDeductionAmount?.trim() || "0";
+    if (!/^\d{1,11}(\.\d{1,2})?$/.test(dedStr)) return null;
+    const ded = D(dedStr);
+    if (nom.lte(0) || ded.gte(nom)) return null;
+    return money(nom.minus(ded));
+  }, [initialNominalAmount, initialDeductionAmount]);
+
+  const initialPeriodicInterest = React.useMemo(() => {
+    if (!initialNominalAmount || !initialInterestRate || Number(initialInterestRate) <= 0) return null;
+    if (!/^\d{1,11}(\.\d{1,2})?$/.test(initialNominalAmount.trim())) return null;
+    if (initialCategory === "MONTHLY_VATTI") {
+      return calculateMonthlyInterest({
+        principal: initialNominalAmount,
+        rate: initialInterestRate,
+        method: initialInterestType,
+      });
+    }
+    if (initialCategory === "WEEKLY_RUN_VATI") {
+      return calculateWeeklyInterest({
+        principal: initialNominalAmount,
+        rate: initialInterestRate,
+        method: initialInterestType,
+      });
+    }
+    return null;
+  }, [initialCategory, initialNominalAmount, initialInterestRate, initialInterestType]);
 
   React.useEffect(() => {
     if (createInitialLoan && initialCategory === "THAVANAI") {
@@ -234,7 +285,9 @@ export function CustomerForm({
                       }`}
                       onClick={() => {
                         setValue("initialLoanCategory", "MONTHLY_VATTI");
-                        setValue("initialInterestRate", "3.0");
+                        if (!interestRateEditedRef.current || !initialInterestRate || initialInterestRate === "2.0") {
+                          setValue("initialInterestRate", "3.0");
+                        }
                       }}
                     >
                       <Percent className="h-4 w-4 text-blue-600" /> Vatti
@@ -251,7 +304,9 @@ export function CustomerForm({
                       }`}
                       onClick={() => {
                         setValue("initialLoanCategory", "WEEKLY_RUN_VATI");
-                        setValue("initialInterestRate", "2.0");
+                        if (!interestRateEditedRef.current || !initialInterestRate || initialInterestRate === "3.0") {
+                          setValue("initialInterestRate", RUN_VATI_DEFAULT_RATES[runVatiFrequency]);
+                        }
                       }}
                     >
                       <Coins className="h-4 w-4 text-amber-600" /> Run Vati
@@ -314,20 +369,115 @@ export function CustomerForm({
                   </>
                 ) : (
                   <>
+                    {initialCategory === "WEEKLY_RUN_VATI" && (
+                      <FormField
+                        label="Run Vati Collection Frequency"
+                        htmlFor="initialRunVatiFrequency"
+                        error={errors.initialFrequency?.message}
+                        className="sm:col-span-2"
+                      >
+                        <SelectNative
+                          id="initialRunVatiFrequency"
+                          disabled={isBusy}
+                          value={runVatiFrequency}
+                          onChange={(e) => {
+                            const nextFreq = e.target.value as "DAILY" | "WEEKLY" | "MONTHLY";
+                            setValue("initialFrequency", nextFreq);
+                            if (
+                              !interestRateEditedRef.current ||
+                              !initialInterestRate ||
+                              Object.values(RUN_VATI_DEFAULT_RATES).includes(initialInterestRate.trim())
+                            ) {
+                              setValue("initialInterestRate", RUN_VATI_DEFAULT_RATES[nextFreq]);
+                            }
+                          }}
+                        >
+                          <option value="DAILY">{RUN_VATI_FREQUENCY_OPTIONS.DAILY}</option>
+                          <option value="WEEKLY">{RUN_VATI_FREQUENCY_OPTIONS.WEEKLY}</option>
+                          <option value="MONTHLY">{RUN_VATI_FREQUENCY_OPTIONS.MONTHLY}</option>
+                        </SelectNative>
+                      </FormField>
+                    )}
                     <FormField
-                      label={`${initialCategory === "MONTHLY_VATTI" ? "Monthly" : "Weekly"} interest rate (%)`}
+                      label={
+                        initialCategory === "MONTHLY_VATTI"
+                          ? "Monthly interest rate (% / ₹ per ₹100)"
+                          : RUN_VATI_RATE_LABELS[runVatiFrequency]
+                      }
                       htmlFor="initialInterestRate"
                       error={errors.initialInterestRate?.message}
-                      hint="User configured interest rate percentage."
+                      hint={
+                        initialCategory === "MONTHLY_VATTI"
+                          ? VATTI_RATE_HELPER_TEXT
+                          : RUN_VATI_RATE_HELPERS[runVatiFrequency]
+                      }
+                      className="sm:col-span-2"
                     >
-                      <Input id="initialInterestRate" inputMode="decimal" placeholder="e.g. 3.0" disabled={isBusy} {...register("initialInterestRate")} />
+                      <Input
+                        id="initialInterestRate"
+                        inputMode="decimal"
+                        placeholder={
+                          initialCategory === "MONTHLY_VATTI"
+                            ? "e.g. 3.0"
+                            : `e.g. ${RUN_VATI_DEFAULT_RATES[runVatiFrequency]}`
+                        }
+                        disabled={isBusy}
+                        {...register("initialInterestRate", {
+                          onChange: () => {
+                            interestRateEditedRef.current = true;
+                          },
+                        })}
+                      />
                     </FormField>
-                    <FormField label="Calculation method" htmlFor="initialInterestType">
+                    <FormField
+                      label="Calculation method"
+                      htmlFor="initialInterestType"
+                      hint={INTEREST_METHOD_EXPLANATIONS[initialInterestType ?? "FLAT_SIMPLE"]}
+                    >
                       <SelectNative id="initialInterestType" disabled={isBusy} {...register("initialInterestType")}>
-                        <option value="FLAT_SIMPLE">Flat simple interest</option>
-                        <option value="REDUCING_BALANCE">Reducing balance on remaining principal</option>
+                        <option value="FLAT_SIMPLE">{INTEREST_METHOD_FORM_OPTIONS.FLAT_SIMPLE}</option>
+                        <option value="REDUCING_BALANCE">{INTEREST_METHOD_FORM_OPTIONS.REDUCING_BALANCE}</option>
                       </SelectNative>
                     </FormField>
+                    <FormField label="Actual cash disbursed" hint="Principal minus upfront deduction.">
+                      <Input
+                        value={initialNetDisbursed ? formatINR(initialNetDisbursed) : "—"}
+                        readOnly
+                        tabIndex={-1}
+                        className="bg-muted/50 num"
+                      />
+                    </FormField>
+                    {initialPeriodicInterest ? (
+                      <div className="sm:col-span-2 rounded-lg border border-border bg-muted/35 px-3.5 py-2.5 text-xs">
+                        {initialCategory === "MONTHLY_VATTI" ? (
+                          <p className="num font-semibold text-foreground">
+                            Monthly Vatti: {formatINR(initialPeriodicInterest)} / month (₹{initialInterestRate} per ₹100)
+                          </p>
+                        ) : runVatiFrequency === "DAILY" ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="num font-semibold text-foreground">
+                              Daily Vatti: {formatINR(initialPeriodicInterest)} / day
+                            </p>
+                            <p className="num font-semibold text-amber-800 dark:text-amber-300">
+                              30-Day (Monthly) Equivalent: {formatINR(D(initialPeriodicInterest).times(30))}
+                            </p>
+                          </div>
+                        ) : runVatiFrequency === "WEEKLY" ? (
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="num font-semibold text-foreground">
+                              Weekly Vatti: {formatINR(initialPeriodicInterest)} / week
+                            </p>
+                            <p className="num font-semibold text-amber-800 dark:text-amber-300">
+                              4-Week (Monthly) Equivalent: {formatINR(D(initialPeriodicInterest).times(4))}
+                            </p>
+                          </div>
+                        ) : (
+                          <p className="num font-semibold text-foreground">
+                            Monthly Vatti: {formatINR(initialPeriodicInterest)} / month (₹{initialInterestRate} per ₹100)
+                          </p>
+                        )}
+                      </div>
+                    ) : null}
                   </>
                 )}
               </div>

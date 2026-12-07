@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Search, Wallet } from "lucide-react";
+import { Hourglass, Landmark, ReceiptIndianRupee, Search, Wallet } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listLoans } from "@/lib/services/loans";
 import { searchCustomers } from "@/lib/services/customers";
@@ -8,6 +8,7 @@ import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
 import { formatINR } from "@/lib/money";
 import { formatDateISO, getIndiaTodayISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
+import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { Button } from "@/components/ui/button";
 import { Input, SelectNative } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -55,29 +56,77 @@ export default async function LoansPage({
         actions={<LoanCreateDialog customers={customers} today={today} permissions={permissions} />}
       />
 
-      {/* Compact Unified Portfolio Summary */}
+      {/* 4-Card Portfolio Summary */}
       <section
         aria-label="Loans portfolio summary"
-        className="grid grid-cols-2 divide-x divide-y divide-border rounded-xl border border-border bg-card lg:grid-cols-4 lg:divide-y-0"
+        className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4"
       >
-        <div className="px-4 py-3.5">
-          <p className="text-[11px] font-medium text-muted-foreground">Total Active Loans</p>
-          <p className="num mt-1 text-lg font-semibold text-foreground">{activeLoansCount}</p>
-          <p className="num text-[11px] text-muted-foreground">{result.total} total matched</p>
-        </div>
-        <div className="px-4 py-3.5">
-          <p className="text-[11px] font-medium text-muted-foreground">Total Given</p>
-          <p className="num mt-1 text-lg font-semibold text-foreground">{formatINR(result.summary.totalDisbursed)}</p>
-        </div>
-        <div className="px-4 py-3.5">
-          <p className="text-[11px] font-medium text-muted-foreground">Total Received</p>
-          <p className="num mt-1 text-lg font-semibold text-emerald-700 dark:text-emerald-400">
-            {formatINR(result.summary.totalCollected)}
+        <div className="card-surface flex flex-col justify-between border-l-[3px] border-l-[#163832] p-3.5 dark:border-l-[#8EB69B] sm:p-4">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              Active Loans
+            </span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF7F0] text-[#163832] dark:bg-[#163832] dark:text-[#DAF1DE]">
+              <Wallet className="h-4 w-4" />
+            </span>
+          </div>
+          <p className="num mt-2.5 text-xl font-bold tracking-tight text-[#051F20] dark:text-[#DAF1DE] sm:text-2xl">
+            {activeLoansCount}
+          </p>
+          <p className="num mt-2.5 border-t border-[#D3E6D8]/60 pt-2 text-[11px] text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B]">
+            {result.total} matched loans
           </p>
         </div>
-        <div className="px-4 py-3.5">
-          <p className="text-[11px] font-medium text-muted-foreground">Amount Left</p>
-          <p className="num mt-1 text-lg font-semibold text-primary">{formatINR(result.summary.totalOutstanding)}</p>
+
+        <div className="card-surface flex flex-col justify-between border-l-[3px] border-l-[#051F20] p-3.5 dark:border-l-[#DAF1DE] sm:p-4">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              Total Disbursed
+            </span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE]/70 text-[#051F20] dark:bg-[#163832] dark:text-[#DAF1DE]">
+              <Landmark className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-2.5">
+            <CurrencyDisplay amount={result.summary.totalDisbursed} size="xl" />
+          </div>
+          <p className="mt-2.5 border-t border-[#D3E6D8]/60 pt-2 text-[11px] text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B]">
+            Net cash given
+          </p>
+        </div>
+
+        <div className="card-surface flex flex-col justify-between border-l-[3px] border-l-[#235347] p-3.5 dark:border-l-[#8EB69B] sm:p-4">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              Total Collected
+            </span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]">
+              <ReceiptIndianRupee className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-2.5">
+            <CurrencyDisplay amount={result.summary.totalCollected} tone="emerald" size="xl" />
+          </div>
+          <p className="mt-2.5 border-t border-[#D3E6D8]/60 pt-2 text-[11px] text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B]">
+            Posted collections
+          </p>
+        </div>
+
+        <div className="card-surface flex flex-col justify-between border-l-[3px] border-l-amber-600 p-3.5 sm:p-4">
+          <div className="flex items-start justify-between gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              Amount Left
+            </span>
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
+              <Hourglass className="h-4 w-4" />
+            </span>
+          </div>
+          <div className="mt-2.5">
+            <CurrencyDisplay amount={result.summary.totalOutstanding} tone="gold" size="xl" />
+          </div>
+          <p className="mt-2.5 border-t border-[#D3E6D8]/60 pt-2 text-[11px] text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B]">
+            Receivable balance
+          </p>
         </div>
       </section>
 
@@ -191,9 +240,15 @@ export default async function LoansPage({
                         <td className="px-4 py-3">
                           <LoanCategoryBadge category={loan.category} />
                         </td>
-                        <td className="num px-4 py-3 text-right text-foreground">{formatINR(loan.netDisbursed)}</td>
-                        <td className={`num px-4 py-3 text-right font-semibold ${hasLeft ? "text-primary" : "text-foreground"}`}>
-                          {formatINR(loan.outstanding)}
+                        <td className="px-4 py-3 text-right">
+                          <CurrencyDisplay amount={loan.netDisbursed} size="sm" />
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <CurrencyDisplay
+                            amount={loan.outstanding}
+                            tone={hasLeft ? "indigo" : "default"}
+                            size="sm"
+                          />
                         </td>
                         <td className="px-4 py-3 text-xs">
                           {loan.nextDueDate ? (
@@ -233,7 +288,10 @@ export default async function LoansPage({
             {result.items.map((loan) => {
               const hasLeft = Number(loan.outstanding) > 0;
               return (
-                <div key={loan.id} className="rounded-xl border border-border bg-card p-4">
+                <div
+                  key={loan.id}
+                  className="card-surface p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347]"
+                >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <Link href={`/loans/${loan.id}`} className="block truncate font-semibold text-foreground hover:underline">
@@ -249,16 +307,16 @@ export default async function LoansPage({
                     </div>
                   </div>
 
-                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border/60 pt-3 text-xs">
+                  <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-100 pt-3 text-xs dark:border-slate-800">
                     <div>
-                      <p className="text-[11px] text-muted-foreground">Amount Given</p>
-                      <p className="num mt-0.5 font-medium text-foreground">{formatINR(loan.netDisbursed)}</p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Amount Given</p>
+                      <div className="mt-0.5"><CurrencyDisplay amount={loan.netDisbursed} size="sm" /></div>
                     </div>
                     <div>
-                      <p className="text-[11px] text-muted-foreground">Amount Left</p>
-                      <p className={`num mt-0.5 font-semibold ${hasLeft ? "text-primary" : "text-foreground"}`}>
-                        {formatINR(loan.outstanding)}
-                      </p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Amount Left</p>
+                      <div className="mt-0.5">
+                        <CurrencyDisplay amount={loan.outstanding} tone={hasLeft ? "indigo" : "default"} size="sm" />
+                      </div>
                     </div>
                     <div className="text-right">
                       <p className="text-[11px] text-muted-foreground">Next Due</p>

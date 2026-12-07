@@ -32,6 +32,7 @@ export interface ReceiptPdfData {
   loan: {
     reference: string;
     category: string;
+    frequency?: string;
     nominalAmount: string;
     deductionAmount: string;
     netDisbursed: string;
@@ -241,7 +242,21 @@ export async function buildReceiptPdf(data: ReceiptPdfData, settings: AppSetting
           ]
         : [
             { label: "Principal amount", value: formatINR(data.loan.nominalAmount) },
-            { label: "Weekly interest rate", value: `${data.loan.interestRate ?? "0"}% per week` },
+            {
+              label:
+                data.loan.frequency === "DAILY"
+                  ? "Daily interest rate"
+                  : data.loan.frequency === "MONTHLY"
+                  ? "Monthly interest rate"
+                  : "Weekly interest rate",
+              value: `${data.loan.interestRate ?? "0"}% per ${
+                data.loan.frequency === "DAILY"
+                  ? "day"
+                  : data.loan.frequency === "MONTHLY"
+                  ? "month"
+                  : "week"
+              }`,
+            },
             { label: "Interest calculation method", value: INTEREST_CALCULATION_METHOD_LABELS[data.loan.interestType ?? "FLAT_SIMPLE"] ?? data.loan.interestType ?? "Flat Simple" },
             { label: "Total interest accrued to date", value: formatINR(data.interestAccrued ?? "0.00") },
             { label: "Total interest paid to date", value: formatINR(data.interestPaid ?? "0.00") },

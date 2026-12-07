@@ -4,8 +4,8 @@ import { Search, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listCustomers } from "@/lib/services/customers";
 import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
-import { formatINR } from "@/lib/money";
 import { PageHeader } from "@/components/shared/page-header";
+import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { Button } from "@/components/ui/button";
 import { Input, SelectNative } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/empty-state";
@@ -126,15 +126,19 @@ export default async function CustomersPage({
                           <span className="font-medium text-foreground">{customer.activeLoans}</span>
                           <span className="text-muted-foreground"> / {customer.totalLoans}</span>
                         </td>
-                        <td className={`num px-4 py-3 text-right font-semibold ${hasBalance ? "text-primary" : "text-foreground"}`}>
-                          {formatINR(customer.outstanding)}
+                        <td className="px-4 py-3 text-right">
+                          <CurrencyDisplay
+                            amount={customer.outstanding}
+                            tone={hasBalance ? "indigo" : "default"}
+                            size="sm"
+                          />
                         </td>
                         <td className="px-4 py-3">
                           <span
                             className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
                               customer.archivedAt
                                 ? "bg-muted text-muted-foreground"
-                                : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                                : "bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]"
                             }`}
                           >
                             {customer.archivedAt ? "Archived" : "Active"}
@@ -158,7 +162,7 @@ export default async function CustomersPage({
             {result.items.map((customer) => {
               const hasBalance = Number(customer.outstanding) > 0;
               return (
-                <div key={customer.id} className="rounded-xl border border-border bg-card p-4">
+                <div key={customer.id} className="card-surface p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347]">
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <Link href={`/customers/${customer.id}`} className="block truncate font-semibold text-foreground hover:underline">
@@ -172,19 +176,23 @@ export default async function CustomersPage({
                       className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
                         customer.archivedAt
                           ? "bg-muted text-muted-foreground"
-                          : "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300"
+                          : "bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]"
                       }`}
                     >
                       {customer.archivedAt ? "Archived" : "Active"}
                     </span>
                   </div>
 
-                  <div className="mt-3 flex items-end justify-between gap-3 border-t border-border/60 pt-3">
+                  <div className="mt-3 flex items-end justify-between gap-3 border-t border-[#D3E6D8]/60 pt-3 dark:border-[#163832]">
                     <div>
-                      <p className="text-[11px] text-muted-foreground">Amount Left</p>
-                      <p className={`num text-base font-semibold ${hasBalance ? "text-primary" : "text-foreground"}`}>
-                        {formatINR(customer.outstanding)}
-                      </p>
+                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Amount Left</p>
+                      <div className="mt-0.5">
+                        <CurrencyDisplay
+                          amount={customer.outstanding}
+                          tone={hasBalance ? "indigo" : "default"}
+                          size="md"
+                        />
+                      </div>
                     </div>
                     <div className="flex items-center gap-3">
                       <div className="text-right">

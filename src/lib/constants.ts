@@ -20,14 +20,61 @@ export const LOAN_CATEGORY_DESCRIPTIONS: Record<string, string> = {
 };
 
 export const LOAN_CATEGORY_TONES: Record<string, string> = {
-  THAVANAI: "bg-teal-100 text-teal-800 dark:bg-teal-950 dark:text-teal-300 border-teal-200 dark:border-teal-800",
-  MONTHLY_VATTI: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300 border-blue-200 dark:border-blue-800",
-  WEEKLY_RUN_VATI: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300 border-amber-200 dark:border-amber-800",
+  THAVANAI: "bg-[#DAF1DE] text-[#235347] border-[#8EB69B]/60 dark:bg-[#163832] dark:text-[#DAF1DE] dark:border-[#235347]",
+  MONTHLY_VATTI: "bg-[#EEF7F0] text-[#163832] border-[#8EB69B]/55 dark:bg-[#0B2B26] dark:text-[#8EB69B] dark:border-[#235347]",
+  WEEKLY_RUN_VATI: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A] dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800/70",
 };
 
 export const INTEREST_CALCULATION_METHOD_LABELS: Record<string, string> = {
-  FLAT_SIMPLE: "Flat interest (on original principal)",
-  REDUCING_BALANCE: "Reducing balance (on outstanding principal)",
+  FLAT_SIMPLE: "Fixed Vatti (on original principal)",
+  REDUCING_BALANCE: "Reducing Vatti (on remaining principal)",
+};
+
+export const INTEREST_METHOD_FORM_OPTIONS: Record<"FLAT_SIMPLE" | "REDUCING_BALANCE", string> = {
+  FLAT_SIMPLE: "Fixed Vatti (Interest stays same on original loan amount)",
+  REDUCING_BALANCE: "Reducing Vatti (Interest reduces when principal is repaid)",
+};
+
+export const INTEREST_METHOD_EXPLANATIONS: Record<"FLAT_SIMPLE" | "REDUCING_BALANCE", string> = {
+  FLAT_SIMPLE: "Interest always stays calculated on the original loan amount, even if partial principal is repaid.",
+  REDUCING_BALANCE: "Future unpaid interest cycles automatically recalculate lower whenever principal is partially repaid.",
+};
+
+export const VATTI_RATE_HELPER_TEXT =
+  "e.g., 0.5 = 50 paise (₹500 per ₹1L), 1 = ₹1 vatti (₹1,000 per ₹1L), 1.5 = ₹1.50 vatti, 2 = ₹2 vatti, 2.5 = ₹2.50 vatti";
+
+export const WEEKDAY_NAMES = [
+  "Sunday",
+  "Monday",
+  "Tuesday",
+  "Wednesday",
+  "Thursday",
+  "Friday",
+  "Saturday",
+] as const;
+
+export const RUN_VATI_FREQUENCY_OPTIONS: Record<"DAILY" | "WEEKLY" | "MONTHLY", string> = {
+  DAILY: "Daily (நாள் கணக்கு)",
+  WEEKLY: "Weekly (வாரக் கணக்கு)",
+  MONTHLY: "Monthly (மாதக் கணக்கு)",
+};
+
+export const RUN_VATI_DEFAULT_RATES: Record<"DAILY" | "WEEKLY" | "MONTHLY", string> = {
+  DAILY: "0.5",
+  WEEKLY: "2.0",
+  MONTHLY: "3.0",
+};
+
+export const RUN_VATI_RATE_LABELS: Record<"DAILY" | "WEEKLY" | "MONTHLY", string> = {
+  DAILY: "Daily interest rate (% / ₹ per ₹100)",
+  WEEKLY: "Weekly interest rate (% / ₹ per ₹100)",
+  MONTHLY: "Monthly interest rate (% / ₹ per ₹100)",
+};
+
+export const RUN_VATI_RATE_HELPERS: Record<"DAILY" | "WEEKLY" | "MONTHLY", string> = {
+  DAILY: "e.g., 0.5 = 50 paise/day (₹500/day per ₹1L), 1 = ₹1/day (₹1,000/day per ₹1L)",
+  WEEKLY: "e.g., 0.5 = 50 paise (₹500 per ₹1L), 1 = ₹1 vatti (₹1,000 per ₹1L), 2 = ₹2 vatti (₹2,000 per ₹1L)",
+  MONTHLY: "e.g., 1 = ₹1 vatti (₹1,000/mo per ₹1L), 2 = ₹2 vatti, 3 = ₹3 vatti",
 };
 
 export const FREQUENCY_LABELS: Record<string, string> = {
@@ -60,19 +107,19 @@ export const INSTALLMENT_STATUS_LABELS: Record<string, string> = {
 };
 
 export const LOAN_STATUS_TONES: Record<string, string> = {
-  DRAFT: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-  ACTIVE: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
-  COMPLETED: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
+  DRAFT: "bg-[#EEF7F0] text-[#4A6B5D] dark:bg-[#163832] dark:text-[#8EB69B]",
+  ACTIVE: "bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#DAF1DE]",
+  COMPLETED: "bg-[#051F20]/10 text-[#051F20] dark:bg-[#235347] dark:text-[#DAF1DE]",
   CANCELLED: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300",
-  WRITTEN_OFF: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
+  WRITTEN_OFF: "bg-[#FFFBEB] text-[#B45309] dark:bg-amber-950/50 dark:text-amber-400",
 };
 
 export const INSTALLMENT_STATUS_TONES: Record<string, string> = {
-  UPCOMING: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300",
-  DUE_TODAY: "bg-blue-100 text-blue-800 dark:bg-blue-950 dark:text-blue-300",
-  PARTIALLY_PAID: "bg-indigo-100 text-indigo-800 dark:bg-indigo-950 dark:text-indigo-300",
-  PAID: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
-  OVERDUE: "bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-300",
+  UPCOMING: "bg-[#EEF7F0] text-[#4A6B5D] dark:bg-[#163832] dark:text-[#8EB69B]",
+  DUE_TODAY: "bg-[#051F20]/10 text-[#051F20] dark:bg-[#235347] dark:text-[#DAF1DE]",
+  PARTIALLY_PAID: "bg-[#FFFBEB] text-[#B45309] dark:bg-amber-950/50 dark:text-amber-400",
+  PAID: "bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]",
+  OVERDUE: "bg-[#FFF1F2] text-[#BE123C] dark:bg-rose-950/50 dark:text-rose-400",
 };
 
 export const REPORT_TYPE_OPTIONS = [

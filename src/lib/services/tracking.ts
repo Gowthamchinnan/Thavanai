@@ -3,6 +3,7 @@ import { runWithDbContext } from "@/lib/db-context";
 import { resolveEffectiveDbContext } from "@/lib/effective-db-context";
 import { getControlPrisma, isControlDbConfigured } from "@/lib/control-db";
 import { getActiveClientMetadata } from "@/lib/client-db-manager";
+import { isDemoSessionActive, isValidDemoSessionId } from "@/lib/demo/demo-engine";
 import type { LoanCategory, LoanFrequency, LoanStatus } from "@prisma/client";
 import { writeAudit } from "@/lib/audit";
 import { getIndiaTodayISO, formatDateTimeIndia } from "@/lib/dates";
@@ -122,6 +123,8 @@ export type PublicTrackingResult =
 
 /** Returns the current admin-facing tracking link state for a customer without creating one. */
 export async function getCustomerTrackingStatus(customerId: string): Promise<AdminTrackingState> {
+  const ctx = await resolveEffectiveDbContext();
+  const demoSessionId = ctx?.isDemo ? ctx.demoSessionId : undefined;
   const links = await prisma.customerTrackingLink.findMany({
     where: { customerId },
     orderBy: [{ createdAt: "desc" }],
@@ -135,7 +138,7 @@ export async function getCustomerTrackingStatus(customerId: string): Promise<Adm
     if (token) {
       return {
         status: "ACTIVE",
-        trackingPath: buildTrackingPath(token),
+        trackingPath: buildTrackingPath(token, demoSessionId),
         updatedAt: active.updatedAt.toISOString(),
         revokedAt: null,
       };
@@ -197,6 +200,8 @@ export async function getOrCreateCustomerTrackingLink(
   adminId: string,
   ipAddress?: string | null,
 ): Promise<AdminTrackingState> {
+  const ctx = await resolveEffectiveDbContext();
+  const demoSessionId = ctx?.isDemo ? ctx.demoSessionId : undefined;
   const result = await prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string; code: string; fullName: string }[]>`
       SELECT "id", "code", "fullName" FROM "Customer" WHERE "id" = ${customerId} FOR UPDATE
@@ -217,7 +222,7 @@ export async function getOrCreateCustomerTrackingLink(
           tokenHash: existing.tokenHash,
           state: {
             status: "ACTIVE" as const,
-            trackingPath: buildTrackingPath(existingToken),
+            trackingPath: buildTrackingPath(existingToken, demoSessionId),
             updatedAt: existing.updatedAt.toISOString(),
             revokedAt: null,
           },
@@ -256,7 +261,7 @@ export async function getOrCreateCustomerTrackingLink(
       tokenHash,
       state: {
         status: "ACTIVE" as const,
-        trackingPath: buildTrackingPath(rawToken),
+        trackingPath: buildTrackingPath(rawToken, demoSessionId),
         updatedAt: created.updatedAt.toISOString(),
         revokedAt: null,
       },
@@ -273,6 +278,8 @@ export async function regenerateCustomerTrackingLink(
   adminId: string,
   ipAddress?: string | null,
 ): Promise<AdminTrackingState> {
+  const ctx = await resolveEffectiveDbContext();
+  const demoSessionId = ctx?.isDemo ? ctx.demoSessionId : undefined;
   const result = await prisma.$transaction(async (tx) => {
     const locked = await tx.$queryRaw<{ id: string; code: string; fullName: string }[]>`
       SELECT "id", "code", "fullName" FROM "Customer" WHERE "id" = ${customerId} FOR UPDATE
@@ -317,7 +324,7 @@ export async function regenerateCustomerTrackingLink(
       newHash: tokenHash,
       state: {
         status: "ACTIVE" as const,
-        trackingPath: buildTrackingPath(rawToken),
+        trackingPath: buildTrackingPath(rawToken, demoSessionId),
         updatedAt: created.updatedAt.toISOString(),
         revokedAt: null,
       },
@@ -466,7 +473,10 @@ function scheduleFromLoanTerms(
  * Resolves a public customer tracking token strictly on the server and returns sanitized,
  * read-only loan and payment data for that single customer only.
  */
-export async function getPublicCustomerTracking(rawToken: string): Promise<PublicTrackingResult> {
+export async function getPublicCustomerTracking(
+  rawToken: string,
+  options?: { demoSessionId?: string | null },
+): Promise<PublicTrackingResult> {
   const token = rawToken.trim();
   if (!isValidTrackingTokenFormat(token)) {
     return { ok: false, reason: "UNAVAILABLE" };
@@ -501,7 +511,24 @@ export async function getPublicCustomerTracking(rawToken: string): Promise<Publi
     }
   }
 
-  return runWithDbContext({ isDemo: false, clientId: targetClientId }, async () => {
+  let dbContext: { isDemo: false; clientId?: string } | { isDemo: true; demoSessionId: string } = {
+    isDemo: false,
+    clientId: targetClientId,
+  };
+
+  if (!targetClientId && options?.demoSessionId) {
+    const candidateDemoId = options.demoSessionId.trim();
+    if (!isValidDemoSessionId(candidateDemoId)) {
+      return { ok: false, reason: "UNAVAILABLE" };
+    }
+    const active = await isDemoSessionActive(candidateDemoId);
+    if (!active) {
+      return { ok: false, reason: "UNAVAILABLE" };
+    }
+    dbContext = { isDemo: true, demoSessionId: candidateDemoId };
+  }
+
+  return runWithDbContext(dbContext, async () => {
     const link = await prisma.customerTrackingLink.findUnique({
       where: { tokenHash },
       select: {

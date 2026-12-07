@@ -659,7 +659,14 @@ export function EntryManagementClient({
                               ) : (
                                 <>
                                   <p className="num font-medium text-foreground">
-                                    {loan.interestRate}% / {loan.category === "MONTHLY_VATTI" ? "month" : "week"}
+                                    {loan.interestRate}% /{" "}
+                                    {loan.category === "MONTHLY_VATTI"
+                                      ? "month"
+                                      : loan.frequency === "DAILY"
+                                      ? "day"
+                                      : loan.frequency === "MONTHLY"
+                                      ? "month"
+                                      : "week"}
                                   </p>
                                   <p className="text-muted-foreground">{loan.installmentCount} periods</p>
                                 </>

@@ -63,8 +63,12 @@ export function decryptTrackingToken(payload: string): string | null {
   }
 }
 
-export function buildTrackingPath(token: string): string {
-  return `/track/${token}`;
+export function buildTrackingPath(token: string, demoSessionId?: string | null): string {
+  const basePath = `/track/${token}`;
+  if (demoSessionId && /^demo_[a-f0-9]{16,64}$/.test(demoSessionId)) {
+    return `${basePath}?demo=${encodeURIComponent(demoSessionId)}`;
+  }
+  return basePath;
 }
 
 interface RateBucket {

@@ -26,7 +26,17 @@ import { calculateWeeklyInterest, buildWeeklyInterestSchedule } from "@/lib/run-
 import { D, formatINR, money } from "@/lib/money";
 import { computeDefaultFirstDueDate, formatDateISO, isValidISODate, type Frequency } from "@/lib/dates";
 import { createLoanAction } from "@/app/actions/loans";
-import { LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES } from "@/lib/constants";
+import {
+  INTEREST_METHOD_EXPLANATIONS,
+  INTEREST_METHOD_FORM_OPTIONS,
+  LOAN_CATEGORY_LABELS,
+  LOAN_CATEGORY_TONES,
+  RUN_VATI_DEFAULT_RATES,
+  RUN_VATI_FREQUENCY_OPTIONS,
+  RUN_VATI_RATE_HELPERS,
+  RUN_VATI_RATE_LABELS,
+  VATTI_RATE_HELPER_TEXT,
+} from "@/lib/constants";
 
 interface CustomerOption {
   id: string;
@@ -68,6 +78,7 @@ export function LoanForm({
   const [formError, setFormError] = React.useState<string | null>(null);
   const submittingRef = React.useRef(false);
   const firstDueSyncedRef = React.useRef(true);
+  const interestRateEditedRef = React.useRef(false);
   const [idempotencyKey, setIdempotencyKey] = React.useState(() =>
     typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID() : `loan-${Date.now()}-${Math.random().toString(36).slice(2)}`,
   );
@@ -128,9 +139,10 @@ export function LoanForm({
 
   const nominal = safeMoney(nominalAmount);
   const deduction = safeMoney(deductionAmount);
+  const deductionForPreview = deductionAmount?.trim() === "" ? D(0) : deduction;
   const total = category === "THAVANAI" ? nominal : safeMoney(totalRepayment);
   const installment = safeMoney(installmentAmount);
-  const net = nominal && deduction && deduction.lt(nominal) ? nominal.minus(deduction) : null;
+  const net = nominal && deductionForPreview && deductionForPreview.lt(nominal) ? nominal.minus(deductionForPreview) : null;
   const margin = total && net ? total.minus(net) : null;
 
   React.useEffect(() => {
@@ -174,6 +186,9 @@ export function LoanForm({
     });
   }, [category, nominal, nominalAmount, interestRate, interestType, collectionDay, startDate, today, maturityDate]);
 
+  const runVatiFrequency: "DAILY" | "WEEKLY" | "MONTHLY" =
+    frequency === "DAILY" || frequency === "WEEKLY" || frequency === "MONTHLY" ? frequency : "WEEKLY";
+
   // Run Vati schedule preview
   const runVatiSchedule = React.useMemo(() => {
     if (category !== "WEEKLY_RUN_VATI" || !nominal || !interestRate || Number(interestRate) <= 0) return null;
@@ -182,11 +197,12 @@ export function LoanForm({
       principal: nominalAmount,
       rate: interestRate,
       method: interestType,
-      collectionDay: collectionDay ? Number(collectionDay) : null,
+      frequency: runVatiFrequency,
+      collectionDay: runVatiFrequency === "DAILY" ? null : collectionDay ? Number(collectionDay) : null,
       maturityDate: maturityDate || null,
       periodCount: 6,
     });
-  }, [category, nominal, nominalAmount, interestRate, interestType, collectionDay, startDate, today, maturityDate]);
+  }, [category, nominal, nominalAmount, interestRate, interestType, runVatiFrequency, collectionDay, startDate, today, maturityDate]);
 
   // Calculated periodic interest
   const calculatedMonthlyInterest = React.useMemo(() => {
@@ -198,6 +214,16 @@ export function LoanForm({
     if (!nominal || !interestRate || Number(interestRate) <= 0) return null;
     return calculateWeeklyInterest({ principal: nominalAmount, rate: interestRate, method: interestType });
   }, [nominal, nominalAmount, interestRate, interestType]);
+
+  const calculatedFourWeekInterest = React.useMemo(() => {
+    if (!calculatedWeeklyInterest) return null;
+    return money(D(calculatedWeeklyInterest).times(4));
+  }, [calculatedWeeklyInterest]);
+
+  const calculatedThirtyDayInterest = React.useMemo(() => {
+    if (!calculatedWeeklyInterest) return null;
+    return money(D(calculatedWeeklyInterest).times(30));
+  }, [calculatedWeeklyInterest]);
 
   async function onSubmit(values: LoanInput) {
     if (submittingRef.current) return;
@@ -215,6 +241,13 @@ export function LoanForm({
         payload.totalRepayment = payload.nominalAmount;
         payload.installmentAmount = "0";
         payload.firstDueDate = payload.startDate || today;
+        payload.maturityDate = "";
+        payload.principalRepaymentArrangement = "";
+        payload.terms = "";
+        payload.activate = true;
+        if (payload.category === "WEEKLY_RUN_VATI" && payload.frequency === "DAILY") {
+          payload.collectionDay = "";
+        }
       }
 
       const result = await createLoanAction(payload);
@@ -313,7 +346,9 @@ export function LoanForm({
               }`}
               onClick={() => {
                 setValue("category", "MONTHLY_VATTI");
-                if (!interestRate) setValue("interestRate", "3.0");
+                if (!interestRateEditedRef.current || !interestRate || interestRate === "2.0") {
+                  setValue("interestRate", "3.0");
+                }
               }}
             >
               <div className="flex items-center gap-2 mb-1">
@@ -337,7 +372,9 @@ export function LoanForm({
               }`}
               onClick={() => {
                 setValue("category", "WEEKLY_RUN_VATI");
-                if (!interestRate) setValue("interestRate", "2.0");
+                if (!interestRateEditedRef.current || !interestRate || interestRate === "3.0") {
+                  setValue("interestRate", RUN_VATI_DEFAULT_RATES[runVatiFrequency]);
+                }
               }}
             >
               <div className="flex items-center gap-2 mb-1">
@@ -346,7 +383,7 @@ export function LoanForm({
                 </span>
                 <span className="font-semibold text-sm">Run Vati</span>
               </div>
-              <p className="text-xs text-muted-foreground">Weekly interest rate (%) with weekly collections.</p>
+              <p className="text-xs text-muted-foreground">Daily, weekly, or monthly interest rate (%).</p>
             </button>
           ) : null}
         </div>
@@ -550,51 +587,63 @@ export function LoanForm({
               </CardHeader>
               <CardContent className="grid gap-5 sm:grid-cols-2">
                 <FormField
-                  label="Monthly interest rate (%)"
+                  label="Monthly interest rate (% / ₹ per ₹100)"
                   htmlFor="interestRate"
                   error={errors.interestRate?.message}
-                  hint="Enter monthly interest rate (e.g. 3 for 3%)."
+                  hint={VATTI_RATE_HELPER_TEXT}
                   required
+                  className="sm:col-span-2"
                 >
-                  <Input id="interestRate" inputMode="decimal" placeholder="e.g. 3.0" disabled={isBusy} {...register("interestRate")} />
-                </FormField>
-
-                <FormField label="Calculation method" htmlFor="interestType" error={errors.interestType?.message} required>
-                  <SelectNative id="interestType" disabled={isBusy} {...register("interestType")}>
-                    <option value="FLAT_SIMPLE">Flat simple interest (on original principal)</option>
-                    <option value="REDUCING_BALANCE">Reducing balance (on remaining principal)</option>
-                  </SelectNative>
+                  <Input
+                    id="interestRate"
+                    inputMode="decimal"
+                    placeholder="e.g. 3.0"
+                    disabled={isBusy}
+                    {...register("interestRate", {
+                      onChange: () => {
+                        interestRateEditedRef.current = true;
+                      },
+                    })}
+                  />
                 </FormField>
 
                 <FormField
-                  label="Monthly interest due per month"
-                  hint="Automatic monthly interest preview."
+                  label="Calculation method"
+                  htmlFor="interestType"
+                  error={errors.interestType?.message}
+                  hint={INTEREST_METHOD_EXPLANATIONS[interestType ?? "FLAT_SIMPLE"]}
+                  required
                 >
-                  <Input
-                    value={calculatedMonthlyInterest ? formatINR(calculatedMonthlyInterest) : "—"}
-                    placeholder="—"
-                    readOnly
-                    className="bg-muted/50 num"
-                    tabIndex={-1}
-                  />
+                  <SelectNative id="interestType" disabled={isBusy} {...register("interestType")}>
+                    <option value="FLAT_SIMPLE">{INTEREST_METHOD_FORM_OPTIONS.FLAT_SIMPLE}</option>
+                    <option value="REDUCING_BALANCE">{INTEREST_METHOD_FORM_OPTIONS.REDUCING_BALANCE}</option>
+                  </SelectNative>
                 </FormField>
 
                 <FormField
                   label="Monthly collection day (1–31)"
                   htmlFor="collectionDay"
                   error={errors.collectionDay?.message}
-                  hint="Optional. Day of month for collection (e.g. 5 for 5th)."
+                  hint="Optional. Auto-defaults to the day of Loan start date if left blank."
                 >
                   <Input id="collectionDay" inputMode="numeric" placeholder="e.g. 5" disabled={isBusy} {...register("collectionDay")} />
                 </FormField>
 
-                <FormField label="Optional maturity date" htmlFor="maturityDate" error={errors.maturityDate?.message} hint="Leave empty for open-ended interest loan.">
-                  <Input id="maturityDate" type="date" disabled={isBusy} {...register("maturityDate")} />
-                </FormField>
-
-                <FormField label="Principal repayment arrangement" htmlFor="principalRepaymentArrangement" hint="e.g. Lump sum at maturity, or anytime partial payments.">
-                  <Input id="principalRepaymentArrangement" placeholder="e.g. Bullet principal payment at maturity" disabled={isBusy} {...register("principalRepaymentArrangement")} />
-                </FormField>
+                <div className="sm:col-span-2 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-3 dark:border-blue-900 dark:bg-blue-950/30">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <p className="text-[11px] font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                        Live Interest Preview
+                      </p>
+                      <p className="num mt-0.5 text-base font-semibold text-foreground">
+                        Monthly Vatti: {calculatedMonthlyInterest ? `${formatINR(calculatedMonthlyInterest)} / month` : "—"}
+                      </p>
+                    </div>
+                    <p className="num text-xs font-medium text-blue-800 dark:text-blue-200">
+                      {interestRate && Number(interestRate) > 0 ? `₹${interestRate} per ₹100` : "Enter rate %"}
+                    </p>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           )}
@@ -609,90 +658,193 @@ export function LoanForm({
               </CardHeader>
               <CardContent className="grid gap-5 sm:grid-cols-2">
                 <FormField
-                  label="Weekly interest rate (%)"
-                  htmlFor="interestRate"
-                  error={errors.interestRate?.message}
-                  hint="Enter weekly interest rate (e.g. 2 for 2%)."
+                  label="Run Vati Collection Frequency"
+                  htmlFor="runVatiFrequency"
+                  error={errors.frequency?.message}
                   required
+                  className="sm:col-span-2"
                 >
-                  <Input id="interestRate" inputMode="decimal" placeholder="e.g. 2.0" disabled={isBusy} {...register("interestRate")} />
-                </FormField>
-
-                <FormField label="Calculation method" htmlFor="interestType" error={errors.interestType?.message} required>
-                  <SelectNative id="interestType" disabled={isBusy} {...register("interestType")}>
-                    <option value="FLAT_SIMPLE">Flat simple interest (on original principal)</option>
-                    <option value="REDUCING_BALANCE">Reducing balance (on remaining principal)</option>
+                  <SelectNative
+                    id="runVatiFrequency"
+                    disabled={isBusy}
+                    value={runVatiFrequency}
+                    onChange={(e) => {
+                      const nextFreq = e.target.value as "DAILY" | "WEEKLY" | "MONTHLY";
+                      setValue("frequency", nextFreq);
+                      if (
+                        !interestRateEditedRef.current ||
+                        !interestRate ||
+                        Object.values(RUN_VATI_DEFAULT_RATES).includes(interestRate.trim())
+                      ) {
+                        setValue("interestRate", RUN_VATI_DEFAULT_RATES[nextFreq]);
+                      }
+                      if (nextFreq !== runVatiFrequency) {
+                        setValue("collectionDay", "");
+                      }
+                    }}
+                  >
+                    <option value="DAILY">{RUN_VATI_FREQUENCY_OPTIONS.DAILY}</option>
+                    <option value="WEEKLY">{RUN_VATI_FREQUENCY_OPTIONS.WEEKLY}</option>
+                    <option value="MONTHLY">{RUN_VATI_FREQUENCY_OPTIONS.MONTHLY}</option>
                   </SelectNative>
                 </FormField>
 
                 <FormField
-                  label="Weekly interest due per week"
-                  hint="Automatic weekly interest preview."
+                  label={RUN_VATI_RATE_LABELS[runVatiFrequency]}
+                  htmlFor="interestRate"
+                  error={errors.interestRate?.message}
+                  hint={RUN_VATI_RATE_HELPERS[runVatiFrequency]}
+                  required
+                  className="sm:col-span-2"
                 >
                   <Input
-                    value={calculatedWeeklyInterest ? formatINR(calculatedWeeklyInterest) : "—"}
-                    placeholder="—"
-                    readOnly
-                    className="bg-muted/50 num"
-                    tabIndex={-1}
+                    id="interestRate"
+                    inputMode="decimal"
+                    placeholder={`e.g. ${RUN_VATI_DEFAULT_RATES[runVatiFrequency]}`}
+                    disabled={isBusy}
+                    {...register("interestRate", {
+                      onChange: () => {
+                        interestRateEditedRef.current = true;
+                      },
+                    })}
                   />
                 </FormField>
 
                 <FormField
-                  label="Weekly collection day"
-                  htmlFor="collectionDay"
-                  error={errors.collectionDay?.message}
-                  hint="Day of week for collection."
+                  label="Calculation method"
+                  htmlFor="interestType"
+                  error={errors.interestType?.message}
+                  hint={INTEREST_METHOD_EXPLANATIONS[interestType ?? "FLAT_SIMPLE"]}
+                  required
+                  className={runVatiFrequency === "DAILY" ? "sm:col-span-2" : undefined}
                 >
-                  <SelectNative id="collectionDay" disabled={isBusy} {...register("collectionDay")}>
-                    <option value="">Same as start day of week</option>
-                    <option value="0">Sunday</option>
-                    <option value="1">Monday</option>
-                    <option value="2">Tuesday</option>
-                    <option value="3">Wednesday</option>
-                    <option value="4">Thursday</option>
-                    <option value="5">Friday</option>
-                    <option value="6">Saturday</option>
+                  <SelectNative id="interestType" disabled={isBusy} {...register("interestType")}>
+                    <option value="FLAT_SIMPLE">{INTEREST_METHOD_FORM_OPTIONS.FLAT_SIMPLE}</option>
+                    <option value="REDUCING_BALANCE">{INTEREST_METHOD_FORM_OPTIONS.REDUCING_BALANCE}</option>
                   </SelectNative>
                 </FormField>
 
-                <FormField label="Optional maturity date" htmlFor="maturityDate" error={errors.maturityDate?.message} hint="Leave empty for open-ended interest loan.">
-                  <Input id="maturityDate" type="date" disabled={isBusy} {...register("maturityDate")} />
-                </FormField>
+                {runVatiFrequency === "WEEKLY" && (
+                  <FormField
+                    label="Weekly collection day"
+                    htmlFor="collectionDay"
+                    error={errors.collectionDay?.message}
+                    hint="Auto-defaults to Same as start day of week if left unselected."
+                  >
+                    <SelectNative id="collectionDay" disabled={isBusy} {...register("collectionDay")}>
+                      <option value="">Same as start day of week</option>
+                      <option value="0">Sunday</option>
+                      <option value="1">Monday</option>
+                      <option value="2">Tuesday</option>
+                      <option value="3">Wednesday</option>
+                      <option value="4">Thursday</option>
+                      <option value="5">Friday</option>
+                      <option value="6">Saturday</option>
+                    </SelectNative>
+                  </FormField>
+                )}
 
-                <FormField label="Principal repayment arrangement" htmlFor="principalRepaymentArrangement" hint="e.g. Lump sum or flexible principal reductions.">
-                  <Input id="principalRepaymentArrangement" placeholder="e.g. Flexible principal repayment" disabled={isBusy} {...register("principalRepaymentArrangement")} />
-                </FormField>
+                {runVatiFrequency === "MONTHLY" && (
+                  <FormField
+                    label="Monthly collection day (1–31)"
+                    htmlFor="collectionDay"
+                    error={errors.collectionDay?.message}
+                    hint="Optional; auto-defaults to day of Loan start date if left blank."
+                  >
+                    <Input
+                      id="collectionDay"
+                      type="number"
+                      min={1}
+                      max={31}
+                      placeholder="Same as start day"
+                      disabled={isBusy}
+                      {...register("collectionDay")}
+                    />
+                  </FormField>
+                )}
+
+                <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/30">
+                  <p className="text-[11px] font-medium uppercase tracking-wide text-amber-800 dark:text-amber-300">
+                    Live Interest Preview
+                  </p>
+                  {runVatiFrequency === "DAILY" ? (
+                    <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                      <p className="num text-base font-semibold text-foreground">
+                        Daily Vatti: {calculatedWeeklyInterest ? `${formatINR(calculatedWeeklyInterest)} / day` : "—"}
+                      </p>
+                      <p className="num text-base font-semibold text-amber-900 dark:text-amber-200">
+                        30-Day (Monthly) Equivalent: {calculatedThirtyDayInterest ? formatINR(calculatedThirtyDayInterest) : "—"}
+                      </p>
+                    </div>
+                  ) : runVatiFrequency === "WEEKLY" ? (
+                    <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                      <p className="num text-base font-semibold text-foreground">
+                        Weekly Vatti: {calculatedWeeklyInterest ? `${formatINR(calculatedWeeklyInterest)} / week` : "—"}
+                      </p>
+                      <p className="num text-base font-semibold text-amber-900 dark:text-amber-200">
+                        4-Week (Monthly) Equivalent: {calculatedFourWeekInterest ? formatINR(calculatedFourWeekInterest) : "—"}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="mt-1">
+                      <p className="num text-base font-semibold text-foreground">
+                        Monthly Vatti: {calculatedWeeklyInterest ? `${formatINR(calculatedWeeklyInterest)} / month` : "—"}
+                      </p>
+                    </div>
+                  )}
+                </div>
               </CardContent>
             </Card>
           )}
 
           {/* Card 3: Notes & Activation */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">3</span>
-                Notes, terms & activation
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="space-y-5">
-              <FormField label="Contractual terms" htmlFor="terms" error={errors.terms?.message}>
-                <Textarea id="terms" rows={2} placeholder="Agreed conditions, terms, or disclosures…" disabled={isBusy} {...register("terms")} />
-              </FormField>
-              <FormField label="Internal notes" htmlFor="notes" error={errors.notes?.message}>
-                <Textarea id="notes" rows={2} placeholder="Optional administrator notes" disabled={isBusy} {...register("notes")} />
-              </FormField>
-              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
-                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-teal-600" disabled={isBusy} {...register("activate")} />
-                <span>
-                  <span className="block text-sm font-medium">Activate immediately</span>
-                  <span className="block text-xs text-muted-foreground">
-                    Generates schedule records immediately. Leave unchecked to save as draft.
+          {category === "THAVANAI" ? (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">3</span>
+                  Notes, terms & activation
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-5">
+                <FormField label="Contractual terms" htmlFor="terms" error={errors.terms?.message}>
+                  <Textarea id="terms" rows={2} placeholder="Agreed conditions, terms, or disclosures…" disabled={isBusy} {...register("terms")} />
+                </FormField>
+                <FormField label="Internal notes" htmlFor="notes" error={errors.notes?.message}>
+                  <Textarea id="notes" rows={2} placeholder="Optional administrator notes" disabled={isBusy} {...register("notes")} />
+                </FormField>
+                <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-teal-600" disabled={isBusy} {...register("activate")} />
+                  <span>
+                    <span className="block text-sm font-medium">Activate immediately</span>
+                    <span className="block text-xs text-muted-foreground">
+                      Generates schedule records immediately. Leave unchecked to save as draft.
+                    </span>
                   </span>
-                </span>
-              </label>
-            </CardContent>
-          </Card>
+                </label>
+              </CardContent>
+            </Card>
+          ) : (
+            <Card>
+              <CardHeader>
+                <CardTitle className="flex items-center gap-2">
+                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">3</span>
+                  Notes
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <FormField label="Notes (Optional)" htmlFor="notes" error={errors.notes?.message}>
+                  <Textarea
+                    id="notes"
+                    rows={2}
+                    placeholder="Optional surety details, document remarks, or notes"
+                    disabled={isBusy}
+                    {...register("notes")}
+                  />
+                </FormField>
+              </CardContent>
+            </Card>
+          )}
         </div>
 
         {/* Schedule Preview Column */}
@@ -762,12 +914,29 @@ export function LoanForm({
                   {runVatiSchedule?.rows && runVatiSchedule.rows.length > 0 ? (
                     <div className="space-y-2">
                       <p className="text-xs text-muted-foreground mb-2">
-                        Weekly interest: {formatINR(calculatedWeeklyInterest ?? "0")} / week ({interestRate}% weekly)
+                        {runVatiFrequency === "DAILY" ? (
+                          <>
+                            Daily Vatti: {formatINR(calculatedWeeklyInterest ?? "0")} / day · 30-Day Total:{" "}
+                            {formatINR(calculatedThirtyDayInterest ?? "0")} ({interestRate}% daily)
+                          </>
+                        ) : runVatiFrequency === "WEEKLY" ? (
+                          <>
+                            Weekly Vatti: {formatINR(calculatedWeeklyInterest ?? "0")} / week · 4-Week Total:{" "}
+                            {formatINR(calculatedFourWeekInterest ?? "0")} ({interestRate}% weekly)
+                          </>
+                        ) : (
+                          <>
+                            Monthly Vatti: {formatINR(calculatedWeeklyInterest ?? "0")} / month ({interestRate}% monthly)
+                          </>
+                        )}
                       </p>
                       <div className="max-h-[380px] overflow-y-auto space-y-1.5 pr-1 text-xs">
                         {runVatiSchedule.rows.map((row) => (
                           <div key={row.sequence} className="flex items-center justify-between p-2 rounded-md bg-muted/40">
-                            <span className="font-medium">Week {row.sequence} · Due {formatDateISO(row.dueDate)}</span>
+                            <span className="font-medium">
+                              {runVatiFrequency === "DAILY" ? "Day" : runVatiFrequency === "MONTHLY" ? "Month" : "Week"}{" "}
+                              {row.sequence} · Due {formatDateISO(row.dueDate)}
+                            </span>
                             <span className="font-semibold num text-amber-700 dark:text-amber-300">
                               {formatINR(row.scheduledAmount)}
                             </span>
@@ -777,7 +946,8 @@ export function LoanForm({
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground py-6 text-center">
-                      Enter principal amount and weekly interest rate (%) to preview weekly interest cycles.
+                      Enter principal amount and {runVatiFrequency.toLowerCase()} interest rate (%) to preview{" "}
+                      {runVatiFrequency.toLowerCase()} interest cycles.
                     </p>
                   )}
                 </div>

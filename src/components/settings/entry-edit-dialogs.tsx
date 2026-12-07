@@ -29,7 +29,18 @@ import {
 } from "@/components/ui/dialog";
 import { FormField } from "@/components/forms/form-field";
 import { LoanCategoryBadge, LoanStatusBadge, PaymentStatusBadge } from "@/components/shared/status-badge";
-import { FREQUENCY_LABELS, LOAN_CATEGORY_LABELS, PAYMENT_MODE_LABELS } from "@/lib/constants";
+import {
+  FREQUENCY_LABELS,
+  INTEREST_METHOD_EXPLANATIONS,
+  INTEREST_METHOD_FORM_OPTIONS,
+  LOAN_CATEGORY_LABELS,
+  PAYMENT_MODE_LABELS,
+  RUN_VATI_DEFAULT_RATES,
+  RUN_VATI_FREQUENCY_OPTIONS,
+  RUN_VATI_RATE_HELPERS,
+  RUN_VATI_RATE_LABELS,
+  VATTI_RATE_HELPER_TEXT,
+} from "@/lib/constants";
 import { formatDateISO, type ISODate } from "@/lib/dates";
 import { D, formatINR, money } from "@/lib/money";
 import { buildSchedule } from "@/lib/schedule";
@@ -402,6 +413,7 @@ export function LoanEditDialog({
 }) {
   const locked = loan.status === "CANCELLED" || loan.status === "WRITTEN_OFF";
   const isThavanai = loan.category === "THAVANAI";
+  const isRunVati = loan.category === "WEEKLY_RUN_VATI";
 
   const [nominalAmount, setNominalAmount] = React.useState(() => moneyEditableInit(loan.nominalAmount));
   const [deductionAmount, setDeductionAmount] = React.useState(() => moneyEditableInit(loan.deductionAmount) || "0");
@@ -413,9 +425,12 @@ export function LoanEditDialog({
   const [startDate, setStartDate] = React.useState(loan.startDate);
   const [disbursementDate, setDisbursementDate] = React.useState(loan.disbursementDate);
   const [interestRate, setInterestRate] = React.useState(loan.interestRate);
+  const interestRateEditedRef = React.useRef(false);
   const [interestType, setInterestType] = React.useState(loan.interestType);
   const [collectionDay, setCollectionDay] = React.useState(loan.collectionDay);
-  const [maturityDate, setMaturityDate] = React.useState(loan.maturityDate);
+  const runVatiFrequency: "DAILY" | "WEEKLY" | "MONTHLY" =
+    frequency === "DAILY" || frequency === "WEEKLY" || frequency === "MONTHLY" ? frequency : "WEEKLY";
+  const maturityDate = loan.maturityDate;
   const [notes, setNotes] = React.useState(loan.notes);
   const [terms, setTerms] = React.useState(loan.terms);
   const [reason, setReason] = React.useState("");
@@ -483,7 +498,8 @@ export function LoanEditDialog({
               principal: money(nom),
               rate: interestRate,
               method: interestType,
-              collectionDay: collectionDay.trim() ? Number(collectionDay) : null,
+              frequency: runVatiFrequency,
+              collectionDay: runVatiFrequency === "DAILY" ? null : collectionDay.trim() ? Number(collectionDay) : null,
               maturityDate: maturityDate ? (maturityDate as ISODate) : null,
             });
       if (!schedule.ok) return { ok: false as const, error: schedule.errors[0] ?? "Schedule is invalid." };
@@ -513,6 +529,7 @@ export function LoanEditDialog({
     loan.receivedAmount,
     loan.principalPaid,
     interestType,
+    runVatiFrequency,
     collectionDay,
     maturityDate,
   ]);
@@ -542,7 +559,7 @@ export function LoanEditDialog({
       } catch {
         // Ignore parse error until validation runs
       }
-      if (isThavanai && frequency !== loan.frequency) {
+      if ((isThavanai || isRunVati) && frequency !== loan.frequency) {
         out.push({ label: "Frequency", before: FREQUENCY_LABELS[loan.frequency] ?? loan.frequency, after: FREQUENCY_LABELS[frequency] ?? frequency });
       }
       if (isThavanai && schedulePreview?.ok && schedulePreview.count !== loan.installmentCount) {
@@ -554,11 +571,9 @@ export function LoanEditDialog({
       if (!isThavanai && interestType !== loan.interestType) {
         out.push({ label: "Interest method", before: loan.interestType, after: interestType });
       }
-      if (!isThavanai && collectionDay.trim() !== loan.collectionDay.trim()) {
-        out.push({ label: "Collection day", before: loan.collectionDay || "Auto", after: collectionDay.trim() || "Auto" });
-      }
-      if (!isThavanai && maturityDate !== loan.maturityDate) {
-        out.push({ label: "Maturity date", before: loan.maturityDate || "—", after: maturityDate || "—" });
+      const normalizedCollectionDay = isRunVati && runVatiFrequency === "DAILY" ? "" : collectionDay.trim();
+      if (!isThavanai && normalizedCollectionDay !== loan.collectionDay.trim()) {
+        out.push({ label: "Collection day", before: loan.collectionDay || "Auto", after: normalizedCollectionDay || "Auto" });
       }
     }
     if (startDate !== loan.startDate) {
@@ -578,7 +593,7 @@ export function LoanEditDialog({
         after: disbursementDate ? formatDateISO(disbursementDate) : "—",
       });
     }
-    if (terms.trim() !== loan.terms.trim()) {
+    if (isThavanai && terms.trim() !== loan.terms.trim()) {
       out.push({ label: "Agreed terms", before: loan.terms || "—", after: terms.trim() || "—" });
     }
     if (notes.trim() !== loan.notes.trim()) {
@@ -591,12 +606,13 @@ export function LoanEditDialog({
     deductionAmount,
     installmentAmount,
     isThavanai,
+    isRunVati,
     frequency,
+    runVatiFrequency,
     schedulePreview,
     interestRate,
     interestType,
     collectionDay,
-    maturityDate,
     startDate,
     firstDueDate,
     disbursementDate,
@@ -634,23 +650,23 @@ export function LoanEditDialog({
               firstDueDate: isThavanai ? firstDueDate : undefined,
               disbursementDate,
               notes,
-              terms,
+              terms: isThavanai ? terms : loan.terms,
             }
           : {
               nominalAmount: nominalAmount || "0",
               deductionAmount: deductionAmount || "0",
               installmentAmount: isThavanai ? installmentAmount || "0" : undefined,
               installmentCount: effectiveInstallmentCountForSubmit,
-              frequency: isThavanai ? frequency : undefined,
+              frequency: isThavanai || isRunVati ? frequency : undefined,
               firstDueDate: isThavanai ? firstDueDate : undefined,
               startDate,
               disbursementDate,
               interestRate: !isThavanai ? interestRate : undefined,
               interestType: !isThavanai ? interestType : undefined,
-              collectionDay: !isThavanai ? collectionDay : undefined,
-              maturityDate: !isThavanai ? maturityDate : undefined,
+              collectionDay: !isThavanai ? (isRunVati && runVatiFrequency === "DAILY" ? "" : collectionDay) : undefined,
+              maturityDate: !isThavanai ? loan.maturityDate : undefined,
               notes,
-              terms,
+              terms: isThavanai ? terms : loan.terms,
             }),
       });
       if (!res.ok) {
@@ -755,7 +771,15 @@ export function LoanEditDialog({
                         <strong>First Due Date</strong>,{" "}
                       </>
                     ) : null}
-                    <strong>Disbursement Date</strong>, <strong>Terms</strong>, and <strong>Notes</strong>.
+                    <strong>Disbursement Date</strong>
+                    {isThavanai ? (
+                      <>
+                        , <strong>Terms</strong>, and{" "}
+                      </>
+                    ) : (
+                      " and "
+                    )}
+                    <strong>Notes</strong>.
                   </p>
                 </div>
               </div>
@@ -838,23 +862,118 @@ export function LoanEditDialog({
                     </FormField>
                   </div>
                 ) : (
-                  <div className="grid gap-3 sm:grid-cols-3">
-                    <FormField label="Interest rate (%)" htmlFor="edit-loan-rate" required>
-                      <Input id="edit-loan-rate" value={interestRate} onChange={(e) => setInterestRate(e.target.value)} required />
+                  <div className="space-y-3">
+                    {isRunVati && (
+                      <FormField
+                        label="Run Vati Collection Frequency"
+                        htmlFor="edit-run-vati-frequency"
+                        required
+                      >
+                        <SelectNative
+                          id="edit-run-vati-frequency"
+                          value={runVatiFrequency}
+                          onChange={(e) => {
+                            const nextFreq = e.target.value as "DAILY" | "WEEKLY" | "MONTHLY";
+                            setFrequency(nextFreq);
+                            if (
+                              !interestRateEditedRef.current &&
+                              Object.values(RUN_VATI_DEFAULT_RATES).includes(interestRate.trim())
+                            ) {
+                              setInterestRate(RUN_VATI_DEFAULT_RATES[nextFreq]);
+                            }
+                            if (nextFreq !== runVatiFrequency) {
+                              setCollectionDay("");
+                            }
+                          }}
+                        >
+                          <option value="DAILY">{RUN_VATI_FREQUENCY_OPTIONS.DAILY}</option>
+                          <option value="WEEKLY">{RUN_VATI_FREQUENCY_OPTIONS.WEEKLY}</option>
+                          <option value="MONTHLY">{RUN_VATI_FREQUENCY_OPTIONS.MONTHLY}</option>
+                        </SelectNative>
+                      </FormField>
+                    )}
+                    <FormField
+                      label={
+                        loan.category === "MONTHLY_VATTI"
+                          ? "Monthly interest rate (% / ₹ per ₹100)"
+                          : RUN_VATI_RATE_LABELS[runVatiFrequency]
+                      }
+                      htmlFor="edit-loan-rate"
+                      hint={
+                        loan.category === "MONTHLY_VATTI"
+                          ? VATTI_RATE_HELPER_TEXT
+                          : RUN_VATI_RATE_HELPERS[runVatiFrequency]
+                      }
+                      required
+                    >
+                      <Input
+                        id="edit-loan-rate"
+                        inputMode="decimal"
+                        value={interestRate}
+                        onChange={(e) => {
+                          interestRateEditedRef.current = true;
+                          setInterestRate(e.target.value);
+                        }}
+                        required
+                      />
                     </FormField>
-                    <FormField label="Interest method" htmlFor="edit-loan-method">
-                      <SelectNative id="edit-loan-method" value={interestType} onChange={(e) => setInterestType(e.target.value as EntryLoanRow["interestType"])}>
-                        <option value="FLAT_SIMPLE">Flat interest (original)</option>
-                        <option value="REDUCING_BALANCE">Reducing balance</option>
-                      </SelectNative>
-                    </FormField>
-                    <FormField label="Collection day (optional)" htmlFor="edit-loan-cday">
-                      <Input id="edit-loan-cday" value={collectionDay} onChange={(e) => setCollectionDay(e.target.value)} placeholder="Auto from start date" />
-                    </FormField>
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <FormField
+                        label="Calculation method"
+                        htmlFor="edit-loan-method"
+                        hint={INTEREST_METHOD_EXPLANATIONS[interestType]}
+                        className={isRunVati && runVatiFrequency === "DAILY" ? "sm:col-span-2" : undefined}
+                      >
+                        <SelectNative
+                          id="edit-loan-method"
+                          value={interestType}
+                          onChange={(e) => setInterestType(e.target.value as EntryLoanRow["interestType"])}
+                        >
+                          <option value="FLAT_SIMPLE">{INTEREST_METHOD_FORM_OPTIONS.FLAT_SIMPLE}</option>
+                          <option value="REDUCING_BALANCE">{INTEREST_METHOD_FORM_OPTIONS.REDUCING_BALANCE}</option>
+                        </SelectNative>
+                      </FormField>
+                      {loan.category === "MONTHLY_VATTI" || (isRunVati && runVatiFrequency === "MONTHLY") ? (
+                        <FormField
+                          label="Monthly collection day (1–31)"
+                          htmlFor="edit-loan-cday"
+                          hint="Optional. Defaults to start date day if blank."
+                        >
+                          <Input
+                            id="edit-loan-cday"
+                            inputMode="numeric"
+                            value={collectionDay}
+                            onChange={(e) => setCollectionDay(e.target.value)}
+                            placeholder="Auto from start date"
+                          />
+                        </FormField>
+                      ) : runVatiFrequency === "WEEKLY" ? (
+                        <FormField
+                          label="Weekly collection day"
+                          htmlFor="edit-loan-cday"
+                          hint="Auto-defaults to start day of week if unselected."
+                        >
+                          <SelectNative
+                            id="edit-loan-cday"
+                            value={collectionDay}
+                            onChange={(e) => setCollectionDay(e.target.value)}
+                          >
+                            <option value="">Same as start day of week</option>
+                            <option value="0">Sunday</option>
+                            <option value="1">Monday</option>
+                            <option value="2">Tuesday</option>
+                            <option value="3">Wednesday</option>
+                            <option value="4">Thursday</option>
+                            <option value="5">Friday</option>
+                            <option value="6">Saturday</option>
+                          </SelectNative>
+                        </FormField>
+                      ) : null}
+                    </div>
                   </div>
                 )}
 
-                <div className="grid gap-3 sm:grid-cols-3">
+                <div className={`grid gap-3 ${isThavanai ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
                   <FormField label="Loan start date" htmlFor="edit-loan-start" required>
                     <Input id="edit-loan-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
                   </FormField>
@@ -862,11 +981,7 @@ export function LoanEditDialog({
                     <FormField label="First due date" htmlFor="edit-loan-firstdue" required>
                       <Input id="edit-loan-firstdue" type="date" value={firstDueDate} onChange={(e) => setFirstDueDate(e.target.value)} required />
                     </FormField>
-                  ) : (
-                    <FormField label="Maturity date (optional)" htmlFor="edit-loan-maturity">
-                      <Input id="edit-loan-maturity" type="date" value={maturityDate} onChange={(e) => setMaturityDate(e.target.value)} />
-                    </FormField>
-                  )}
+                  ) : null}
                   <FormField label="Disbursement date" htmlFor="edit-loan-disb">
                     <Input id="edit-loan-disb" type="date" value={disbursementDate} onChange={(e) => setDisbursementDate(e.target.value)} />
                   </FormField>
@@ -875,7 +990,11 @@ export function LoanEditDialog({
                 {/* Calculated Schedule Summary Preview (Read-only) */}
                 {schedulePreview ? (
                   schedulePreview.ok ? (
-                    <div className="grid grid-cols-3 gap-2 rounded-lg border border-border bg-muted/25 px-3.5 py-2.5 text-xs">
+                    <div
+                      className={`grid gap-2 rounded-lg border border-border bg-muted/25 px-3.5 py-2.5 text-xs ${
+                        isRunVati && runVatiFrequency !== "MONTHLY" ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"
+                      }`}
+                    >
                       <div>
                         <p className="text-[11px] text-muted-foreground">Cash Given (Net)</p>
                         <p className="num font-semibold text-foreground">{formatINR(schedulePreview.netDisbursed)}</p>
@@ -888,10 +1007,33 @@ export function LoanEditDialog({
                       </div>
                       <div>
                         <p className="text-[11px] text-muted-foreground">
-                          {isThavanai ? "Final Installment" : "Per-Period Interest"}
+                          {isThavanai
+                            ? "Final Installment"
+                            : isRunVati
+                              ? runVatiFrequency === "DAILY"
+                                ? "Daily Vatti"
+                                : runVatiFrequency === "WEEKLY"
+                                  ? "Weekly Vatti"
+                                  : "Monthly Vatti"
+                              : "Monthly Vatti"}
                         </p>
                         <p className="num font-semibold text-primary">{formatINR(schedulePreview.finalAmount)}</p>
                       </div>
+                      {isRunVati && runVatiFrequency === "DAILY" ? (
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">30-Day Equivalent</p>
+                          <p className="num font-semibold text-amber-700 dark:text-amber-300">
+                            {formatINR(D(schedulePreview.finalAmount).times(30))}
+                          </p>
+                        </div>
+                      ) : isRunVati && runVatiFrequency === "WEEKLY" ? (
+                        <div>
+                          <p className="text-[11px] text-muted-foreground">4-Week Equivalent</p>
+                          <p className="num font-semibold text-amber-700 dark:text-amber-300">
+                            {formatINR(D(schedulePreview.finalAmount).times(4))}
+                          </p>
+                        </div>
+                      ) : null}
                     </div>
                   ) : (
                     <div className="flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 dark:border-rose-900 dark:bg-rose-950/30 dark:text-rose-200">
@@ -902,7 +1044,7 @@ export function LoanEditDialog({
                 ) : null}
               </>
             ) : (
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className={`grid gap-3 ${isThavanai ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
                 <FormField label="Loan start date" htmlFor="edit-loan-start-locked" required>
                   <Input id="edit-loan-start-locked" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
                 </FormField>
@@ -917,14 +1059,20 @@ export function LoanEditDialog({
               </div>
             )}
 
-            <div className="grid gap-3 sm:grid-cols-2">
-              <FormField label="Agreed terms" htmlFor="edit-loan-terms">
-                <Textarea id="edit-loan-terms" rows={2} value={terms} onChange={(e) => setTerms(e.target.value)} />
-              </FormField>
-              <FormField label="Notes" htmlFor="edit-loan-notes">
+            {isThavanai ? (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <FormField label="Agreed terms" htmlFor="edit-loan-terms">
+                  <Textarea id="edit-loan-terms" rows={2} value={terms} onChange={(e) => setTerms(e.target.value)} />
+                </FormField>
+                <FormField label="Notes" htmlFor="edit-loan-notes">
+                  <Textarea id="edit-loan-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
+                </FormField>
+              </div>
+            ) : (
+              <FormField label="Notes (Optional)" htmlFor="edit-loan-notes">
                 <Textarea id="edit-loan-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} />
               </FormField>
-            </div>
+            )}
 
             <FormField label="Reason for correction" htmlFor="edit-loan-reason" required>
               <Input

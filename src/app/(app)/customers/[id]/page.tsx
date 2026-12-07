@@ -27,9 +27,11 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
   ]);
   if (!detail) notFound();
 
-  const proto = headerStore.get("x-forwarded-proto") ?? "https";
+  const forwardedProto = headerStore.get("x-forwarded-proto");
   const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host") ?? "";
-  const originHint = host ? `${proto}://${host}` : "";
+  const proto = forwardedProto ?? (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
+  const fallbackAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()?.replace(/\/$/, "") ?? "";
+  const originHint = host ? `${proto}://${host}` : fallbackAppUrl;
 
   const { customer, loans, thavanaiLoans, monthlyVattiLoans, weeklyRunVatiLoans, payments, stats } = detail;
 

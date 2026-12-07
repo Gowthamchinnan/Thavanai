@@ -54,6 +54,7 @@ import { exitDemoAction, startDemoAction } from "@/app/actions/demo";
 import { GET as demoCleanupGet } from "@/app/api/demo/cleanup/route";
 import { clearStatusSyncCache, syncInstallmentStatuses } from "@/lib/services/status-sync";
 import { getPublicCustomerTracking } from "@/lib/services/tracking";
+import { buildTrackingPath } from "@/lib/tracking";
 
 function cookieStoreWith(values: Record<string, string>) {
   const deleted: string[] = [];
@@ -148,6 +149,77 @@ describe("Phase B Security Hardening", () => {
       } finally {
         prodDelegate.findUnique = origFindUnique;
       }
+    });
+
+    it("encodes valid demoSessionId in buildTrackingPath and ignores invalid/empty values", () => {
+      const token = "valid_tracking_token_1234567890_abcdef";
+      expect(buildTrackingPath(token, "demo_1234567890abcdef1234")).toBe(
+        `/track/${token}?demo=demo_1234567890abcdef1234`,
+      );
+      expect(buildTrackingPath(token, null)).toBe(`/track/${token}`);
+      expect(buildTrackingPath(token, "public")).toBe(`/track/${token}`);
+    });
+
+    it("resolves Demo tracking data only when explicit valid and active demoSessionId is provided", async () => {
+      const demoId = "demo_1234567890abcdef1234";
+      const token = "valid_tracking_token_1234567890_abcdef";
+      const demoPrismaStub = {
+        customerTrackingLink: {
+          findUnique: vi.fn().mockResolvedValueOnce({
+            status: "ACTIVE",
+            revokedAt: null,
+            customerId: "demo_cust_1",
+            customer: { fullName: "Karthik Raja" },
+          }),
+        },
+        loan: {
+          findMany: vi.fn().mockResolvedValueOnce([
+            {
+              reference: "THV-DEMO-001",
+              category: "THAVANAI",
+              status: "ACTIVE",
+              frequency: "WEEKLY",
+              nominalAmount: { toString: () => "10000.00" },
+              totalRepayment: { toString: () => "12000.00" },
+              installmentAmount: { toString: () => "1200.00" },
+              installmentCount: 10,
+              firstDueDate: new Date("2026-01-05T00:00:00.000Z"),
+              startDate: new Date("2026-01-01T00:00:00.000Z"),
+              interestRate: null,
+              installments: [],
+              interestPeriods: [],
+              payments: [],
+            },
+          ]),
+        },
+        appSettings: {
+          findUnique: vi.fn().mockResolvedValueOnce({
+            businessName: "THAINOVA Technologies (Demo)",
+          }),
+        },
+      };
+
+      mocks.isDemoSessionActiveMock.mockResolvedValueOnce(true);
+      mocks.getDemoPrismaMock.mockReturnValue(demoPrismaStub);
+
+      const okResult = await getPublicCustomerTracking(token, { demoSessionId: demoId });
+      expect(okResult.ok).toBe(true);
+      if (okResult.ok) {
+        expect(okResult.customerName).toBe("Karthik Raja");
+        expect(okResult.businessName).toBe("THAINOVA Technologies (Demo)");
+        expect(okResult.loans).toHaveLength(1);
+      }
+      expect(mocks.isDemoSessionActiveMock).toHaveBeenCalledWith(demoId);
+      expect(mocks.getDemoPrismaMock).toHaveBeenCalledWith(demoId);
+
+      // Invalid demoSessionId fails closed without hitting productionPrisma or getDemoPrisma
+      const invalidResult = await getPublicCustomerTracking(token, { demoSessionId: "public" });
+      expect(invalidResult).toEqual({ ok: false, reason: "UNAVAILABLE" });
+
+      // Expired/inactive demoSessionId fails closed
+      mocks.isDemoSessionActiveMock.mockResolvedValueOnce(false);
+      const expiredResult = await getPublicCustomerTracking(token, { demoSessionId: demoId });
+      expect(expiredResult).toEqual({ ok: false, reason: "UNAVAILABLE" });
     });
 
     it("checks productionPrisma in checkDatabaseHealth under non-demo context", async () => {

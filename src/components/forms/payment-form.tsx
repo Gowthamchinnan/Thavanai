@@ -31,6 +31,7 @@ export function PaymentForm({
   loanReference,
   customerName,
   category = "THAVANAI",
+  frequency = "WEEKLY",
   outstanding,
   installmentAmount,
   principalOutstanding = "0.00",
@@ -38,6 +39,7 @@ export function PaymentForm({
   nextDueDate,
   nextDueAmount = null,
   nextDueSequence = null,
+  weeklyScheduledInterest = null,
   nowInput,
   loanStatus,
   onCancel,
@@ -47,6 +49,7 @@ export function PaymentForm({
   loanReference: string;
   customerName: string;
   category?: string;
+  frequency?: string;
   outstanding: string;
   installmentAmount: string;
   principalOutstanding?: string;
@@ -54,6 +57,7 @@ export function PaymentForm({
   nextDueDate: string | null;
   nextDueAmount?: string | null;
   nextDueSequence?: number | null;
+  weeklyScheduledInterest?: string | null;
   nowInput: string;
   loanStatus: string;
   onCancel?: () => void;
@@ -61,6 +65,7 @@ export function PaymentForm({
 }) {
   const router = useRouter();
   const isVatti = category === "MONTHLY_VATTI" || category === "WEEKLY_RUN_VATI";
+  const isRunVati = category === "WEEKLY_RUN_VATI";
   const submittingRef = React.useRef(false);
   const [formError, setFormError] = React.useState<string | null>(null);
 
@@ -104,7 +109,42 @@ export function PaymentForm({
   }, [nextDueAmount, isVatti, installmentAmount, interestPending]);
 
   const amountPlaceholder = formatInstallmentPlaceholder(applicableInstallment) || "Enter amount";
-  const after = amount && amount.lte(balance) ? balance.minus(amount) : null;
+  const principalEntered = safeMoney(principalStr) ?? D(0);
+  const interestEntered = safeMoney(interestStr) ?? D(0);
+  const after = React.useMemo(() => {
+    if (!amount) return null;
+    if (!isVatti) {
+      return amount.lte(balance) ? balance.minus(amount) : null;
+    }
+    const usesBreakdown = principalEntered.gt(0) || interestEntered.gt(0);
+    if (usesBreakdown) {
+      if (principalEntered.gt(pBalance)) return null;
+      const nextPrin = pBalance.minus(principalEntered).clamp(0, Infinity);
+      const nextInt = iBalance.minus(interestEntered).clamp(0, Infinity);
+      return nextPrin.plus(nextInt);
+    }
+    return amount.lte(balance) ? balance.minus(amount) : null;
+  }, [amount, isVatti, balance, principalEntered, interestEntered, pBalance, iBalance]);
+
+  const onePeriodVatti = React.useMemo(() => {
+    if (!isRunVati) return null;
+    const candidate = weeklyScheduledInterest && safeMoney(weeklyScheduledInterest)?.gt(0)
+      ? weeklyScheduledInterest
+      : nextDueAmount && safeMoney(nextDueAmount)?.gt(0)
+        ? nextDueAmount
+        : null;
+    return candidate ? money(candidate) : null;
+  }, [isRunVati, weeklyScheduledInterest, nextDueAmount]);
+
+  const fourWeeksVatti = React.useMemo(() => {
+    if (!onePeriodVatti) return null;
+    return money(D(onePeriodVatti).times(4));
+  }, [onePeriodVatti]);
+
+  const thirtyDaysVatti = React.useMemo(() => {
+    if (!onePeriodVatti) return null;
+    return money(D(onePeriodVatti).times(30));
+  }, [onePeriodVatti]);
   const active = loanStatus === "ACTIVE";
   const [lastReceipt, setLastReceipt] = React.useState<{
     paymentId: string;
@@ -149,6 +189,12 @@ export function PaymentForm({
     setValue("amount", money(total), { shouldValidate: true });
   }
 
+  function fillVattiInterestPreset(presetAmount: string) {
+    setValue("interestAmount", presetAmount);
+    setValue("principalAmount", "0.00");
+    setValue("amount", presetAmount, { shouldValidate: true });
+  }
+
   async function onSubmit(values: PaymentInput) {
     if (submittingRef.current) return;
     submittingRef.current = true;
@@ -159,7 +205,20 @@ export function PaymentForm({
         setError("amount", { message: "Enter the amount received." });
         return;
       }
-      if (parsed.gt(balance)) {
+      if (isVatti) {
+        const prinVal = safeMoney(values.principalAmount || "0") ?? D(0);
+        const intVal = safeMoney(values.interestAmount || "0") ?? D(0);
+        if (prinVal.gt(pBalance)) {
+          setError("principalAmount", {
+            message: `Principal payment cannot exceed remaining principal of ${formatINR(principalOutstanding)}.`,
+          });
+          return;
+        }
+        if (prinVal.eq(0) && intVal.eq(0) && parsed.gt(balance)) {
+          setError("amount", { message: `Amount cannot exceed the remaining balance of ${formatINR(outstanding)}.` });
+          return;
+        }
+      } else if (parsed.gt(balance)) {
         setError("amount", { message: `Amount cannot exceed the remaining balance of ${formatINR(outstanding)}.` });
         return;
       }
@@ -344,6 +403,42 @@ export function PaymentForm({
               >
                 Full ({formatINR(outstanding)})
               </button>
+              {isRunVati && onePeriodVatti && frequency === "DAILY" && thirtyDaysVatti ? (
+                <>
+                  <button
+                    type="button"
+                    className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                    onClick={() => fillVattiInterestPreset(onePeriodVatti)}
+                  >
+                    1 Day Vatti ({formatINR(onePeriodVatti)})
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-md border border-amber-400 bg-amber-100/80 px-2 py-1 text-xs font-medium text-amber-950 hover:bg-amber-200/80 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-100"
+                    onClick={() => fillVattiInterestPreset(thirtyDaysVatti)}
+                  >
+                    30 Days Vatti ({formatINR(thirtyDaysVatti)})
+                  </button>
+                </>
+              ) : null}
+              {isRunVati && onePeriodVatti && frequency === "WEEKLY" && fourWeeksVatti ? (
+                <>
+                  <button
+                    type="button"
+                    className="rounded-md border border-amber-300 bg-amber-50 px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                    onClick={() => fillVattiInterestPreset(onePeriodVatti)}
+                  >
+                    1 Week Vatti ({formatINR(onePeriodVatti)})
+                  </button>
+                  <button
+                    type="button"
+                    className="rounded-md border border-amber-400 bg-amber-100/80 px-2 py-1 text-xs font-medium text-amber-950 hover:bg-amber-200/80 dark:border-amber-700 dark:bg-amber-900/40 dark:text-amber-100"
+                    onClick={() => fillVattiInterestPreset(fourWeeksVatti)}
+                  >
+                    4 Weeks Vatti ({formatINR(fourWeeksVatti)})
+                  </button>
+                </>
+              ) : null}
             </div>
             <div className="grid gap-3 sm:grid-cols-3">
               <FormField label="Amount received (INR)" htmlFor="amount" error={errors.amount?.message} required>
