@@ -168,4 +168,109 @@ describe("Public Tracking View loan amount summary and schedule calculations", (
       expect(loan.schedule.every((r) => r.status === "PAID" && r.remainingAmount === "0.00")).toBe(true);
     }
   });
+
+  it("keeps per-loan principal isolated and exposes clean Vatti / Run Vati cycle data", async () => {
+    findManyLoansMock.mockResolvedValue([
+      {
+        reference: "TM-L2026-00020",
+        category: "THAVANAI",
+        status: "ACTIVE",
+        frequency: "WEEKLY",
+        nominalAmount: "10000.00",
+        totalRepayment: "10000.00",
+        installmentAmount: "1000.00",
+        installmentCount: 10,
+        firstDueDate: new Date("2099-01-05T00:00:00.000Z"),
+        startDate: new Date("2098-12-05T00:00:00.000Z"),
+        interestRate: null,
+        installments: [
+          { sequence: 1, dueDate: new Date("2099-01-05T00:00:00.000Z"), scheduledAmount: "1000.00", paidAmount: "0.00" },
+        ],
+        interestPeriods: [],
+        payments: [],
+      },
+      {
+        reference: "TM-V2026-00021",
+        category: "MONTHLY_VATTI",
+        status: "ACTIVE",
+        frequency: "MONTHLY",
+        nominalAmount: "100000.00",
+        totalRepayment: "100000.00",
+        installmentAmount: "0.00",
+        installmentCount: 2,
+        firstDueDate: null,
+        startDate: new Date("2026-01-01T00:00:00.000Z"),
+        interestRate: "3.000",
+        installments: [],
+        interestPeriods: [
+          // First cycle fully paid (₹3,000 interest + ₹30,000 principal reduction).
+          { dueDate: new Date("2000-01-01T00:00:00.000Z"), scheduledAmount: "3000.00", paidAmount: "3000.00" },
+          // Future cycle re-based on the reduced ₹70,000 principal.
+          { dueDate: new Date("2099-01-01T00:00:00.000Z"), scheduledAmount: "2100.00", paidAmount: "0.00" },
+        ],
+        payments: [
+          {
+            amount: "33000.00",
+            principalAmount: "30000.00",
+            interestAmount: "3000.00",
+            paidAt: new Date("2026-02-01T10:00:00.000Z"),
+          },
+        ],
+      },
+      {
+        reference: "TM-RV2026-00022",
+        category: "WEEKLY_RUN_VATI",
+        status: "ACTIVE",
+        frequency: "WEEKLY",
+        nominalAmount: "50000.00",
+        totalRepayment: "50000.00",
+        installmentAmount: "0.00",
+        installmentCount: 2,
+        firstDueDate: null,
+        startDate: new Date("2026-01-01T00:00:00.000Z"),
+        interestRate: "1.000",
+        installments: [],
+        interestPeriods: [
+          { dueDate: new Date("2000-01-01T00:00:00.000Z"), scheduledAmount: "500.00", paidAmount: "0.00" },
+          { dueDate: new Date("2099-01-01T00:00:00.000Z"), scheduledAmount: "500.00", paidAmount: "0.00" },
+        ],
+        payments: [],
+      },
+    ]);
+
+    const res = await getPublicCustomerTracking(token);
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.loans).toHaveLength(3);
+
+    // Each loan reports its own original / remaining amounts — never a merged total.
+    const thavanai = res.loans.find((loan) => loan.category === "THAVANAI");
+    if (thavanai?.category !== "THAVANAI") throw new Error("missing thavanai loan");
+    expect(thavanai.originalLoanAmount).toBe("10000.00");
+    expect(thavanai.remainingAmount).toBe("10000.00");
+
+    const vatti = res.loans.find((loan) => loan.category === "MONTHLY_VATTI");
+    if (vatti?.category !== "MONTHLY_VATTI") throw new Error("missing monthly vatti loan");
+    expect(vatti.originalPrincipal).toBe("100000.00");
+    expect(vatti.principalRepaid).toBe("30000.00");
+    expect(vatti.remainingPrincipal).toBe("70000.00");
+    expect(vatti.currentCycleInterest).toBe("2100.00");
+    expect(vatti.cycleUnit).toBe("month");
+    expect(vatti.paidCycles).toBe(1);
+    expect(vatti.totalCycles).toBe(2);
+    expect(vatti.overdueInterest).toBe("0.00");
+    expect(vatti.overdueCycles).toBe(0);
+    expect(vatti.payments[0]?.principalAmount).toBe("30000.00");
+    expect(vatti.payments[0]?.interestAmount).toBe("3000.00");
+
+    const runVati = res.loans.find((loan) => loan.category === "WEEKLY_RUN_VATI");
+    if (runVati?.category !== "WEEKLY_RUN_VATI") throw new Error("missing weekly run vati loan");
+    expect(runVati.originalPrincipal).toBe("50000.00");
+    expect(runVati.remainingPrincipal).toBe("50000.00");
+    expect(runVati.currentCycleInterest).toBe("500.00");
+    expect(runVati.cycleUnit).toBe("week");
+    expect(runVati.overdueInterest).toBe("500.00");
+    expect(runVati.overdueCycles).toBe(1);
+    expect(runVati.paidCycles).toBe(0);
+  });
 });

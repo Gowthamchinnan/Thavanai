@@ -11,6 +11,23 @@ export function D(value: MoneyInput): Decimal {
   return new Decimal(value.toString());
 }
 
+/**
+ * Lenient Decimal parser for boundary inputs that may be blank, null, `NaN`, or
+ * otherwise invalid (form fields, legacy control JSON, partially hydrated rows).
+ * Invalid values resolve to `0` instead of throwing `DecimalError`, so previews
+ * and re-basing maths never crash on a half-typed value.
+ */
+export function safeD(value: MoneyInput | null | undefined): Decimal {
+  if (value === null || value === undefined) return new Decimal(0);
+  if (value instanceof Decimal) return value.isFinite() ? value : new Decimal(0);
+  try {
+    const parsed = new Decimal(typeof value === "string" ? value.trim() || "0" : value.toString());
+    return parsed.isFinite() ? parsed : new Decimal(0);
+  } catch {
+    return new Decimal(0);
+  }
+}
+
 export function money(value: MoneyInput): string {
   return D(value).toFixed(2);
 }

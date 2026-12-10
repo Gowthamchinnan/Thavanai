@@ -28,6 +28,8 @@ export interface PaymentDialogProps {
   nextDueAmount: string | null;
   nextDueSequence: number | null;
   weeklyScheduledInterest?: string | null;
+  interestRate?: string | null;
+  runVatiPerDayRate?: boolean;
   nowInput: string;
   loanStatus: string;
 }

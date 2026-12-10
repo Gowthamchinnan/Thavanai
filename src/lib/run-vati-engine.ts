@@ -1,4 +1,4 @@
-import { D, money, type MoneyInput } from "@/lib/money";
+import { money, safeD, type MoneyInput } from "@/lib/money";
 import { addDaysISO, type Frequency, type ISODate } from "@/lib/dates";
 import { computeNextMonthlyDueDate } from "@/lib/vatti-engine";
 import type { InterestCalculationMethod } from "@prisma/client";
@@ -21,9 +21,16 @@ export interface WeeklyInterestInput {
   method?: InterestCalculationMethod;
 }
 
+/** Number of days represented by one Run Vati collection period. */
+export function runVatiPeriodDays(frequency?: Frequency | string | null): number {
+  if (frequency === "DAILY") return 1;
+  if (frequency === "MONTHLY") return 30;
+  return 7;
+}
+
 export function calculateWeeklyInterest({ principal, rate }: WeeklyInterestInput): string {
-  const p = D(principal);
-  const r = D(rate);
+  const p = safeD(principal);
+  const r = safeD(rate);
   if (p.lte(0) || r.lte(0)) return "0.00";
   // Simple per-period interest: Principal * (Rate / 100)
   const interest = p.times(r.dividedBy(100));
@@ -31,6 +38,123 @@ export function calculateWeeklyInterest({ principal, rate }: WeeklyInterestInput
 }
 
 export const calculateRunVatiInterest = calculateWeeklyInterest;
+
+/**
+ * Per-day interest on the outstanding principal. When the flexible per-day rate
+ * feature is enabled, the entered rate is a DAILY rate (e.g. 0.3% per day).
+ */
+export function calculateDailyInterest({ principal, rate }: WeeklyInterestInput): string {
+  const p = safeD(principal);
+  const r = safeD(rate);
+  if (p.lte(0) || r.lte(0)) return "0.00";
+  return money(p.times(r.dividedBy(100)));
+}
+
+export interface RunVatiRecalcOptions {
+  /** Interpret `rate` as a per-day rate rather than a per-period rate. */
+  perDayRate?: boolean;
+  /** Days covered by the period (1 / 7 / 30). Defaults to 1. */
+  periodDays?: number;
+}
+
+/**
+ * Recalculated base + amount for a future Run Vati period after a principal repayment.
+ * Standard mode: per-period interest = `principal × rate / 100`.
+ * Per-day mode: `principal × rate / 100 × periodDays`.
+ */
+export function recalculateRunVatiPeriodForPrincipal(
+  principal: MoneyInput,
+  rate: MoneyInput,
+  options: RunVatiRecalcOptions = {},
+): { principalBase: string; scheduledAmount: string } {
+  if (!options.perDayRate) {
+    return {
+      principalBase: money(safeD(principal)),
+      scheduledAmount: calculateWeeklyInterest({ principal, rate }),
+    };
+  }
+  const days = options.periodDays && options.periodDays > 0 ? options.periodDays : 1;
+  return {
+    principalBase: money(safeD(principal)),
+    scheduledAmount: money(safeD(calculateDailyInterest({ principal, rate })).times(days)),
+  };
+}
+
+/**
+ * Detects whether a persisted Run Vati period was built with a per-day rate.
+ * Used so principal-reduction re-basing keeps the same interpretation without
+ * any stored schema flag.
+ */
+export function isRunVatiPerDayPeriod(
+  period: { principalBase: MoneyInput; interestRate: MoneyInput; scheduledAmount: MoneyInput },
+  periodDays: number,
+): boolean {
+  const base = safeD(period.principalBase).times(safeD(period.interestRate).dividedBy(100));
+  if (base.lte(0) || periodDays <= 1) return false;
+  const scheduled = safeD(period.scheduledAmount);
+  const perDay = base.times(periodDays);
+  const matchesPerDay = perDay.minus(scheduled).abs().lte(0.011);
+  const matchesPerPeriod = base.minus(scheduled).abs().lte(0.011);
+  return matchesPerDay && !matchesPerPeriod;
+}
+
+export interface RunVatiDayBreakdown {
+  dailyInterest: string;
+  totalDays: number;
+  paidDays: number;
+  pendingDays: number;
+  paidAmount: string;
+  pendingAmount: string;
+  /** Leftover money that does not cover a whole extra day. */
+  remainder: string;
+  isPartial: boolean;
+}
+
+/**
+ * Pure day-level breakdown for a Run Vati interest period. Converts amounts into
+ * whole paid/pending days using the effective daily interest, and keeps any odd
+ * remainder visible instead of hiding it.
+ */
+export function computeRunVatiDayBreakdown(
+  period: { scheduledAmount: MoneyInput; paidAmount: MoneyInput },
+  dailyInterest: MoneyInput,
+): RunVatiDayBreakdown {
+  const daily = safeD(dailyInterest);
+  const scheduled = safeD(period.scheduledAmount).clamp(0, Infinity);
+  const paid = safeD(period.paidAmount).clamp(0, scheduled);
+  const pendingAmount = scheduled.minus(paid);
+
+  if (daily.lte(0) || scheduled.lte(0)) {
+    return {
+      dailyInterest: money(daily.lte(0) ? 0 : daily),
+      totalDays: 0,
+      paidDays: 0,
+      pendingDays: 0,
+      paidAmount: money(paid),
+      pendingAmount: money(pendingAmount),
+      remainder: money(paid),
+      isPartial: paid.gt(0) && paid.lt(scheduled),
+    };
+  }
+
+  const totalDays = Math.max(0, Math.round(scheduled.dividedBy(daily).toNumber()));
+  const rawPaidDays = paid.dividedBy(daily).toNumber();
+  const paidDays = Math.min(totalDays, Math.max(0, Math.floor(rawPaidDays + 1e-9)));
+  const pendingDays = Math.max(0, totalDays - paidDays);
+  const wholeDaysAmount = daily.times(paidDays);
+  const remainder = paid.minus(wholeDaysAmount).clamp(0, Infinity);
+
+  return {
+    dailyInterest: money(daily),
+    totalDays,
+    paidDays,
+    pendingDays,
+    paidAmount: money(paid),
+    pendingAmount: money(pendingAmount),
+    remainder: money(remainder),
+    isPartial: paid.gt(0) && paid.lt(scheduled),
+  };
+}
 
 export interface BuildWeeklyScheduleParams {
   startDate: ISODate;
@@ -41,6 +165,8 @@ export interface BuildWeeklyScheduleParams {
   collectionDay?: number | null; // Weekly: 0=Sun..6=Sat; Monthly: 1..31; Daily: ignored
   maturityDate?: ISODate | null;
   periodCount?: number | null;
+  /** When true, `rate` is a DAILY rate and each period = dailyInterest × periodDays. */
+  perDayRate?: boolean;
 }
 
 export interface WeeklyInterestScheduleRow {
@@ -67,14 +193,14 @@ export function buildWeeklyInterestSchedule({
   startDate,
   principal,
   rate,
-  method = "FLAT_SIMPLE",
   frequency = "WEEKLY",
   collectionDay = null,
   maturityDate = null,
   periodCount = null,
+  perDayRate = false,
 }: BuildWeeklyScheduleParams): { ok: boolean; rows: WeeklyInterestScheduleRow[]; errors: string[] } {
-  const p = D(principal);
-  const r = D(rate);
+  const p = safeD(principal);
+  const r = safeD(rate);
 
   if (p.lte(0)) return { ok: false, rows: [], errors: ["Principal must be greater than zero."] };
   if (r.lte(0)) {
@@ -82,7 +208,9 @@ export function buildWeeklyInterestSchedule({
     return { ok: false, rows: [], errors: [`${label} interest rate must be greater than zero.`] };
   }
 
-  const periodicScheduled = calculateWeeklyInterest({ principal: p, rate: r, method });
+  const periodDays = runVatiPeriodDays(frequency);
+  const perPeriodInterest = p.times(r.dividedBy(100));
+  const periodicScheduled = money(perDayRate ? perPeriodInterest.times(periodDays) : perPeriodInterest);
   const rows: WeeklyInterestScheduleRow[] = [];
 
   if (frequency === "DAILY") {

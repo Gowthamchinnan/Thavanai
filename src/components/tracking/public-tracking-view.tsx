@@ -292,6 +292,17 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
   const isRunVati = loan.category === "WEEKLY_RUN_VATI";
   const categoryLabel = LOAN_CATEGORY_LABELS[loan.category] ?? loan.category;
   const toneClass = LOAN_CATEGORY_TONES[loan.category] ?? "";
+  const overdueAmount = D(loan.overdueInterest);
+  const hasOverdue = loan.overdueCycles > 0 && overdueAmount.gt(0);
+  const unitNoun = loan.cycleUnit === "day" ? "Day" : loan.cycleUnit === "month" ? "Month" : "Week";
+  const unitPlural = `${unitNoun}s`;
+  const frequencyLabel =
+    loan.cycleUnit === "day" ? "Daily (1 Day)" : loan.cycleUnit === "month" ? "Monthly (30 Days)" : "Weekly (7 Days)";
+  const rateSuffix = loan.interestRate
+    ? loan.isPerDayRate
+      ? `(${loan.interestRate}% / day · ${frequencyLabel})`
+      : `(${loan.interestRate}% / ${loan.cycleUnit})`
+    : null;
 
   return (
     <Card className={`overflow-hidden ${isRunVati ? "border-amber-200/80 dark:border-amber-900/60" : "border-blue-200/80 dark:border-blue-900/60"}`}>
@@ -306,11 +317,9 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
               <span className="num text-xs font-medium text-muted-foreground">{loan.reference}</span>
             </div>
             <CardTitle className="mt-2 text-lg">
-              {isRunVati ? "Weekly Interest Account" : "Monthly Interest Account"}
-              {loan.interestRate ? (
-                <span className="ml-2 text-xs font-normal text-muted-foreground">
-                  ({loan.interestRate}% / {isRunVati ? "week" : "month"})
-                </span>
+              {isRunVati ? "Run Vati Interest Account" : "Monthly Vatti Interest Account"}
+              {rateSuffix ? (
+                <span className="ml-2 text-xs font-normal text-muted-foreground">{rateSuffix}</span>
               ) : null}
             </CardTitle>
           </div>
@@ -319,53 +328,153 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
       </CardHeader>
 
       <CardContent className="space-y-5 pt-5">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {/* 1. Per-loan principal summary — isolated, never merged with other loans. */}
+        <div className="grid grid-cols-2 gap-3">
           <div className="rounded-xl border border-border bg-muted/25 p-3">
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Original Principal</p>
             <p className="num mt-1 text-base font-semibold">{formatINR(loan.originalPrincipal)}</p>
-          </div>
-          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
-            <p className="text-[11px] uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Interest Collected</p>
-            <p className="num mt-1 text-base font-semibold text-emerald-700 dark:text-emerald-300">
-              {formatINR(loan.totalInterestCollected)}
-            </p>
-          </div>
-          <div className="rounded-xl border border-amber-200/80 bg-amber-50/50 p-3 dark:border-amber-900/60 dark:bg-amber-950/20">
-            <p className="text-[11px] uppercase tracking-wide text-amber-800 dark:text-amber-300">Pending Interest</p>
-            <p className="num mt-1 text-base font-bold text-amber-900 dark:text-amber-200">{formatINR(loan.pendingInterest)}</p>
-          </div>
-          <div className="rounded-xl border border-border bg-muted/25 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Principal Repaid</p>
-            <p className="num mt-1 text-base font-semibold">{formatINR(loan.principalRepaid)}</p>
           </div>
           <div className="rounded-xl border border-primary/30 bg-accent/60 p-3">
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Remaining Principal</p>
             <p className="num mt-1 text-base font-bold text-primary">{formatINR(loan.remainingPrincipal)}</p>
           </div>
+        </div>
+
+        {/* 2. Current cycle interest, next due date, and pending overdue interest. */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-border bg-muted/25 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Next Cycle Due</p>
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interest Due</p>
+            <p className="num mt-1 text-base font-semibold">
+              {formatINR(loan.currentCycleInterest)}
+              <span className="ml-1 text-xs font-normal text-muted-foreground">/ {loan.cycleUnit}</span>
+            </p>
+            {loan.interestRate ? (
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {loan.isPerDayRate ? (
+                  <>
+                    Daily Rate: <span className="num">{loan.interestRate}%</span> / day · {frequencyLabel}
+                  </>
+                ) : (
+                  <>
+                    Rate: <span className="num">{loan.interestRate}%</span> / {loan.cycleUnit}
+                  </>
+                )}
+              </p>
+            ) : null}
+          </div>
+          <div className="rounded-xl border border-border bg-muted/25 p-3">
+            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Next Due Date</p>
             <p className="mt-1 flex items-center gap-1 text-sm font-semibold">
               {loan.nextDueDate ? (
                 <>
                   <CalendarClock className="h-3.5 w-3.5 text-primary" />
                   {formatDateISO(loan.nextDueDate)}
                 </>
+              ) : loan.status === "COMPLETED" ? (
+                <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
+                  <CheckCircle2 className="h-3.5 w-3.5" /> Settled
+                </span>
               ) : (
                 "—"
               )}
             </p>
           </div>
+          <div
+            className={`rounded-xl border p-3 ${
+              hasOverdue
+                ? "border-rose-200/80 bg-rose-50/50 dark:border-rose-900/60 dark:bg-rose-950/20"
+                : "border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/20"
+            }`}
+          >
+            <p
+              className={`text-[11px] uppercase tracking-wide ${
+                hasOverdue ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"
+              }`}
+            >
+              Pending Overdue Interest
+            </p>
+            <p
+              className={`num mt-1 text-base font-bold ${
+                hasOverdue ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"
+              }`}
+            >
+              {formatINR(loan.overdueInterest)}
+            </p>
+            <p className={`mt-0.5 text-[11px] ${hasOverdue ? "text-rose-600 dark:text-rose-300" : "text-emerald-600 dark:text-emerald-300"}`}>
+              {hasOverdue ? (
+                `${loan.overdueCycles} ${unitPlural} Due`
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  <CheckCircle2 className="h-3 w-3" /> Paid up
+                </span>
+              )}
+            </p>
+          </div>
         </div>
+
+        {/* 3. Concise cycle overview — no dozens of empty future rows. */}
+        <div className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-muted/30 p-3 text-xs">
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid {unitPlural}</p>
+            <p className="num mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
+              {loan.paidCycles} of {loan.totalCycles}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Overdue {unitPlural}</p>
+            <p className={`num mt-0.5 font-semibold ${hasOverdue ? "text-rose-700 dark:text-rose-400" : "text-foreground"}`}>
+              {loan.overdueCycles}
+            </p>
+          </div>
+          <div>
+            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Next Upcoming</p>
+            <p className="num mt-0.5 font-semibold text-foreground">
+              {loan.nextDueDate ? formatDateISO(loan.nextDueDate) : "—"}
+            </p>
+          </div>
+        </div>
+
+        {loan.dayBreakdowns.length > 0 ? (
+          <div className="space-y-2 rounded-xl border border-amber-200/80 bg-amber-50/40 p-3 dark:border-amber-900/60 dark:bg-amber-950/20">
+            <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">
+              Partial Days Tracking
+            </p>
+            <div className="flex flex-wrap gap-1.5">
+              {loan.dayBreakdowns.map((breakdown) => (
+                <span
+                  key={`${breakdown.sequence}-${breakdown.dueDate}`}
+                  className="inline-flex flex-wrap items-center gap-x-1 rounded-full border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                  <span className="text-muted-foreground dark:text-amber-300/80">
+                    #{breakdown.sequence} · {formatDateISO(breakdown.dueDate)}
+                  </span>
+                  {breakdown.paidDays > 0 ? (
+                    <span className="num">
+                      {breakdown.paidDays} Days Paid ({formatINR(breakdown.paidAmount)})
+                    </span>
+                  ) : null}
+                  {breakdown.paidDays > 0 && breakdown.pendingDays > 0 ? <span>•</span> : null}
+                  {breakdown.pendingDays > 0 ? (
+                    <span className="num">
+                      {breakdown.pendingDays} Days Pending ({formatINR(breakdown.pendingAmount)})
+                    </span>
+                  ) : null}
+                </span>
+              ))}
+            </div>
+          </div>
+        ) : null}
 
         <p className="rounded-lg bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
           {isRunVati
-            ? "Weekly interest payments cover interest charges only and do not reduce the principal balance."
-            : "Monthly interest payments cover interest charges only and do not reduce the principal balance."}
+            ? "Interest payments cover interest charges only and do not reduce the principal balance."
+            : "Interest payments cover interest charges only and do not reduce the principal balance."}
         </p>
 
+        {/* 4. Payment history — clearly separates interest from principal reduction. */}
         <div>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {isRunVati ? "Weekly Interest Payment History" : "Interest Payment History"} ({loan.payments.length})
+            Payment History ({loan.payments.length})
           </h3>
           {loan.payments.length === 0 ? (
             <p className="rounded-lg border border-dashed border-border py-4 text-center text-xs text-muted-foreground">
@@ -373,19 +482,36 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
             </p>
           ) : (
             <div className="divide-y divide-border rounded-xl border border-border">
-              {loan.payments.map((payment, index) => (
-                <div key={`${payment.paidAtLabel}-${index}`} className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm">
-                  <div>
-                    <p className="text-xs text-muted-foreground">{payment.paidAtLabel}</p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      Interest: <span className="num font-medium text-amber-700 dark:text-amber-300">{formatINR(payment.interestAmount)}</span>
-                      {" · "}
-                      Principal: <span className="num font-medium text-foreground">{formatINR(payment.principalAmount)}</span>
-                    </p>
+              {loan.payments.map((payment, index) => {
+                const interest = D(payment.interestAmount);
+                const principal = D(payment.principalAmount);
+                return (
+                  <div
+                    key={`${payment.paidAtLabel}-${index}`}
+                    className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-xs text-muted-foreground">{payment.paidAtLabel}</p>
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
+                        {interest.gt(0) ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                            Interest Payment <span className="num">{formatINR(payment.interestAmount)}</span>
+                          </span>
+                        ) : null}
+                        {principal.gt(0) ? (
+                          <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-medium text-primary">
+                            Principal Reduction <span className="num">-{formatINR(payment.principalAmount)}</span>
+                          </span>
+                        ) : null}
+                        {interest.lte(0) && principal.lte(0) ? (
+                          <span className="text-muted-foreground">Payment</span>
+                        ) : null}
+                      </div>
+                    </div>
+                    <span className="num font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(payment.amount)}</span>
                   </div>
-                  <span className="num font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(payment.amount)}</span>
-                </div>
-              ))}
+                );
+              })}
             </div>
           )}
         </div>
@@ -394,21 +520,32 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
   );
 }
 
+const TRACKING_CATEGORY_ORDER = ["THAVANAI", "MONTHLY_VATTI", "WEEKLY_RUN_VATI"] as const;
+type TrackingCategory = (typeof TRACKING_CATEGORY_ORDER)[number];
+
 export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
-  const [selectedRef, setSelectedRef] = React.useState<string>("ALL");
+  const categoryGroups = React.useMemo(
+    () =>
+      TRACKING_CATEGORY_ORDER.map((category) => ({
+        category,
+        loans: data.loans.filter((loan) => loan.category === category),
+      })).filter((group) => group.loans.length > 0),
+    [data.loans],
+  );
+
+  const showCategoryTabs = categoryGroups.length >= 2 || data.loans.length >= 3;
+  const [selectedCategory, setSelectedCategory] = React.useState<TrackingCategory>(
+    () => categoryGroups[0]?.category ?? "THAVANAI",
+  );
+
+  const activeCategory = categoryGroups.some((group) => group.category === selectedCategory)
+    ? selectedCategory
+    : categoryGroups[0]?.category;
 
   const visibleLoans: PublicTrackedLoan[] = React.useMemo(() => {
-    if (selectedRef === "ALL") return data.loans;
-    return data.loans.filter((loan) => loan.reference === selectedRef);
-  }, [data.loans, selectedRef]);
-
-  const selectedLoan = selectedRef === "ALL" && data.loans.length === 1 ? data.loans[0] : selectedRef !== "ALL" ? visibleLoans[0] : null;
-  const headerOriginalAmount = selectedLoan
-    ? selectedLoan.category === "THAVANAI"
-      ? selectedLoan.originalLoanAmount
-      : selectedLoan.originalPrincipal
-    : data.summary.totalOriginalLoan;
-  const headerRemainingAmount = selectedLoan ? selectedLoan.remainingAmount : data.summary.totalRemaining;
+    if (!showCategoryTabs || !activeCategory) return data.loans;
+    return data.loans.filter((loan) => loan.category === activeCategory);
+  }, [data.loans, showCategoryTabs, activeCategory]);
 
   return (
     <div className="min-h-screen bg-background">
@@ -440,88 +577,38 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
             </div>
           </div>
 
-          {data.summary.totalLoans > 0 && (
-            <div className="mt-4 space-y-2.5">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div className="rounded-xl border border-border bg-muted/30 p-3.5 sm:p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-                    Original Loan Amount
-                  </p>
-                  <p className="num mt-1 text-xl font-bold tracking-tight text-foreground sm:text-2xl">
-                    {formatINR(headerOriginalAmount)}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {selectedLoan
-                      ? `Loan No: ${selectedLoan.reference}`
-                      : data.summary.activeLoans > 1
-                        ? `Across ${data.summary.activeLoans} active loans`
-                        : "Original principal agreed"}
-                  </p>
-                </div>
-
-                <div className="rounded-xl border border-primary/30 bg-accent/60 p-3.5 sm:p-4">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-primary">
-                    Remaining Amount
-                  </p>
-                  <p className="num mt-1 text-xl font-bold tracking-tight text-primary sm:text-2xl">
-                    {formatINR(headerRemainingAmount)}
-                  </p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {D(headerRemainingAmount).lte(0) ? "Fully settled" : "Outstanding amount to pay"}
-                  </p>
-                </div>
-              </div>
-
-              {!selectedLoan && data.summary.hasThavanai && data.summary.hasInterestLoans && (
-                <div className="grid gap-2.5 rounded-xl bg-muted/30 px-3.5 py-2.5 sm:grid-cols-3">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Thavanai Remaining</p>
-                    <p className="num mt-0.5 text-xs font-semibold">{formatINR(data.summary.thavanaiRemaining)}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Remaining Principal</p>
-                    <p className="num mt-0.5 text-xs font-semibold">{formatINR(data.summary.vattiRemainingPrincipal)}</p>
-                  </div>
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Pending Interest</p>
-                    <p className="num mt-0.5 text-xs font-semibold text-amber-700 dark:text-amber-300">
-                      {formatINR(data.summary.vattiPendingInterest)}
-                    </p>
-                  </div>
-                </div>
-              )}
+          {/* Loan-type selector directly below the borrower name. Only categories the
+              borrower actually holds are shown, and amounts are never combined here. */}
+          {showCategoryTabs ? (
+            <div className="mt-4 flex flex-wrap gap-2 border-t border-border/70 pt-4">
+              {categoryGroups.map((group) => {
+                const isActive = group.category === activeCategory;
+                return (
+                  <button
+                    key={group.category}
+                    type="button"
+                    onClick={() => setSelectedCategory(group.category)}
+                    aria-pressed={isActive}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                      isActive
+                        ? "border-primary bg-primary text-primary-foreground"
+                        : "border-border bg-card text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    {LOAN_CATEGORY_LABELS[group.category] ?? group.category}
+                    <span
+                      className={`rounded-full px-1.5 text-[10px] font-bold ${
+                        isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-foreground"
+                      }`}
+                    >
+                      {group.loans.length}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
-          )}
+          ) : null}
         </header>
-
-        {/* Simple loan selector when customer has multiple loans */}
-        {data.loans.length > 1 && (
-          <div className="mb-5 flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => setSelectedRef("ALL")}
-              className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${selectedRef === "ALL"
-                ? "border-primary bg-primary text-primary-foreground"
-                : "border-border bg-card text-muted-foreground hover:bg-muted"
-                }`}
-            >
-              All Loans ({data.loans.length})
-            </button>
-            {data.loans.map((loan) => (
-              <button
-                key={loan.reference}
-                type="button"
-                onClick={() => setSelectedRef(loan.reference)}
-                className={`rounded-full border px-3 py-1.5 text-xs font-medium transition-colors ${selectedRef === loan.reference
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-card text-muted-foreground hover:bg-muted"
-                  }`}
-              >
-                {LOAN_CATEGORY_LABELS[loan.category] ?? loan.category} · {loan.reference}
-              </button>
-            ))}
-          </div>
-        )}
 
         {/* Loan Cards */}
         {visibleLoans.length === 0 ? (

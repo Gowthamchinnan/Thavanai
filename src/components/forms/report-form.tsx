@@ -87,7 +87,7 @@ export function ReportDownloadForm({
             <Input id="report-to" name="to" type="date" value={to} onChange={(e) => setTo(e.target.value)} />
           </div>
           <p className="text-xs text-muted-foreground sm:col-span-2">
-            Date range filters collections, statement ledgers, and cycle dues. Dates use Asia/Kolkata timezone.
+            Date range filters collections, statement ledgers, and interest dues. Dates use Asia/Kolkata timezone.
           </p>
         </div>
       )}

@@ -166,18 +166,18 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
 
             <div>
               <p className="mb-2 text-[11px] uppercase tracking-wide text-muted-foreground">
-                {isVatti ? "Interest Cycle Allocation" : "Allocated to installments"}
+                {isVatti ? "Interest Allocation" : "Allocated to installments"}
               </p>
               {isVatti ? (
                 payment.interestAllocations.length === 0 ? (
                   <p className="text-sm text-muted-foreground">
-                    {Number(payment.principalAmount) > 0 ? "Direct principal reduction (no interest periods allocated)." : "No cycle allocations recorded."}
+                    {Number(payment.principalAmount) > 0 ? "Direct principal reduction (no interest periods allocated)." : "No interest allocations recorded."}
                   </p>
                 ) : (
                   <div className="divide-y divide-border rounded-lg border border-border">
                     {payment.interestAllocations.map((allocation) => (
                       <div key={allocation.id} className="flex items-center justify-between px-3 py-2 text-sm">
-                        <span>Interest cycle #{allocation.interestPeriod.sequence}</span>
+                        <span>Interest period #{allocation.interestPeriod.sequence}</span>
                         <span className="num font-medium">{formatINR(allocation.amount)}</span>
                       </div>
                     ))}
@@ -263,7 +263,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
               {nextDue ? (
                 <div>
                   <p className="text-[11px] uppercase tracking-wide text-muted-foreground">
-                    Next {isVatti ? "cycle due" : "installment"}
+                    Next {isVatti ? "interest due" : "installment"}
                   </p>
                   <p className="num mt-1 font-medium">
                     #{nextDue.sequence} · {formatINR(nextDue.amount)}

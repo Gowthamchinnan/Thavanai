@@ -37,7 +37,7 @@ export const INTEREST_METHOD_FORM_OPTIONS: Record<"FLAT_SIMPLE" | "REDUCING_BALA
 
 export const INTEREST_METHOD_EXPLANATIONS: Record<"FLAT_SIMPLE" | "REDUCING_BALANCE", string> = {
   FLAT_SIMPLE: "Interest always stays calculated on the original loan amount, even if partial principal is repaid.",
-  REDUCING_BALANCE: "Future unpaid interest cycles automatically recalculate lower whenever principal is partially repaid.",
+  REDUCING_BALANCE: "Future unpaid interest periods automatically recalculate lower whenever principal is partially repaid.",
 };
 
 export const VATTI_RATE_HELPER_TEXT =

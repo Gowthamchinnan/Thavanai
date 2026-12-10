@@ -30,17 +30,17 @@ const SCOPES: { key: CollectionScope; label: string; href: string; icon: typeof 
 const META: Record<Exclude<CollectionScope, "all">, { title: string; description: string; empty: string }> = {
   today: {
     title: "Due today",
-    description: "Installments and interest cycles whose India due date is today. Record each manual collection as it is received.",
-    empty: "No installments or interest cycles are due today. Check upcoming collections for what is next.",
+    description: "Installments and interest periods whose India due date is today. Record each manual collection as it is received.",
+    empty: "No installments or interest periods are due today. Check upcoming collections for what is next.",
   },
   overdue: {
     title: "Overdue",
-    description: "Unpaid installments and interest cycles past their due date, oldest first. Follow up manually and record collections.",
-    empty: "No overdue installments or interest cycles right now.",
+    description: "Unpaid installments and interest periods past their due date, oldest first. Follow up manually and record collections.",
+    empty: "No overdue installments or interest periods right now.",
   },
   upcoming: {
     title: "Upcoming",
-    description: "Future installments and interest cycles across active loans, including partially paid ones.",
+    description: "Future installments and interest periods across active loans, including partially paid ones.",
     empty: "No upcoming collections. Create or activate a loan to build a schedule.",
   },
 };
@@ -216,7 +216,7 @@ export async function CollectionsView({
                     <th className="px-4 py-3 text-left">Customer</th>
                     <th className="px-4 py-3 text-left">Loan</th>
                     <th className="px-4 py-3 text-left">Category</th>
-                    <th className="px-4 py-3 text-left">Cycle / Installment</th>
+                    <th className="px-4 py-3 text-left">Interest / Installment</th>
                     <th className="px-4 py-3 text-left">Due</th>
                     <th className="px-4 py-3 text-right">Scheduled</th>
                     <th className="px-4 py-3 text-right">Paid</th>

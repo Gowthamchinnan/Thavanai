@@ -544,3 +544,218 @@ describe("Vatti / Run Vati closure fix, 4-week advance allocation, and listLoans
     expect(state.periods[1]?.scheduledAmount).toBe("300.00");
   });
 });
+
+function configureMonthlyVatti() {
+  const today = getIndiaTodayISO();
+  state.loan.category = "MONTHLY_VATTI";
+  state.loan.frequency = "MONTHLY";
+  state.loan.nominalAmount = "100000.00";
+  state.loan.totalRepayment = "100000.00";
+  state.loan.installmentCount = 3;
+  state.loan.startDate = isoToUtcMidnight(addDaysISO(today, -60));
+  state.loan.interestRate = "3.000";
+  state.loan.interestType = "FLAT_SIMPLE";
+  state.loan.collectionDay = null;
+  state.loan.status = "ACTIVE";
+  state.loan.closedAt = null;
+  state.periods = [
+    {
+      id: "ip_m1",
+      loanId: state.loan.id,
+      sequence: 1,
+      fromDate: isoToUtcMidnight(addDaysISO(today, -60)),
+      dueDate: isoToUtcMidnight(addDaysISO(today, -30)),
+      principalBase: "100000.00",
+      interestRate: "3.000",
+      scheduledAmount: "3000.00",
+      paidAmount: "0.00",
+      status: "OVERDUE",
+    },
+    {
+      id: "ip_m2",
+      loanId: state.loan.id,
+      sequence: 2,
+      fromDate: isoToUtcMidnight(addDaysISO(today, -30)),
+      dueDate: isoToUtcMidnight(today),
+      principalBase: "100000.00",
+      interestRate: "3.000",
+      scheduledAmount: "3000.00",
+      paidAmount: "0.00",
+      status: "DUE_TODAY",
+    },
+    {
+      id: "ip_m3",
+      loanId: state.loan.id,
+      sequence: 3,
+      fromDate: isoToUtcMidnight(today),
+      dueDate: isoToUtcMidnight(addDaysISO(today, 30)),
+      principalBase: "100000.00",
+      interestRate: "3.000",
+      scheduledAmount: "3000.00",
+      paidAmount: "0.00",
+      status: "UPCOMING",
+    },
+  ];
+  state.periodSeq = 3;
+}
+
+function configureWeeklyRunVati() {
+  const today = getIndiaTodayISO();
+  state.loan.category = "WEEKLY_RUN_VATI";
+  state.loan.frequency = "WEEKLY";
+  state.loan.nominalAmount = "100000.00";
+  state.loan.totalRepayment = "100000.00";
+  state.loan.installmentCount = 4;
+  state.loan.startDate = isoToUtcMidnight(addDaysISO(today, -14));
+  state.loan.interestRate = "1.000";
+  state.loan.interestType = "FLAT_SIMPLE";
+  state.loan.collectionDay = null;
+  state.loan.status = "ACTIVE";
+  state.loan.closedAt = null;
+  state.periods = [1, 2, 3, 4].map((seq) => {
+    const dueOffset = (seq - 2) * 7;
+    return {
+      id: `ip_w${seq}`,
+      loanId: state.loan.id,
+      sequence: seq,
+      fromDate: isoToUtcMidnight(addDaysISO(today, dueOffset - 7)),
+      dueDate: isoToUtcMidnight(addDaysISO(today, dueOffset)),
+      principalBase: "100000.00",
+      interestRate: "1.000",
+      scheduledAmount: "1000.00",
+      paidAmount: "0.00",
+      status: dueOffset < 0 ? "OVERDUE" : dueOffset === 0 ? "DUE_TODAY" : "UPCOMING",
+    };
+  });
+  state.periodSeq = 4;
+}
+
+describe("Vatti / Run Vati interest-only default and principal reduction", () => {
+  beforeEach(() => {
+    resetState();
+    vi.clearAllMocks();
+  });
+
+  it("allocates a multi-month lump-sum purely to interest and never reduces principal", async () => {
+    configureMonthlyVatti();
+
+    // Skip 2 months, then pay ₹9,000 in month 3 with no explicit breakdown.
+    const res = await recordPayment(
+      {
+        loanId: state.loan.id,
+        amount: "9000.00",
+        paidAt: indiaDateTimeInputNow(),
+        mode: "CASH",
+        idempotencyKey: "mv-lump-001",
+      },
+      "admin_1",
+    );
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.completed).toBe(false);
+    expect(res.outstandingAfter).toBe("100000.00");
+    expect(state.payments[0]?.principalAmount).toBe("0.00");
+    expect(state.payments[0]?.interestAmount).toBe("9000.00");
+    expect(state.payments[0]?.newPrincipal).toBe("100000.00");
+    expect(state.periods.map((p) => p.paidAmount)).toEqual(["3000.00", "3000.00", "3000.00"]);
+    expect(state.periods.every((p) => p.status === "PAID")).toBe(true);
+    expect(state.loan.status).toBe("ACTIVE");
+  });
+
+  it("reduces principal and re-bases future monthly interest to ₹2,100 on PRINCIPAL_ONLY", async () => {
+    configureMonthlyVatti();
+
+    const res = await recordPayment(
+      {
+        loanId: state.loan.id,
+        amount: "30000.00",
+        paymentType: "PRINCIPAL_ONLY",
+        paidAt: indiaDateTimeInputNow(),
+        mode: "CASH",
+        idempotencyKey: "mv-principal-001",
+      },
+      "admin_1",
+    );
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.completed).toBe(false);
+    expect(state.payments[0]?.principalAmount).toBe("30000.00");
+    expect(state.payments[0]?.interestAmount).toBe("0.00");
+    expect(state.payments[0]?.newPrincipal).toBe("70000.00");
+
+    const future = state.periods.find((p) => p.sequence === 3);
+    expect(future?.principalBase).toBe("70000.00");
+    expect(future?.scheduledAmount).toBe("2100.00");
+    // Accrued cycles keep their original amount.
+    expect(state.periods.find((p) => p.sequence === 1)?.scheduledAmount).toBe("3000.00");
+  });
+
+  it("restores principal and future interest when the PRINCIPAL_ONLY payment is voided", async () => {
+    configureMonthlyVatti();
+
+    const res = await recordPayment(
+      {
+        loanId: state.loan.id,
+        amount: "30000.00",
+        paymentType: "PRINCIPAL_ONLY",
+        paidAt: indiaDateTimeInputNow(),
+        mode: "CASH",
+        idempotencyKey: "mv-principal-void-001",
+      },
+      "admin_1",
+    );
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(state.periods.find((p) => p.sequence === 3)?.scheduledAmount).toBe("2100.00");
+
+    const voidRes = await voidPayment(res.paymentId, "Principal entered on wrong loan", "admin_1");
+    expect(voidRes.ok).toBe(true);
+    expect(state.payments[0]?.status).toBe("VOIDED");
+
+    const future = state.periods.find((p) => p.sequence === 3);
+    expect(future?.principalBase).toBe("100000.00");
+    expect(future?.scheduledAmount).toBe("3000.00");
+
+    // A subsequent interest-only payment sees the fully restored principal.
+    const next = await recordPayment(
+      {
+        loanId: state.loan.id,
+        amount: "3000.00",
+        paidAt: indiaDateTimeInputNow(),
+        mode: "CASH",
+        idempotencyKey: "mv-after-void-001",
+      },
+      "admin_1",
+    );
+    expect(next.ok).toBe(true);
+    expect(state.payments[1]?.previousPrincipal).toBe("100000.00");
+    expect(state.payments[1]?.principalAmount).toBe("0.00");
+    expect(state.payments[1]?.interestAmount).toBe("3000.00");
+  });
+
+  it("re-bases future weekly Run Vati interest to ₹700 after a ₹30,000 principal reduction", async () => {
+    configureWeeklyRunVati();
+
+    const res = await recordPayment(
+      {
+        loanId: state.loan.id,
+        amount: "30000.00",
+        paymentType: "PRINCIPAL_ONLY",
+        paidAt: indiaDateTimeInputNow(),
+        mode: "CASH",
+        idempotencyKey: "rv-principal-001",
+      },
+      "admin_1",
+    );
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(state.payments[0]?.newPrincipal).toBe("70000.00");
+
+    const future = state.periods.filter((p) => p.sequence >= 3);
+    expect(future.map((p) => p.principalBase)).toEqual(["70000.00", "70000.00"]);
+    expect(future.map((p) => p.scheduledAmount)).toEqual(["700.00", "700.00"]);
+  });
+});

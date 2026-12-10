@@ -22,8 +22,9 @@ import {
   PAYMENT_MODE_LABELS,
   WEEKDAY_NAMES,
 } from "@/lib/constants";
-import { calculateWeeklyInterest } from "@/lib/run-vati-engine";
+import { calculateWeeklyInterest, computeRunVatiDayBreakdown, isRunVatiPerDayPeriod, runVatiPeriodDays } from "@/lib/run-vati-engine";
 import { installmentOutstanding } from "@/lib/installments";
+import { isRunVatiFlexibleDaysEnabled } from "@/lib/services/feature-guard";
 import { buildPaymentWhatsAppMessage, buildStatementWhatsAppMessage } from "@/lib/whatsapp";
 import { PageHeader } from "@/components/shared/page-header";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
@@ -80,6 +81,17 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
       ? `Monthly (Day ${monthlyCollectionDay})`
       : weeklyFrequencyLabel;
 
+  const runVatiDaysPerPeriod = runVatiPeriodDays(runVatiFrequency);
+  const runVatiDaysLabel =
+    runVatiFrequency === "DAILY" ? "Daily (1 Day)" : runVatiFrequency === "MONTHLY" ? "Monthly (30 Days)" : "Weekly (7 Days)";
+
+  const runVatiFlexibleDays = isRunVati ? await isRunVatiFlexibleDaysEnabled() : false;
+  const runVatiPerDayRate =
+    isRunVati &&
+    (interestPeriods.length > 0
+      ? interestPeriods.some((period) => isRunVatiPerDayPeriod(period, runVatiDaysPerPeriod))
+      : runVatiFlexibleDays);
+
   const weeklyRatePrincipal =
     (loan.interestType ?? "FLAT_SIMPLE") === "REDUCING_BALANCE" && Number(stats.outstandingPrincipal) > 0
       ? stats.outstandingPrincipal
@@ -91,8 +103,17 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
         method: loan.interestType ?? "FLAT_SIMPLE",
       })
     : null;
-  const fourWeekTotal = weeklyVattiAmount ? money(D(weeklyVattiAmount).times(4)) : null;
-  const thirtyDayTotal = weeklyVattiAmount ? money(D(weeklyVattiAmount).times(30)) : null;
+  // In per-day mode `weeklyVattiAmount` is the daily interest; convert it into the
+  // actual scheduled amount for one collection period.
+  const runVatiDailyInterest = runVatiPerDayRate ? weeklyVattiAmount : null;
+  const runVatiPerPeriodInterest =
+    runVatiPerDayRate && weeklyVattiAmount
+      ? money(D(weeklyVattiAmount).times(runVatiDaysPerPeriod))
+      : weeklyVattiAmount;
+  const fourWeekTotal = runVatiPerPeriodInterest ? money(D(runVatiPerPeriodInterest).times(4)) : null;
+  const thirtyDayTotal = runVatiPerPeriodInterest ? money(D(runVatiPerPeriodInterest).times(30)) : null;
+  const perDayWeeklyTotal = runVatiDailyInterest ? money(D(runVatiDailyInterest).times(7)) : null;
+  const perDayMonthlyTotal = runVatiDailyInterest ? money(D(runVatiDailyInterest).times(30)) : null;
 
   const statementMessage = buildStatementWhatsAppMessage({
     businessName: settings.businessName,
@@ -139,6 +160,21 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
 
   const sortedInstallments = [...installments].sort((a, b) => a.sequence - b.sequence);
   const sortedInterestPeriods = [...interestPeriods].sort((a, b) => a.sequence - b.sequence);
+  const periodNoun = isMonthlyVatti
+    ? "months"
+    : runVatiFrequency === "DAILY"
+      ? "days"
+      : runVatiFrequency === "MONTHLY"
+        ? "months"
+        : "weeks";
+
+  function runVatiBreakdown(period: (typeof interestPeriods)[number]) {
+    const daily = D(period.principalBase).times(D(period.interestRate ?? 0).dividedBy(100));
+    return computeRunVatiDayBreakdown(
+      { scheduledAmount: period.scheduledAmount, paidAmount: period.paidAmount },
+      daily,
+    );
+  }
 
   return (
     <div className="space-y-5">
@@ -150,7 +186,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
             ? `Loan No: ${loan.reference} · ${customer.mobile} · ${FREQUENCY_LABELS[loan.frequency]} schedule`
             : isMonthlyVatti
             ? `Loan No: ${loan.reference} · ${customer.mobile} · ${loan.interestRate}% / month`
-            : `Loan No: ${loan.reference} · ${customer.mobile} · ${loan.interestRate}% ${runVatiRateUnit}`
+            : `Loan No: ${loan.reference} · ${customer.mobile} · ${loan.interestRate}% ${runVatiPerDayRate ? "/ day" : runVatiRateUnit}`
         }
         actions={
           <>
@@ -168,7 +204,9 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 nextDueDate={stats.nextDueDate ? formatDateISO(stats.nextDueDate) : null}
                 nextDueAmount={stats.nextDueAmount}
                 nextDueSequence={stats.nextDueSequence}
-                weeklyScheduledInterest={weeklyVattiAmount}
+                weeklyScheduledInterest={runVatiPerPeriodInterest}
+                interestRate={loan.interestRate?.toString() ?? null}
+                runVatiPerDayRate={runVatiPerDayRate}
                 nowInput={indiaDateTimeInputNow()}
                 loanStatus={loan.status}
               />
@@ -256,15 +294,18 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 <div>
                   <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interest rate</p>
                   <p className="num mt-0.5 font-semibold">
-                    {loan.interestRate?.toString()}% {isMonthlyVatti ? "/ month" : runVatiRateUnit}
+                    {loan.interestRate?.toString()}%{" "}
+                    {isMonthlyVatti ? "/ month" : runVatiPerDayRate ? "/ day" : runVatiRateUnit}
                   </p>
                   {isRunVati && weeklyVattiAmount ? (
                     <p className="num mt-0.5 text-xs text-muted-foreground">
-                      {runVatiFrequency === "DAILY" && thirtyDayTotal
-                        ? `Daily Vatti: ${formatINR(weeklyVattiAmount)} · 30-Day Total: ${formatINR(thirtyDayTotal)}`
-                        : runVatiFrequency === "WEEKLY" && fourWeekTotal
-                        ? `Weekly Vatti: ${formatINR(weeklyVattiAmount)} · 4-Week Total: ${formatINR(fourWeekTotal)}`
-                        : `Monthly Vatti: ${formatINR(weeklyVattiAmount)}`}
+                      {runVatiPerDayRate && runVatiDailyInterest
+                        ? `Daily: ${formatINR(runVatiDailyInterest)} · Weekly (7 Days): ${formatINR(perDayWeeklyTotal ?? "0")} · Monthly (30 Days): ${formatINR(perDayMonthlyTotal ?? "0")}`
+                        : runVatiFrequency === "DAILY" && thirtyDayTotal
+                          ? `Daily Vatti: ${formatINR(weeklyVattiAmount)} · 30-Day Total: ${formatINR(thirtyDayTotal)}`
+                          : runVatiFrequency === "WEEKLY" && fourWeekTotal
+                            ? `Weekly Vatti: ${formatINR(weeklyVattiAmount)} · 4-Week Total: ${formatINR(fourWeekTotal)}`
+                            : `Monthly Vatti: ${formatINR(weeklyVattiAmount)}`}
                     </p>
                   ) : null}
                 </div>
@@ -277,7 +318,11 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 <div>
                   <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Payment frequency</p>
                   <p className="mt-0.5 font-medium">
-                    {isMonthlyVatti ? `Monthly (Day ${monthlyCollectionDay})` : runVatiFrequencyLabel}
+                    {isMonthlyVatti
+                      ? `Monthly (Day ${monthlyCollectionDay})`
+                      : runVatiPerDayRate
+                        ? runVatiDaysLabel
+                        : runVatiFrequencyLabel}
                   </p>
                 </div>
               </>
@@ -351,13 +396,13 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
             <div className="grid grid-cols-3 gap-3 border-t border-[#D3E6D8]/60 pt-3 text-xs dark:border-[#163832]">
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-                  Paid {isThavanai ? "installments" : "cycles"}
+                  Paid {isThavanai ? "installments" : periodNoun}
                 </p>
                 <p className="num mt-0.5 text-sm font-semibold">{stats.paidInstallments}</p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-                  Pending {isThavanai ? "installments" : "cycles"}
+                  Pending {isThavanai ? "installments" : periodNoun}
                 </p>
                 <p className="num mt-0.5 text-sm font-semibold">{pendingInstallmentCount}</p>
               </div>
@@ -443,9 +488,10 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
       ) : (
         <Card>
           <CardHeader className="pb-3">
-            <CardTitle className="text-base">Interest cycle schedule</CardTitle>
+            <CardTitle className="text-base">Interest schedule</CardTitle>
             <p className="text-xs text-muted-foreground">
-              {isMonthlyVatti ? "Monthly" : FREQUENCY_LABELS[runVatiFrequency] ?? "Weekly"} interest cycles. Payments allocate to the oldest unpaid cycles first.
+              {isMonthlyVatti ? "Monthly" : FREQUENCY_LABELS[runVatiFrequency] ?? "Weekly"} interest schedule. Payments
+              allocate to the oldest unpaid {isMonthlyVatti ? "months" : "periods"} first.
             </p>
           </CardHeader>
           <CardContent>
@@ -458,35 +504,63 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 <table className="w-full min-w-[700px] text-sm">
                   <thead className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
                     <tr>
-                      <th className="px-2 py-2 text-left">Cycle #</th>
+                      <th className="px-2 py-2 text-left">#</th>
                       <th className="px-2 py-2 text-left">Period Range</th>
                       <th className="px-2 py-2 text-left">Due Date</th>
                       <th className="px-2 py-2 text-right">Principal Base</th>
                       <th className="px-2 py-2 text-right">Rate</th>
                       <th className="px-2 py-2 text-right">Scheduled Interest</th>
                       <th className="px-2 py-2 text-right">Paid Interest</th>
+                      {runVatiPerDayRate ? <th className="px-2 py-2 text-left">Day Tracking</th> : null}
                       <th className="px-2 py-2 text-left">Status</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-border">
-                    {sortedInterestPeriods.map((period) => (
-                      <tr key={period.id} className={period.status === "OVERDUE" ? "bg-rose-50/50 dark:bg-rose-950/10" : undefined}>
-                        <td className="px-2 py-2 text-muted-foreground">#{period.sequence}</td>
-                        <td className="px-2 py-2 text-xs text-muted-foreground">
-                          {formatDateISO(period.fromDate.toISOString().slice(0, 10))} → {formatDateISO(period.dueDate.toISOString().slice(0, 10))}
-                        </td>
-                        <td className="px-2 py-2 font-medium">{formatDateISO(period.dueDate.toISOString().slice(0, 10))}</td>
-                        <td className="num px-2 py-2 text-right">{formatINR(period.principalBase)}</td>
-                        <td className="num px-2 py-2 text-right text-xs">{period.interestRate?.toString()}%</td>
-                        <td className="num px-2 py-2 text-right font-medium">{formatINR(period.scheduledAmount)}</td>
-                        <td className="num px-2 py-2 text-right font-medium text-emerald-700 dark:text-emerald-400">
-                          {formatINR(period.paidAmount)}
-                        </td>
-                        <td className="px-2 py-2">
-                          <InstallmentStatusBadge status={period.status} />
-                        </td>
-                      </tr>
-                    ))}
+                    {sortedInterestPeriods.map((period) => {
+                      const showDayBreakdown =
+                        runVatiPerDayRate &&
+                        (period.status === "PARTIALLY_PAID" || period.status === "OVERDUE");
+                      const breakdown = showDayBreakdown ? runVatiBreakdown(period) : null;
+                      return (
+                        <tr key={period.id} className={period.status === "OVERDUE" ? "bg-rose-50/50 dark:bg-rose-950/10" : undefined}>
+                          <td className="px-2 py-2 text-muted-foreground">#{period.sequence}</td>
+                          <td className="px-2 py-2 text-xs text-muted-foreground">
+                            {formatDateISO(period.fromDate.toISOString().slice(0, 10))} → {formatDateISO(period.dueDate.toISOString().slice(0, 10))}
+                          </td>
+                          <td className="px-2 py-2 font-medium">{formatDateISO(period.dueDate.toISOString().slice(0, 10))}</td>
+                          <td className="num px-2 py-2 text-right">{formatINR(period.principalBase)}</td>
+                          <td className="num px-2 py-2 text-right text-xs">
+                            {period.interestRate?.toString()}%{runVatiPerDayRate ? " / day" : ""}
+                          </td>
+                          <td className="num px-2 py-2 text-right font-medium">{formatINR(period.scheduledAmount)}</td>
+                          <td className="num px-2 py-2 text-right font-medium text-emerald-700 dark:text-emerald-400">
+                            {formatINR(period.paidAmount)}
+                          </td>
+                          {runVatiPerDayRate ? (
+                            <td className="px-2 py-2">
+                              {breakdown ? (
+                                <span className="inline-flex flex-wrap items-center gap-x-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                                  {breakdown.paidDays > 0 ? (
+                                    <span className="num">
+                                      {breakdown.paidDays} Days Paid ({formatINR(breakdown.paidAmount)})
+                                    </span>
+                                  ) : null}
+                                  {breakdown.paidDays > 0 && breakdown.pendingDays > 0 ? <span>•</span> : null}
+                                  {breakdown.pendingDays > 0 ? (
+                                    <span className="num">
+                                      {breakdown.pendingDays} Days Pending ({formatINR(breakdown.pendingAmount)})
+                                    </span>
+                                  ) : null}
+                                </span>
+                              ) : null}
+                            </td>
+                          ) : null}
+                          <td className="px-2 py-2">
+                            <InstallmentStatusBadge status={period.status} />
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>

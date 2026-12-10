@@ -21,6 +21,36 @@ const nonNegativeMoney = z
     return d.gte(0) && d.lte(MAX_AMOUNT);
   }, "Enter a valid amount of 0 or more with up to 2 decimals");
 
+/**
+ * Optional non-negative money field that normalizes blank values (`""`,
+ * whitespace-only, `undefined`) to `"0"` before validation. This prevents an
+ * empty hidden field from reaching `new Decimal("")`, which throws
+ * `[DecimalError] Invalid argument:`.
+ */
+const blankToZeroMoney = z
+  .string()
+  .optional()
+  .default("0")
+  .transform((value) => (value.trim() === "" ? "0" : value.trim()))
+  .pipe(nonNegativeMoney);
+
+/**
+ * Safely converts a money-ish value to a Decimal. Blank/missing values become
+ * zero, and invalid numeric strings return `null` (never throw), so callers can
+ * add a clean validation issue instead of crashing with a DecimalError.
+ */
+function toDecimalOrNull(value: string | null | undefined) {
+  if (value === null || value === undefined) return D(0);
+  const trimmed = value.trim();
+  if (trimmed === "") return D(0);
+  if (!/^\d{1,11}(\.\d{1,2})?$/.test(trimmed)) return null;
+  try {
+    return D(trimmed);
+  } catch {
+    return null;
+  }
+}
+
 const optionalNonNegativeMoney = z
   .string()
   .trim()
@@ -164,7 +194,7 @@ export const loanInputSchema = z
     customerId: z.string().trim().min(1, "Select a customer").max(100),
     category: z.enum(["THAVANAI", "MONTHLY_VATTI", "WEEKLY_RUN_VATI"]).default("THAVANAI"),
     nominalAmount: positiveMoney,
-    deductionAmount: nonNegativeMoney.default("0"),
+    deductionAmount: blankToZeroMoney,
     idempotencyKey: z.string().trim().max(100).optional(),
 
     // THAVANAI fields:
@@ -285,14 +315,17 @@ export const paymentInputSchema = z
     mode: z.enum(["CASH", "BANK_TRANSFER", "UPI", "OTHER"]).default("CASH"),
     notes: optionalText(1000),
     idempotencyKey: z.string().trim().min(8, "Invalid submission key").max(100),
-    interestAmount: nonNegativeMoney.optional().default("0"),
-    principalAmount: nonNegativeMoney.optional().default("0"),
+    interestAmount: blankToZeroMoney,
+    principalAmount: blankToZeroMoney,
     paymentType: z.enum(["INSTALLMENT", "INTEREST_ONLY", "PRINCIPAL_ONLY", "COMBINED", "FULL_SETTLEMENT"]).optional(),
   })
   .superRefine((val, ctx) => {
-    const total = D(val.amount);
-    const interest = D(val.interestAmount || "0");
-    const principal = D(val.principalAmount || "0");
+    const total = toDecimalOrNull(val.amount);
+    const interest = toDecimalOrNull(val.interestAmount);
+    const principal = toDecimalOrNull(val.principalAmount);
+    // Invalid/blank amounts are already reported by the field validators above;
+    // bail out cleanly instead of calling D() on a bad string and throwing.
+    if (total === null || interest === null || principal === null) return;
     if (interest.gt(0) || principal.gt(0)) {
       if (!interest.plus(principal).eq(total)) {
         ctx.addIssue({
@@ -322,13 +355,14 @@ export const correctPaymentSchema = z
       .refine((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value), "Enter a valid payment date and time"),
     mode: z.enum(["CASH", "BANK_TRANSFER", "UPI", "OTHER"]).default("CASH"),
     notes: optionalText(1000),
-    interestAmount: nonNegativeMoney.optional().default("0"),
-    principalAmount: nonNegativeMoney.optional().default("0"),
+    interestAmount: blankToZeroMoney,
+    principalAmount: blankToZeroMoney,
   })
   .superRefine((val, ctx) => {
-    const total = D(val.amount);
-    const interest = D(val.interestAmount || "0");
-    const principal = D(val.principalAmount || "0");
+    const total = toDecimalOrNull(val.amount);
+    const interest = toDecimalOrNull(val.interestAmount);
+    const principal = toDecimalOrNull(val.principalAmount);
+    if (total === null || interest === null || principal === null) return;
     if (interest.gt(0) || principal.gt(0)) {
       if (!interest.plus(principal).eq(total)) {
         ctx.addIssue({

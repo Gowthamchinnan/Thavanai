@@ -29,6 +29,18 @@ export async function assertFundPartnersEnabled(): Promise<void> {
   }
 }
 
+/**
+ * Admin-controlled gate for Run Vati per-day rate + paid/pending day tracking.
+ * Disabled by default; toggled per client in /platform-admin.
+ */
+export async function isRunVatiFlexibleDaysEnabled(): Promise<boolean> {
+  const ctx = await resolveEffectiveDbContext();
+  if (ctx?.isDemo) return true;
+  const scopeId = ctx?.clientId || PRIMARY_VIRTUAL_CLIENT_ID;
+  const control = await getClientControlConfig(scopeId);
+  return Boolean(control.runVatiFlexibleDays);
+}
+
 export async function getActiveLoanCategoryPermissions(): Promise<LoanCategoryPermissions> {
   const ctx = await resolveEffectiveDbContext();
   if (ctx?.isDemo) {

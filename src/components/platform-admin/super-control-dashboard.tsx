@@ -794,6 +794,7 @@ function ManageControlsSheet({
   const [enableMonthlyVatti, setEnableMonthlyVatti] = React.useState(client.enableMonthlyVatti);
   const [enableWeeklyRunVati, setEnableWeeklyRunVati] = React.useState(client.enableWeeklyRunVati);
   const [enableCapitalLedger, setEnableCapitalLedger] = React.useState(client.controls.enableCapitalLedger);
+  const [runVatiFlexibleDays, setRunVatiFlexibleDays] = React.useState(client.controls.runVatiFlexibleDays);
   const [runVatiFreqs, setRunVatiFreqs] = React.useState<RunVatiFrequency[]>(
     client.controls.allowedRunVatiFrequencies,
   );
@@ -899,6 +900,7 @@ function ManageControlsSheet({
         enableMonthlyVatti,
         enableWeeklyRunVati,
         enableCapitalLedger,
+        runVatiFlexibleDays,
         allowedRunVatiFrequencies: runVatiFreqs,
         defaultInterestRate: defaultInterest,
         quickFillAmounts: chips,
@@ -1127,6 +1129,12 @@ function ManageControlsSheet({
                   onChange={setEnableCapitalLedger}
                   label="Fund &amp; Partners"
                   description="Enable partner equity, capital cashbook, and monthly profit-split ledger."
+                />
+                <ToggleButton
+                  checked={runVatiFlexibleDays}
+                  onChange={setRunVatiFlexibleDays}
+                  label="Run Vati Per-Day Rate &amp; Partial Days Tracking"
+                  description="Expose a daily interest rate preview, collection frequency, and paid/pending day tracking for Run Vati loans."
                 />
               </div>
 

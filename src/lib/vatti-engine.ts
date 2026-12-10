@@ -1,4 +1,4 @@
-import { D, money, type MoneyInput } from "@/lib/money";
+import { money, safeD, type MoneyInput } from "@/lib/money";
 import {
   daysInMonth,
   getIndiaTodayISO,
@@ -15,12 +15,27 @@ export interface MonthlyInterestInput {
 }
 
 export function calculateMonthlyInterest({ principal, rate }: MonthlyInterestInput): string {
-  const p = D(principal);
-  const r = D(rate);
+  const p = safeD(principal);
+  const r = safeD(rate);
   if (p.lte(0) || r.lte(0)) return "0.00";
   // Simple monthly interest: Principal * (Rate / 100)
   const interest = p.times(r.dividedBy(100));
   return money(interest);
+}
+
+/**
+ * Recalculated base + amount for a future Vatti period after a principal repayment.
+ * Vatti interest is always simple `principal × rate / 100`, so a lower remaining
+ * principal always produces a lower scheduled amount for unpaid future cycles.
+ */
+export function recalculateMonthlyPeriodForPrincipal(
+  principal: MoneyInput,
+  rate: MoneyInput,
+): { principalBase: string; scheduledAmount: string } {
+  return {
+    principalBase: money(safeD(principal)),
+    scheduledAmount: calculateMonthlyInterest({ principal, rate }),
+  };
 }
 
 export interface BuildMonthlyScheduleParams {
@@ -61,8 +76,8 @@ export function buildMonthlyInterestSchedule({
   maturityDate = null,
   periodCount = null,
 }: BuildMonthlyScheduleParams): { ok: boolean; rows: MonthlyInterestScheduleRow[]; errors: string[] } {
-  const p = D(principal);
-  const r = D(rate);
+  const p = safeD(principal);
+  const r = safeD(rate);
 
   if (p.lte(0)) return { ok: false, rows: [], errors: ["Principal must be greater than zero."] };
   if (r.lte(0)) return { ok: false, rows: [], errors: ["Monthly interest rate must be greater than zero."] };
@@ -116,14 +131,14 @@ export function allocateInterestToPeriods(
   allocations: { interestPeriodId: string; sequence: number; amount: string }[];
   unallocated: string;
 } {
-  let remaining = D(amountToAllocate);
+  let remaining = safeD(amountToAllocate);
   const allocations: { interestPeriodId: string; sequence: number; amount: string }[] = [];
 
   const sorted = [...openPeriods].sort((a, b) => a.sequence - b.sequence);
 
   for (const period of sorted) {
     if (remaining.lte(0)) break;
-    const periodOutstanding = D(period.scheduledAmount).minus(D(period.paidAmount));
+    const periodOutstanding = safeD(period.scheduledAmount).minus(safeD(period.paidAmount));
     if (periodOutstanding.lte(0)) continue;
 
     const alloc = remaining.gte(periodOutstanding) ? periodOutstanding : remaining;
@@ -152,8 +167,8 @@ export function computeInterestPeriodStatus({
   paidAmount: MoneyInput;
   today?: ISODate;
 }): InstallmentStatus {
-  const scheduled = D(scheduledAmount);
-  const paid = D(paidAmount);
+  const scheduled = safeD(scheduledAmount);
+  const paid = safeD(paidAmount);
 
   if (paid.gte(scheduled) && scheduled.gt(0)) return "PAID";
   if (dueDate < today) return paid.gt(0) ? "PARTIALLY_PAID" : "OVERDUE";

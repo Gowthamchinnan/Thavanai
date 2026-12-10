@@ -60,6 +60,7 @@ export function LoanForm({
   initialCustomerId,
   initialCategory = "THAVANAI",
   permissions = { enableThavanai: true, enableMonthlyVatti: true, enableWeeklyRunVati: true },
+  runVatiFlexibleDays = false,
   onSuccess,
   onCancel,
   isDialog = false,
@@ -69,6 +70,8 @@ export function LoanForm({
   initialCustomerId?: string;
   initialCategory?: "THAVANAI" | "MONTHLY_VATTI" | "WEEKLY_RUN_VATI";
   permissions?: { enableThavanai: boolean; enableMonthlyVatti: boolean; enableWeeklyRunVati: boolean };
+  /** Platform-admin gate: treat the Run Vati rate as a per-day rate. */
+  runVatiFlexibleDays?: boolean;
   onSuccess?: (id: string) => void;
   onCancel?: () => void;
   isDialog?: boolean;
@@ -108,7 +111,7 @@ export function LoanForm({
       firstDueDate: computeDefaultFirstDueDate(today, "WEEKLY"),
       disbursementDate: "",
       installmentCount: "",
-      interestRate: effectiveInitialCategory === "MONTHLY_VATTI" ? "3.0" : effectiveInitialCategory === "WEEKLY_RUN_VATI" ? "2.0" : "",
+      interestRate: effectiveInitialCategory === "MONTHLY_VATTI" ? "3.0" : effectiveInitialCategory === "WEEKLY_RUN_VATI" ? (runVatiFlexibleDays ? "0.3" : "2.0") : "",
       interestType: "FLAT_SIMPLE",
       collectionDay: "",
       maturityDate: "",
@@ -145,6 +148,22 @@ export function LoanForm({
   const net = nominal && deductionForPreview && deductionForPreview.lt(nominal) ? nominal.minus(deductionForPreview) : null;
   const margin = total && net ? total.minus(net) : null;
 
+  // Live previews run on every keystroke, so half-typed values ("", "0.", "abc")
+  // must never reach the Decimal maths. Only a valid positive percentage is used.
+  const parsedInterestRate = React.useMemo(() => {
+    const raw = (interestRate ?? "").trim();
+    if (!/^\d{1,3}(\.\d{1,4})?$/.test(raw)) return null;
+    const numeric = Number(raw);
+    return Number.isFinite(numeric) && numeric > 0 && numeric <= 100 ? raw : null;
+  }, [interestRate]);
+
+  const parsedCollectionDay = React.useMemo(() => {
+    const raw = (collectionDay ?? "").trim();
+    if (!raw) return null;
+    const numeric = Number(raw);
+    return Number.isInteger(numeric) && numeric >= 0 && numeric <= 31 ? numeric : null;
+  }, [collectionDay]);
+
   React.useEffect(() => {
     if (category === "THAVANAI") {
       setValue("totalRepayment", nominalAmount ?? "", {
@@ -174,46 +193,51 @@ export function LoanForm({
 
   // Vatti schedule preview
   const monthlyVattiSchedule = React.useMemo(() => {
-    if (category !== "MONTHLY_VATTI" || !nominal || !interestRate || Number(interestRate) <= 0) return null;
+    if (category !== "MONTHLY_VATTI" || !nominal || !parsedInterestRate) return null;
     return buildMonthlyInterestSchedule({
       startDate: startDate || today,
       principal: nominalAmount,
-      rate: interestRate,
+      rate: parsedInterestRate,
       method: interestType,
-      collectionDay: collectionDay ? Number(collectionDay) : null,
+      collectionDay: parsedCollectionDay,
       maturityDate: maturityDate || null,
       periodCount: 6,
     });
-  }, [category, nominal, nominalAmount, interestRate, interestType, collectionDay, startDate, today, maturityDate]);
+  }, [category, nominal, nominalAmount, parsedInterestRate, interestType, parsedCollectionDay, startDate, today, maturityDate]);
 
   const runVatiFrequency: "DAILY" | "WEEKLY" | "MONTHLY" =
     frequency === "DAILY" || frequency === "WEEKLY" || frequency === "MONTHLY" ? frequency : "WEEKLY";
 
+  // When the platform-admin gate is on, the Run Vati rate is a DAILY rate and
+  // each collection period is priced as dailyInterest × periodDays.
+  const runVatiPerDayRate = runVatiFlexibleDays && category === "WEEKLY_RUN_VATI";
+
   // Run Vati schedule preview
   const runVatiSchedule = React.useMemo(() => {
-    if (category !== "WEEKLY_RUN_VATI" || !nominal || !interestRate || Number(interestRate) <= 0) return null;
+    if (category !== "WEEKLY_RUN_VATI" || !nominal || !parsedInterestRate) return null;
     return buildWeeklyInterestSchedule({
       startDate: startDate || today,
       principal: nominalAmount,
-      rate: interestRate,
+      rate: parsedInterestRate,
       method: interestType,
       frequency: runVatiFrequency,
-      collectionDay: runVatiFrequency === "DAILY" ? null : collectionDay ? Number(collectionDay) : null,
+      collectionDay: runVatiFrequency === "DAILY" ? null : parsedCollectionDay,
       maturityDate: maturityDate || null,
       periodCount: 6,
+      perDayRate: runVatiPerDayRate,
     });
-  }, [category, nominal, nominalAmount, interestRate, interestType, runVatiFrequency, collectionDay, startDate, today, maturityDate]);
+  }, [category, nominal, nominalAmount, parsedInterestRate, interestType, runVatiFrequency, parsedCollectionDay, startDate, today, maturityDate, runVatiPerDayRate]);
 
   // Calculated periodic interest
   const calculatedMonthlyInterest = React.useMemo(() => {
-    if (!nominal || !interestRate || Number(interestRate) <= 0) return null;
-    return calculateMonthlyInterest({ principal: nominalAmount, rate: interestRate, method: interestType });
-  }, [nominal, nominalAmount, interestRate, interestType]);
+    if (!nominal || !parsedInterestRate) return null;
+    return calculateMonthlyInterest({ principal: nominalAmount, rate: parsedInterestRate, method: interestType });
+  }, [nominal, nominalAmount, parsedInterestRate, interestType]);
 
   const calculatedWeeklyInterest = React.useMemo(() => {
-    if (!nominal || !interestRate || Number(interestRate) <= 0) return null;
-    return calculateWeeklyInterest({ principal: nominalAmount, rate: interestRate, method: interestType });
-  }, [nominal, nominalAmount, interestRate, interestType]);
+    if (!nominal || !parsedInterestRate) return null;
+    return calculateWeeklyInterest({ principal: nominalAmount, rate: parsedInterestRate, method: interestType });
+  }, [nominal, nominalAmount, parsedInterestRate, interestType]);
 
   const calculatedFourWeekInterest = React.useMemo(() => {
     if (!calculatedWeeklyInterest) return null;
@@ -224,6 +248,11 @@ export function LoanForm({
     if (!calculatedWeeklyInterest) return null;
     return money(D(calculatedWeeklyInterest).times(30));
   }, [calculatedWeeklyInterest]);
+
+  // Per-day Run Vati preview: daily interest × collection days.
+  const perDayDailyInterest = runVatiPerDayRate ? calculatedWeeklyInterest : null;
+  const perDayWeeklyTotal = perDayDailyInterest ? money(D(perDayDailyInterest).times(7)) : null;
+  const perDayMonthlyTotal = perDayDailyInterest ? money(D(perDayDailyInterest).times(30)) : null;
 
   async function onSubmit(values: LoanInput) {
     if (submittingRef.current) return;
@@ -373,7 +402,7 @@ export function LoanForm({
               onClick={() => {
                 setValue("category", "WEEKLY_RUN_VATI");
                 if (!interestRateEditedRef.current || !interestRate || interestRate === "3.0") {
-                  setValue("interestRate", RUN_VATI_DEFAULT_RATES[runVatiFrequency]);
+                  setValue("interestRate", runVatiFlexibleDays ? "0.3" : RUN_VATI_DEFAULT_RATES[runVatiFrequency]);
                 }
               }}
             >
@@ -670,37 +699,49 @@ export function LoanForm({
                     value={runVatiFrequency}
                     onChange={(e) => {
                       const nextFreq = e.target.value as "DAILY" | "WEEKLY" | "MONTHLY";
+                      const nextDefault = runVatiPerDayRate ? "0.3" : RUN_VATI_DEFAULT_RATES[nextFreq];
                       setValue("frequency", nextFreq);
                       if (
                         !interestRateEditedRef.current ||
                         !interestRate ||
+                        runVatiPerDayRate ||
                         Object.values(RUN_VATI_DEFAULT_RATES).includes(interestRate.trim())
                       ) {
-                        setValue("interestRate", RUN_VATI_DEFAULT_RATES[nextFreq]);
+                        setValue("interestRate", nextDefault);
                       }
                       if (nextFreq !== runVatiFrequency) {
                         setValue("collectionDay", "");
                       }
                     }}
                   >
-                    <option value="DAILY">{RUN_VATI_FREQUENCY_OPTIONS.DAILY}</option>
-                    <option value="WEEKLY">{RUN_VATI_FREQUENCY_OPTIONS.WEEKLY}</option>
-                    <option value="MONTHLY">{RUN_VATI_FREQUENCY_OPTIONS.MONTHLY}</option>
+                    <option value="DAILY">
+                      {runVatiPerDayRate ? "Daily (1 Day)" : RUN_VATI_FREQUENCY_OPTIONS.DAILY}
+                    </option>
+                    <option value="WEEKLY">
+                      {runVatiPerDayRate ? "Weekly (7 Days)" : RUN_VATI_FREQUENCY_OPTIONS.WEEKLY}
+                    </option>
+                    <option value="MONTHLY">
+                      {runVatiPerDayRate ? "Monthly (30 Days)" : RUN_VATI_FREQUENCY_OPTIONS.MONTHLY}
+                    </option>
                   </SelectNative>
                 </FormField>
 
                 <FormField
-                  label={RUN_VATI_RATE_LABELS[runVatiFrequency]}
+                  label={runVatiPerDayRate ? "Daily Interest Rate (% per day)" : RUN_VATI_RATE_LABELS[runVatiFrequency]}
                   htmlFor="interestRate"
                   error={errors.interestRate?.message}
-                  hint={RUN_VATI_RATE_HELPERS[runVatiFrequency]}
+                  hint={
+                    runVatiPerDayRate
+                      ? "e.g. 0.3 = ₹300 per day per ₹1,00,000. Interest is charged for each day."
+                      : RUN_VATI_RATE_HELPERS[runVatiFrequency]
+                  }
                   required
                   className="sm:col-span-2"
                 >
                   <Input
                     id="interestRate"
                     inputMode="decimal"
-                    placeholder={`e.g. ${RUN_VATI_DEFAULT_RATES[runVatiFrequency]}`}
+                    placeholder={`e.g. ${runVatiPerDayRate ? "0.3" : RUN_VATI_DEFAULT_RATES[runVatiFrequency]}`}
                     disabled={isBusy}
                     {...register("interestRate", {
                       onChange: () => {
@@ -767,7 +808,41 @@ export function LoanForm({
                   <p className="text-[11px] font-medium uppercase tracking-wide text-amber-800 dark:text-amber-300">
                     Live Interest Preview
                   </p>
-                  {runVatiFrequency === "DAILY" ? (
+                  {runVatiPerDayRate ? (
+                    <>
+                      <div className="mt-1 grid gap-2 sm:grid-cols-3">
+                        <p className="num text-sm font-semibold text-foreground">
+                          Daily Interest (1 Day):{" "}
+                          <span className="text-amber-900 dark:text-amber-100">
+                            {perDayDailyInterest ? formatINR(perDayDailyInterest) : "—"}
+                          </span>
+                        </p>
+                        <p className="num text-sm font-semibold text-foreground">
+                          Weekly (7 Days):{" "}
+                          <span className="text-amber-900 dark:text-amber-100">
+                            {perDayWeeklyTotal ? formatINR(perDayWeeklyTotal) : "—"}
+                          </span>
+                        </p>
+                        <p className="num text-sm font-semibold text-foreground">
+                          Monthly (30 Days):{" "}
+                          <span className="text-amber-900 dark:text-amber-100">
+                            {perDayMonthlyTotal ? formatINR(perDayMonthlyTotal) : "—"}
+                          </span>
+                        </p>
+                      </div>
+                      <p className="mt-1.5 text-[11px] text-amber-800 dark:text-amber-300">
+                        Collection frequency:{" "}
+                        <span className="font-semibold">
+                          {runVatiFrequency === "DAILY"
+                            ? "Daily (1 Day)"
+                            : runVatiFrequency === "MONTHLY"
+                              ? "Monthly (30 Days)"
+                              : "Weekly (7 Days)"}
+                        </span>{" "}
+                        · rate charged per day. Partial payments are tracked as paid/pending days.
+                      </p>
+                    </>
+                  ) : runVatiFrequency === "DAILY" ? (
                     <div className="mt-1 grid gap-2 sm:grid-cols-2">
                       <p className="num text-base font-semibold text-foreground">
                         Daily Vatti: {calculatedWeeklyInterest ? `${formatINR(calculatedWeeklyInterest)} / day` : "—"}
@@ -893,7 +968,7 @@ export function LoanForm({
                       <div className="max-h-[380px] overflow-y-auto space-y-1.5 pr-1 text-xs">
                         {monthlyVattiSchedule.rows.map((row) => (
                           <div key={row.sequence} className="flex items-center justify-between p-2 rounded-md bg-muted/40">
-                            <span className="font-medium">Cycle {row.sequence} · Due {formatDateISO(row.dueDate)}</span>
+                            <span className="font-medium">Month {row.sequence} · Due {formatDateISO(row.dueDate)}</span>
                             <span className="font-semibold num text-blue-700 dark:text-blue-300">
                               {formatINR(row.scheduledAmount)}
                             </span>
@@ -903,7 +978,7 @@ export function LoanForm({
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground py-6 text-center">
-                      Enter principal amount and monthly interest rate (%) to preview monthly interest cycles.
+                      Enter principal amount and monthly interest rate (%) to preview the monthly interest schedule.
                     </p>
                   )}
                 </div>
@@ -914,7 +989,17 @@ export function LoanForm({
                   {runVatiSchedule?.rows && runVatiSchedule.rows.length > 0 ? (
                     <div className="space-y-2">
                       <p className="text-xs text-muted-foreground mb-2">
-                        {runVatiFrequency === "DAILY" ? (
+                        {runVatiPerDayRate ? (
+                          <>
+                            Daily rate: {interestRate}% / day ·{" "}
+                            {runVatiFrequency === "DAILY"
+                              ? "Daily (1 Day)"
+                              : runVatiFrequency === "MONTHLY"
+                                ? "Monthly (30 Days)"
+                                : "Weekly (7 Days)"}{" "}
+                            · {formatINR(runVatiSchedule.rows[0]?.scheduledAmount ?? "0")} per collection
+                          </>
+                        ) : runVatiFrequency === "DAILY" ? (
                           <>
                             Daily Vatti: {formatINR(calculatedWeeklyInterest ?? "0")} / day · 30-Day Total:{" "}
                             {formatINR(calculatedThirtyDayInterest ?? "0")} ({interestRate}% daily)
@@ -946,8 +1031,8 @@ export function LoanForm({
                     </div>
                   ) : (
                     <p className="text-xs text-muted-foreground py-6 text-center">
-                      Enter principal amount and {runVatiFrequency.toLowerCase()} interest rate (%) to preview{" "}
-                      {runVatiFrequency.toLowerCase()} interest cycles.
+                      Enter principal amount and {runVatiPerDayRate ? "daily" : runVatiFrequency.toLowerCase()} interest rate (%) to preview{" "}
+                      {runVatiFrequency.toLowerCase()} interest schedule.
                     </p>
                   )}
                 </div>

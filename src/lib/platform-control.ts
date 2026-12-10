@@ -27,6 +27,8 @@ export interface ClientControlConfig {
   enableMonthlyVatti?: boolean;
   enableWeeklyRunVati?: boolean;
   enableCapitalLedger: boolean;
+  /** Admin gate: expose per-day Run Vati rate + paid/pending day tracking. */
+  runVatiFlexibleDays: boolean;
   allowedRunVatiFrequencies: RunVatiFrequency[];
   defaultInterestRate: string;
   quickFillAmounts: number[];
@@ -105,6 +107,7 @@ export const DEFAULT_CLIENT_CONTROL: ClientControlConfig = {
   enableMonthlyVatti: true,
   enableWeeklyRunVati: true,
   enableCapitalLedger: false,
+  runVatiFlexibleDays: false,
   allowedRunVatiFrequencies: ["DAILY", "WEEKLY", "MONTHLY"],
   defaultInterestRate: "2.00",
   quickFillAmounts: [10000, 20000, 30000],

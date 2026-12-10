@@ -26,6 +26,14 @@ function safeMoney(value: string): Decimal | null {
   }
 }
 
+// Never send a raw empty string for the optional money breakdown fields — the
+// validator calls D() on them, and new Decimal("") throws. Blank → "0".
+function normalizeMoneyString(value: string | null | undefined): string {
+  if (value === null || value === undefined) return "0";
+  const trimmed = value.trim();
+  return /^\d{1,11}(\.\d{1,2})?$/.test(trimmed) ? trimmed : "0";
+}
+
 export function PaymentForm({
   loanId,
   loanReference,
@@ -40,6 +48,8 @@ export function PaymentForm({
   nextDueAmount = null,
   nextDueSequence = null,
   weeklyScheduledInterest = null,
+  interestRate = null,
+  runVatiPerDayRate = false,
   nowInput,
   loanStatus,
   onCancel,
@@ -58,6 +68,8 @@ export function PaymentForm({
   nextDueAmount?: string | null;
   nextDueSequence?: number | null;
   weeklyScheduledInterest?: string | null;
+  interestRate?: string | null;
+  runVatiPerDayRate?: boolean;
   nowInput: string;
   loanStatus: string;
   onCancel?: () => void;
@@ -76,6 +88,7 @@ export function PaymentForm({
       amount: "",
       interestAmount: "0",
       principalAmount: "0",
+      paymentType: isVatti ? "INTEREST_ONLY" : undefined,
       paidAt: nowInput,
       mode: "CASH",
       notes: "",
@@ -87,13 +100,40 @@ export function PaymentForm({
   const { errors, isSubmitting } = formState;
 
   const amountStr = watch("amount") || "";
-  const principalStr = watch("principalAmount") || "0";
-  const interestStr = watch("interestAmount") || "0";
+  const paymentType = watch("paymentType");
 
   const amount = safeMoney(amountStr);
   const balance = safeMoney(outstanding) ?? D(0);
   const pBalance = safeMoney(principalOutstanding) ?? D(0);
   const iBalance = safeMoney(interestPending) ?? D(0);
+  const rateValue = safeMoney(interestRate ?? "") ?? D(0);
+
+  const allocation = React.useMemo(() => {
+    if (!isVatti) return { interest: D(0), principal: D(0) };
+    const amt = amount ?? D(0);
+    if (paymentType === "FULL_SETTLEMENT") return { interest: iBalance, principal: pBalance };
+    if (paymentType === "PRINCIPAL_ONLY") return { interest: D(0), principal: amt };
+    // INTEREST_ONLY is the default for Vatti / Run Vati — never touches principal.
+    return { interest: amt, principal: D(0) };
+  }, [isVatti, amount, paymentType, iBalance, pBalance]);
+
+  // Keep the submitted breakdown aligned with the selected payment type so the
+  // backend always receives an explicit, safe split (interest never becomes principal).
+  React.useEffect(() => {
+    if (!isVatti) return;
+    setValue("interestAmount", money(allocation.interest), { shouldValidate: false });
+    setValue("principalAmount", money(allocation.principal), { shouldValidate: false });
+  }, [isVatti, allocation.interest, allocation.principal, setValue]);
+
+  const nextCycleInterest = React.useMemo(() => {
+    if (!isVatti || paymentType !== "PRINCIPAL_ONLY" || rateValue.lte(0)) return null;
+    const nextPrincipal = pBalance.minus(allocation.principal).clamp(0, Infinity);
+    const periodDays =
+      frequency === "DAILY" ? 1 : frequency === "MONTHLY" ? 30 : 7;
+    const perPeriod = nextPrincipal.times(rateValue.dividedBy(100));
+    // In per-day mode the rate applies to each day of the collection period.
+    return money(runVatiPerDayRate ? perPeriod.times(periodDays) : perPeriod);
+  }, [isVatti, paymentType, rateValue, pBalance, allocation.principal, runVatiPerDayRate, frequency]);
 
   const applicableInstallment = React.useMemo(() => {
     if (nextDueAmount && safeMoney(nextDueAmount)?.gt(0)) {
@@ -109,22 +149,22 @@ export function PaymentForm({
   }, [nextDueAmount, isVatti, installmentAmount, interestPending]);
 
   const amountPlaceholder = formatInstallmentPlaceholder(applicableInstallment) || "Enter amount";
-  const principalEntered = safeMoney(principalStr) ?? D(0);
-  const interestEntered = safeMoney(interestStr) ?? D(0);
+  const vattiAmountPlaceholder =
+    paymentType === "PRINCIPAL_ONLY"
+      ? formatInstallmentPlaceholder(principalOutstanding) || "Enter principal"
+      : paymentType === "FULL_SETTLEMENT"
+        ? formatInstallmentPlaceholder(outstanding) || "Enter amount"
+        : amountPlaceholder;
   const after = React.useMemo(() => {
     if (!amount) return null;
     if (!isVatti) {
       return amount.lte(balance) ? balance.minus(amount) : null;
     }
-    const usesBreakdown = principalEntered.gt(0) || interestEntered.gt(0);
-    if (usesBreakdown) {
-      if (principalEntered.gt(pBalance)) return null;
-      const nextPrin = pBalance.minus(principalEntered).clamp(0, Infinity);
-      const nextInt = iBalance.minus(interestEntered).clamp(0, Infinity);
-      return nextPrin.plus(nextInt);
-    }
-    return amount.lte(balance) ? balance.minus(amount) : null;
-  }, [amount, isVatti, balance, principalEntered, interestEntered, pBalance, iBalance]);
+    if (allocation.principal.gt(pBalance)) return null;
+    const nextPrin = pBalance.minus(allocation.principal).clamp(0, Infinity);
+    const nextInt = iBalance.minus(allocation.interest).clamp(0, Infinity);
+    return nextPrin.plus(nextInt);
+  }, [amount, isVatti, balance, allocation, pBalance, iBalance]);
 
   const onePeriodVatti = React.useMemo(() => {
     if (!isRunVati) return null;
@@ -156,43 +196,38 @@ export function PaymentForm({
     setValue("idempotencyKey", crypto.randomUUID());
   }, [setValue]);
 
-  function handleVattiChange(type: "interest" | "principal", val: string) {
-    if (type === "interest") {
-      setValue("interestAmount", val);
-      const p = safeMoney(principalStr) ?? D(0);
-      const i = safeMoney(val) ?? D(0);
-      setValue("amount", p.plus(i).gt(0) ? money(p.plus(i)) : "", { shouldValidate: true });
-    } else {
-      setValue("principalAmount", val);
-      const p = safeMoney(val) ?? D(0);
-      const i = safeMoney(interestStr) ?? D(0);
-      setValue("amount", p.plus(i).gt(0) ? money(p.plus(i)) : "", { shouldValidate: true });
+  function selectVattiType(
+    next: "INTEREST_ONLY" | "PRINCIPAL_ONLY" | "FULL_SETTLEMENT",
+    presetAmount?: string,
+  ) {
+    setValue("paymentType", next, { shouldValidate: true });
+    if (next === "FULL_SETTLEMENT") {
+      setValue("amount", money(pBalance.plus(iBalance)), { shouldValidate: true });
+      return;
     }
+    if (next === "INTEREST_ONLY") {
+      const preset = presetAmount ?? (iBalance.gt(0) ? money(iBalance) : "");
+      setValue("amount", preset, { shouldValidate: true });
+      return;
+    }
+    // PRINCIPAL_ONLY — never prefill silently; user must state the reduction.
+    setValue("amount", presetAmount ?? "", { shouldValidate: true });
   }
 
   function fillInterestOnly() {
-    setValue("interestAmount", interestPending);
-    setValue("principalAmount", "0.00");
-    setValue("amount", interestPending, { shouldValidate: true });
+    selectVattiType("INTEREST_ONLY");
   }
 
   function fillPrincipalOnly() {
-    setValue("interestAmount", "0.00");
-    setValue("principalAmount", principalOutstanding);
-    setValue("amount", principalOutstanding, { shouldValidate: true });
+    selectVattiType("PRINCIPAL_ONLY", principalOutstanding);
   }
 
   function fillFullSettlement() {
-    setValue("interestAmount", interestPending);
-    setValue("principalAmount", principalOutstanding);
-    const total = pBalance.plus(iBalance);
-    setValue("amount", money(total), { shouldValidate: true });
+    selectVattiType("FULL_SETTLEMENT");
   }
 
   function fillVattiInterestPreset(presetAmount: string) {
-    setValue("interestAmount", presetAmount);
-    setValue("principalAmount", "0.00");
-    setValue("amount", presetAmount, { shouldValidate: true });
+    selectVattiType("INTEREST_ONLY", presetAmount);
   }
 
   async function onSubmit(values: PaymentInput) {
@@ -205,16 +240,28 @@ export function PaymentForm({
         setError("amount", { message: "Enter the amount received." });
         return;
       }
+      // Build the Vatti breakdown from the live allocation so the backend always
+      // receives the safe split that matches the selected payment type.
+      const payload: PaymentInput = isVatti
+        ? {
+            ...values,
+            interestAmount: money(allocation.interest),
+            principalAmount: money(allocation.principal),
+            paymentType,
+          }
+        : {
+            ...values,
+            interestAmount: normalizeMoneyString(values.interestAmount),
+            principalAmount: normalizeMoneyString(values.principalAmount),
+          };
       if (isVatti) {
-        const prinVal = safeMoney(values.principalAmount || "0") ?? D(0);
-        const intVal = safeMoney(values.interestAmount || "0") ?? D(0);
-        if (prinVal.gt(pBalance)) {
+        if (allocation.principal.gt(pBalance)) {
           setError("principalAmount", {
             message: `Principal payment cannot exceed remaining principal of ${formatINR(principalOutstanding)}.`,
           });
           return;
         }
-        if (prinVal.eq(0) && intVal.eq(0) && parsed.gt(balance)) {
+        if (allocation.principal.eq(0) && allocation.interest.eq(0) && parsed.gt(balance)) {
           setError("amount", { message: `Amount cannot exceed the remaining balance of ${formatINR(outstanding)}.` });
           return;
         }
@@ -227,7 +274,7 @@ export function PaymentForm({
         return;
       }
 
-      const result = await recordPaymentAction(values);
+      const result = await recordPaymentAction(payload);
       if (!result.ok) {
         const message = result.message || "Could not record the payment. Please try again.";
         setFormError(message);
@@ -246,6 +293,7 @@ export function PaymentForm({
         amount: "",
         interestAmount: "0",
         principalAmount: "0",
+        paymentType: isVatti ? "INTEREST_ONLY" : undefined,
         paidAt: values.paidAt,
         mode: values.mode,
         notes: "",
@@ -336,6 +384,7 @@ export function PaymentForm({
           </div>
         ) : null}
         <input type="hidden" {...register("loanId")} />
+        <input type="hidden" {...register("paymentType")} />
         <input type="hidden" {...register("idempotencyKey")} />
 
         {/* Compact Balance Strip */}
@@ -377,9 +426,114 @@ export function PaymentForm({
           )}
         </div>
 
+        {isRunVati && runVatiPerDayRate ? (
+          <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            <span className="font-semibold">Per-day interest:</span>{" "}
+            <span className="num">{interestRate}% / day</span> ·{" "}
+            {frequency === "DAILY" ? "Daily (1 Day)" : frequency === "MONTHLY" ? "Monthly (30 Days)" : "Weekly (7 Days)"} ={" "}
+            <span className="num font-semibold">{onePeriodVatti ? formatINR(onePeriodVatti) : "—"}</span>. Partial
+            payments are tracked as paid/pending days.
+          </div>
+        ) : null}
+
         {/* Amount Received */}
         {isVatti ? (
           <div className="space-y-3">
+            <div>
+              <p className="mb-1.5 text-xs font-medium text-foreground">Payment type</p>
+              <div className="grid gap-1.5 sm:grid-cols-3">
+                <button
+                  type="button"
+                  onClick={fillInterestOnly}
+                  aria-pressed={paymentType === "INTEREST_ONLY"}
+                  className={`rounded-lg border px-2.5 py-2 text-left transition ${
+                    paymentType === "INTEREST_ONLY"
+                      ? "border-primary bg-primary/10"
+                      : "border-border hover:bg-muted"
+                  }`}
+                >
+                  <span className="block text-xs font-semibold text-foreground">Interest Payment (வட்டி)</span>
+                  <span className="block text-[10px] text-muted-foreground">Principal unchanged</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={fillPrincipalOnly}
+                  aria-pressed={paymentType === "PRINCIPAL_ONLY"}
+                  className={`rounded-lg border px-2.5 py-2 text-left transition ${
+                    paymentType === "PRINCIPAL_ONLY"
+                      ? "border-primary bg-primary/10"
+                      : "border-border hover:bg-muted"
+                  }`}
+                >
+                  <span className="block text-xs font-semibold text-foreground">Principal Reduction (அசல் கழிப்பு)</span>
+                  <span className="block text-[10px] text-muted-foreground">Lowers future interest</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={fillFullSettlement}
+                  aria-pressed={paymentType === "FULL_SETTLEMENT"}
+                  className={`rounded-lg border px-2.5 py-2 text-left transition ${
+                    paymentType === "FULL_SETTLEMENT"
+                      ? "border-primary bg-primary/10"
+                      : "border-border hover:bg-muted"
+                  }`}
+                >
+                  <span className="block text-xs font-semibold text-foreground">
+                    Full Settlement (முழு கணக்கு முடிப்பு)
+                  </span>
+                  <span className="block text-[10px] text-muted-foreground">Principal + accrued interest</span>
+                </button>
+              </div>
+            </div>
+
+            <FormField label="Amount received (INR)" htmlFor="amount" error={errors.amount?.message} required>
+              <Input
+                id="amount"
+                inputMode="decimal"
+                placeholder={vattiAmountPlaceholder}
+                readOnly={paymentType === "FULL_SETTLEMENT"}
+                autoComplete="off"
+                autoFocus
+                className="num text-base font-medium"
+                {...register("amount")}
+              />
+            </FormField>
+
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg bg-muted/50 px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Interest portion</p>
+                <p className="num text-sm font-semibold text-amber-700 dark:text-amber-400">
+                  {formatINR(allocation.interest)}
+                </p>
+              </div>
+              <div className="rounded-lg bg-muted/50 px-3 py-2">
+                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Principal portion</p>
+                <p className="num text-sm font-semibold">{formatINR(allocation.principal)}</p>
+              </div>
+            </div>
+
+            {paymentType === "PRINCIPAL_ONLY" && amount ? (
+              <div className="rounded-lg border border-primary/30 bg-primary/5 px-3 py-2 text-xs text-foreground">
+                <span className="font-medium">Remaining Principal:</span>{" "}
+                <span className="num">{formatINR(pBalance)}</span> →{" "}
+                <span className="num">{formatINR(pBalance.minus(allocation.principal).clamp(0, Infinity))}</span>
+                {nextCycleInterest ? (
+                  <>
+                    {" | "}
+                    <span className="font-medium">Next Interest:</span>{" "}
+                    <span className="num">{formatINR(nextCycleInterest)}</span>
+                  </>
+                ) : null}
+              </div>
+            ) : null}
+
+            {paymentType === "INTEREST_ONLY" ? (
+              <p className="text-[11px] text-muted-foreground">
+                The full amount is applied to interest periods (oldest first, including upcoming periods). Remaining
+                principal will not change.
+              </p>
+            ) : null}
+
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <span className="text-muted-foreground">Quick fill:</span>
               <button
@@ -439,37 +593,6 @@ export function PaymentForm({
                   </button>
                 </>
               ) : null}
-            </div>
-            <div className="grid gap-3 sm:grid-cols-3">
-              <FormField label="Amount received (INR)" htmlFor="amount" error={errors.amount?.message} required>
-                <Input
-                  id="amount"
-                  inputMode="decimal"
-                  placeholder={amountPlaceholder}
-                  autoComplete="off"
-                  autoFocus
-                  className="num text-base font-medium"
-                  {...register("amount")}
-                />
-              </FormField>
-              <FormField label="Interest (INR)" htmlFor="interestAmount" error={errors.interestAmount?.message}>
-                <Input
-                  id="interestAmount"
-                  inputMode="decimal"
-                  placeholder={amountPlaceholder === "Enter amount" ? "0" : amountPlaceholder}
-                  value={interestStr}
-                  onChange={(e) => handleVattiChange("interest", e.target.value)}
-                />
-              </FormField>
-              <FormField label="Principal (INR)" htmlFor="principalAmount" error={errors.principalAmount?.message}>
-                <Input
-                  id="principalAmount"
-                  inputMode="decimal"
-                  placeholder="0"
-                  value={principalStr}
-                  onChange={(e) => handleVattiChange("principal", e.target.value)}
-                />
-              </FormField>
             </div>
           </div>
         ) : (

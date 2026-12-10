@@ -36,6 +36,7 @@ export interface LoanCreateDialogProps {
   initialCustomerId?: string;
   initialCategory?: "THAVANAI" | "MONTHLY_VATTI" | "WEEKLY_RUN_VATI";
   permissions?: LoanCategoryPermissions;
+  runVatiFlexibleDays?: boolean;
   trigger?: React.ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -48,6 +49,7 @@ export function LoanCreateDialog({
   initialCustomerId,
   initialCategory = "THAVANAI",
   permissions = { enableThavanai: true, enableMonthlyVatti: true, enableWeeklyRunVati: true },
+  runVatiFlexibleDays = false,
   trigger,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
@@ -116,6 +118,7 @@ export function LoanCreateDialog({
               initialCustomerId={initialCustomerId}
               initialCategory={effectiveInitialCategory}
               permissions={permissions}
+              runVatiFlexibleDays={runVatiFlexibleDays}
               isDialog={true}
               onSuccess={handleSuccess}
               onCancel={() => setOpen(false)}

@@ -2,16 +2,21 @@ import { randomUUID } from "node:crypto";
 import { prisma, withDbRetry } from "@/lib/db";
 import { Prisma } from "@prisma/client";
 import type { LoanCategory, PaymentMode, PaymentStatus } from "@prisma/client";
-import { D, money, sumMoney } from "@/lib/money";
+import { D, money, safeD, sumMoney } from "@/lib/money";
 import { allocateToInstallments } from "@/lib/allocation";
 import { computeInstallmentStatus } from "@/lib/installments";
 import {
   allocateInterestToPeriods,
   buildMonthlyInterestSchedule,
   computeInterestPeriodStatus,
-  calculateMonthlyInterest,
+  recalculateMonthlyPeriodForPrincipal,
 } from "@/lib/vatti-engine";
-import { buildWeeklyInterestSchedule, calculateWeeklyInterest } from "@/lib/run-vati-engine";
+import {
+  buildWeeklyInterestSchedule,
+  isRunVatiPerDayPeriod,
+  recalculateRunVatiPeriodForPrincipal,
+  runVatiPeriodDays,
+} from "@/lib/run-vati-engine";
 import { formatReceiptNumber, temporaryReference } from "@/lib/references";
 import {
   getIndiaTodayISO,
@@ -24,6 +29,33 @@ import { writeAudit } from "@/lib/audit";
 import type { CorrectPaymentInput, PaymentInput } from "@/lib/validation";
 import { ServiceError } from "@/lib/services/loans";
 import { outstandingFrom } from "@/lib/services/balances";
+
+/**
+ * Infers whether a Run Vati loan was built with a per-day rate and how many
+ * days each collection period covers. This is derived from the persisted
+ * principal base, rate, and scheduled amount, so no schema flag is required.
+ */
+function resolveRunVatiRateContext(loan: {
+  frequency: string | null;
+  interestPeriods: Array<{
+    principalBase: { toString(): string };
+    interestRate: { toString(): string } | null;
+    scheduledAmount: { toString(): string };
+  }>;
+}): { perDayRate: boolean; periodDays: number } {
+  const periodDays = runVatiPeriodDays(loan.frequency);
+  const perDayRate = loan.interestPeriods.some((period) =>
+    isRunVatiPerDayPeriod(
+      {
+        principalBase: period.principalBase,
+        interestRate: period.interestRate ?? "0",
+        scheduledAmount: period.scheduledAmount,
+      },
+      periodDays,
+    ),
+  );
+  return { perDayRate, periodDays };
+}
 
 export type RecordPaymentResult =
   | {
@@ -221,39 +253,26 @@ async function postPaymentInTx(
   let principalPortion = D(0);
   let interestPortion = D(0);
 
+  const explicitInterest = safeD(input.interestAmount);
+  const explicitPrincipal = safeD(input.principalAmount);
+  const hasExplicitBreakdown = explicitInterest.gt(0) || explicitPrincipal.gt(0);
+
   if (input.paymentType === "FULL_SETTLEMENT") {
     interestPortion = accruedPendingInterest;
     principalPortion = currentRemainingPrincipal;
-  } else if (input.paymentType === "INTEREST_ONLY") {
-    interestPortion = amount;
-    principalPortion = D(0);
   } else if (input.paymentType === "PRINCIPAL_ONLY") {
     principalPortion = amount;
-    interestPortion = D(0);
-  } else if (
-    input.interestAmount &&
-    input.principalAmount &&
-    (D(input.interestAmount).gt(0) || D(input.principalAmount).gt(0))
-  ) {
-    interestPortion = D(input.interestAmount);
-    principalPortion = D(input.principalAmount);
-  } else if (input.interestAmount && D(input.interestAmount).gt(0)) {
-    interestPortion = D(input.interestAmount);
-    principalPortion = D(0);
-  } else if (input.principalAmount && D(input.principalAmount).gt(0)) {
-    principalPortion = D(input.principalAmount);
-    interestPortion = D(0);
+  } else if (input.paymentType === "INTEREST_ONLY") {
+    // Explicit interest-only: principal must never move.
+    interestPortion = amount;
+  } else if (hasExplicitBreakdown) {
+    // COMBINED / legacy split form — honour the explicit breakdown.
+    interestPortion = explicitInterest;
+    principalPortion = explicitPrincipal;
   } else {
-    if (amount.eq(currentRemainingPrincipal.plus(accruedPendingInterest))) {
-      interestPortion = accruedPendingInterest;
-      principalPortion = currentRemainingPrincipal;
-    } else if (amount.lte(accruedPendingInterest)) {
-      interestPortion = amount;
-      principalPortion = D(0);
-    } else {
-      interestPortion = accruedPendingInterest;
-      principalPortion = amount.minus(accruedPendingInterest);
-    }
+    // Default for MONTHLY_VATTI / WEEKLY_RUN_VATI: regular collections are
+    // INTEREST_ONLY. The full amount goes to InterestPeriod rows and NEVER to principal.
+    interestPortion = amount;
   }
 
   if (principalPortion.gt(currentRemainingPrincipal)) {
@@ -265,9 +284,18 @@ async function postPaymentInTx(
   const newRemainingPrincipal = currentRemainingPrincipal.minus(principalPortion);
 
   let interestAllocationResults: { interestPeriodId: string; sequence: number; amount: string }[] = [];
+  let unallocatedInterest = D(0);
   if (interestPortion.gt(0)) {
     const allocation = allocateInterestToPeriods(interestPortion, openPeriods);
     interestAllocationResults = allocation.allocations;
+    unallocatedInterest = D(allocation.unallocated);
+  }
+  if (unallocatedInterest.gt(0)) {
+    throw new ServiceError(
+      `Interest payment of ₹${money(interestPortion)} exceeds the total unpaid interest of ₹${money(
+        interestPortion.minus(unallocatedInterest),
+      )}. Choose Principal Reduction or Full Settlement to repay principal.`,
+    );
   }
 
   const previousInterest = money(accruedPendingInterest);
@@ -321,23 +349,30 @@ async function postPaymentInTx(
     });
   }
 
-  if (loan.interestType === "REDUCING_BALANCE" && principalPortion.gt(0)) {
+  if (principalPortion.gt(0)) {
+    // Whenever principal is repaid (any interest method), unpaid future cycles
+    // must be re-based on the reduced remaining principal.
+    const paymentDateISO = getIndiaTodayISO(paidAt);
     const futurePeriods = loan.interestPeriods.filter(
-      (p) => p.dueDate.toISOString().slice(0, 10) > today && D(p.paidAmount).eq(0),
+      (p) => p.dueDate.toISOString().slice(0, 10) > paymentDateISO && D(p.paidAmount).eq(0),
     );
 
     const rate = loan.interestRate?.toString() || "0";
+    const runVatiContext =
+      loan.category === "WEEKLY_RUN_VATI"
+        ? resolveRunVatiRateContext(loan)
+        : { perDayRate: false, periodDays: 7 };
     for (const fp of futurePeriods) {
-      const newScheduled =
+      const recalculated =
         loan.category === "MONTHLY_VATTI"
-          ? calculateMonthlyInterest({ principal: newRemainingPrincipal, rate, method: "REDUCING_BALANCE" })
-          : calculateWeeklyInterest({ principal: newRemainingPrincipal, rate, method: "REDUCING_BALANCE" });
+          ? recalculateMonthlyPeriodForPrincipal(newRemainingPrincipal, rate)
+          : recalculateRunVatiPeriodForPrincipal(newRemainingPrincipal, rate, runVatiContext);
 
       await tx.interestPeriod.update({
         where: { id: fp.id },
         data: {
-          principalBase: money(newRemainingPrincipal),
-          scheduledAmount: newScheduled,
+          principalBase: recalculated.principalBase,
+          scheduledAmount: recalculated.scheduledAmount,
         },
       });
     }
@@ -487,29 +522,36 @@ async function voidPaymentInTx(
       });
     }
 
-    if (payment.loan.interestType === "REDUCING_BALANCE" && D(payment.principalAmount).gt(0)) {
+    if (D(payment.principalAmount).gt(0)) {
       const remainingPayments = await tx.payment.findMany({
         where: { loanId: payment.loanId, status: "POSTED", id: { not: paymentId } },
         select: { principalAmount: true },
       });
       const restoredPaidPrincipal = sumMoney(remainingPayments.map((p) => p.principalAmount));
       const restoredRemainingPrincipal = D(payment.loan.nominalAmount).minus(restoredPaidPrincipal);
+      const paymentDateISO = getIndiaTodayISO(payment.paidAt);
 
+      // Restore the pre-repayment principal base and scheduled amount on every
+      // unpaid period that was recalculated by the (now voided) principal payment.
       const futurePeriods = payment.loan.interestPeriods.filter(
-        (p) => p.dueDate.toISOString().slice(0, 10) > today && D(p.paidAmount).eq(0),
+        (p) => p.dueDate.toISOString().slice(0, 10) > paymentDateISO && D(p.paidAmount).eq(0),
       );
       const rate = payment.loan.interestRate?.toString() || "0";
+      const runVatiContext =
+        payment.loan.category === "WEEKLY_RUN_VATI"
+          ? resolveRunVatiRateContext(payment.loan)
+          : { perDayRate: false, periodDays: 7 };
       for (const fp of futurePeriods) {
-        const newScheduled =
+        const restored =
           payment.loan.category === "MONTHLY_VATTI"
-            ? calculateMonthlyInterest({ principal: restoredRemainingPrincipal, rate, method: "REDUCING_BALANCE" })
-            : calculateWeeklyInterest({ principal: restoredRemainingPrincipal, rate, method: "REDUCING_BALANCE" });
+            ? recalculateMonthlyPeriodForPrincipal(restoredRemainingPrincipal, rate)
+            : recalculateRunVatiPeriodForPrincipal(restoredRemainingPrincipal, rate, runVatiContext);
 
         await tx.interestPeriod.update({
           where: { id: fp.id },
           data: {
-            principalBase: money(restoredRemainingPrincipal),
-            scheduledAmount: newScheduled,
+            principalBase: restored.principalBase,
+            scheduledAmount: restored.scheduledAmount,
           },
         });
       }
@@ -526,8 +568,13 @@ async function voidPaymentInTx(
       const restoredPaidPrincipal = sumMoney(remainingPayments.map((p) => p.principalAmount));
       const restoredRemainingPrincipal = D(payment.loan.nominalAmount).minus(restoredPaidPrincipal).clamp(0, Infinity);
       const rate = payment.loan.interestRate?.toString() || "0";
-      const basePrincipalForFuture =
-        payment.loan.interestType === "REDUCING_BALANCE" ? restoredRemainingPrincipal : D(payment.loan.nominalAmount);
+      // Future cycles are always based on the restored remaining principal,
+      // because principal repayments re-base every unpaid future period.
+      const basePrincipalForFuture = restoredRemainingPrincipal;
+      const runVatiRestoreContext =
+        payment.loan.category === "WEEKLY_RUN_VATI"
+          ? resolveRunVatiRateContext(payment.loan)
+          : { perDayRate: false, periodDays: 7 };
 
       const expectedSchedule =
         payment.loan.category === "MONTHLY_VATTI"
@@ -549,6 +596,7 @@ async function voidPaymentInTx(
               collectionDay: (payment.loan.frequency ?? "WEEKLY") === "DAILY" ? null : payment.loan.collectionDay,
               maturityDate: payment.loan.maturityDate ? payment.loan.maturityDate.toISOString().slice(0, 10) : null,
               periodCount: payment.loan.installmentCount > 0 ? payment.loan.installmentCount : null,
+              perDayRate: runVatiRestoreContext.perDayRate,
             });
 
       if (expectedSchedule.ok) {

@@ -17,7 +17,7 @@ import { writeAudit } from "@/lib/audit";
 import type { LoanInput, LoanUpdateInput } from "@/lib/validation";
 import { paymentBreakdownByLoan, outstandingFrom } from "@/lib/services/balances";
 import { syncInstallmentStatuses } from "@/lib/services/status-sync";
-import { assertLoanCategoryEnabled } from "@/lib/services/feature-guard";
+import { assertLoanCategoryEnabled, isRunVatiFlexibleDaysEnabled } from "@/lib/services/feature-guard";
 
 export class ServiceError extends Error {
   constructor(message: string) {
@@ -32,7 +32,10 @@ function parseProvidedCount(value?: string | null): number | null {
   return Number.isInteger(parsed) ? parsed : null;
 }
 
-export function scheduleForLoanInput(input: LoanInput) {
+export function scheduleForLoanInput(
+  input: LoanInput,
+  options: { runVatiPerDayRate?: boolean } = {},
+) {
   if (input.category === "MONTHLY_VATTI") {
     return buildMonthlyInterestSchedule({
       startDate: input.startDate,
@@ -53,6 +56,7 @@ export function scheduleForLoanInput(input: LoanInput) {
       frequency: freq,
       collectionDay: freq === "DAILY" ? null : input.collectionDay ? Number(input.collectionDay) : null,
       maturityDate: input.maturityDate || null,
+      perDayRate: options.runVatiPerDayRate ?? false,
     });
   }
 
@@ -79,6 +83,8 @@ export async function createLoanInTransaction(
   const year = Number(input.startDate.slice(0, 4));
   const category: LoanCategory = input.category ?? "THAVANAI";
   await assertLoanCategoryEnabled(category, input.frequency);
+  const runVatiPerDayRate =
+    category === "WEEKLY_RUN_VATI" ? await isRunVatiFlexibleDaysEnabled() : false;
   const idempotencyKey = input.idempotencyKey?.trim() || null;
 
   let installmentCount = 0;
@@ -120,6 +126,7 @@ export async function createLoanInTransaction(
       frequency: runVatiFreq,
       collectionDay: runVatiFreq === "DAILY" ? null : input.collectionDay ? Number(input.collectionDay) : null,
       maturityDate: input.maturityDate || null,
+      perDayRate: runVatiPerDayRate,
     });
     if (!runVatiSchedule.ok) throw new ServiceError(runVatiSchedule.errors[0] ?? "The interest schedule is invalid.");
     installmentCount = runVatiSchedule.rows.length;
@@ -399,6 +406,7 @@ export async function activateLoan(id: string, adminId: string, ipAddress?: stri
     } else {
       // WEEKLY_RUN_VATI
       const runVatiFreq = loan.frequency ?? "WEEKLY";
+      const runVatiPerDayRate = await isRunVatiFlexibleDaysEnabled();
       const schedule = buildWeeklyInterestSchedule({
         startDate: loan.startDate.toISOString().slice(0, 10),
         principal: loan.nominalAmount.toString(),
@@ -407,6 +415,7 @@ export async function activateLoan(id: string, adminId: string, ipAddress?: stri
         frequency: runVatiFreq,
         collectionDay: runVatiFreq === "DAILY" ? null : loan.collectionDay,
         maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
+        perDayRate: runVatiPerDayRate,
       });
       if (!schedule.ok) throw new ServiceError(schedule.errors[0] ?? "The interest schedule is invalid.");
 

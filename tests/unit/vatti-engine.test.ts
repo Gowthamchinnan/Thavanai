@@ -5,10 +5,12 @@ import {
   buildMonthlyInterestSchedule,
   allocateInterestToPeriods,
   computeInterestPeriodStatus,
+  recalculateMonthlyPeriodForPrincipal,
 } from "@/lib/vatti-engine";
 import {
   calculateWeeklyInterest,
   buildWeeklyInterestSchedule,
+  recalculateRunVatiPeriodForPrincipal,
 } from "@/lib/run-vati-engine";
 
 describe("Monthly Vatti calculation engine", () => {
@@ -234,5 +236,35 @@ describe("Weekly Run Vati calculation engine", () => {
     expect(res.rows[0].dueDate).toBe("2026-02-28");
     expect(res.rows[0].scheduledAmount).toBe("3000.00");
     expect(res.rows[1].dueDate).toBe("2026-03-31");
+  });
+});
+
+describe("Vatti / Run Vati principal-based recalculation", () => {
+  it("re-bases future monthly Vatti cycles after a principal repayment", () => {
+    // ₹1,00,000 − ₹30,000 = ₹70,000 @ 3% -> ₹2,100 / month
+    expect(recalculateMonthlyPeriodForPrincipal("70000", "3")).toEqual({
+      principalBase: "70000.00",
+      scheduledAmount: "2100.00",
+    });
+  });
+
+  it("restores future monthly Vatti cycles when the principal repayment is voided", () => {
+    // Restored ₹1,00,000 @ 3% -> ₹3,000 / month
+    expect(recalculateMonthlyPeriodForPrincipal("100000", "3")).toEqual({
+      principalBase: "100000.00",
+      scheduledAmount: "3000.00",
+    });
+  });
+
+  it("re-bases and restores future weekly Run Vati cycles", () => {
+    // ₹70,000 @ 1% -> ₹700 / week, restored ₹1,00,000 -> ₹1,000 / week
+    expect(recalculateRunVatiPeriodForPrincipal("70000", "1")).toEqual({
+      principalBase: "70000.00",
+      scheduledAmount: "700.00",
+    });
+    expect(recalculateRunVatiPeriodForPrincipal("100000", "1")).toEqual({
+      principalBase: "100000.00",
+      scheduledAmount: "1000.00",
+    });
   });
 });

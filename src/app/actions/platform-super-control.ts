@@ -66,6 +66,7 @@ const modulePresetsSchema = z
     enableMonthlyVatti: z.boolean(),
     enableWeeklyRunVati: z.boolean(),
     enableCapitalLedger: z.boolean(),
+    runVatiFlexibleDays: z.boolean(),
     allowedRunVatiFrequencies: z
       .array(z.enum(["DAILY", "WEEKLY", "MONTHLY"]))
       .min(1, "Select at least one Run Vati frequency"),
@@ -423,6 +424,7 @@ export async function updateClientModulePresetsAction(
     enableMonthlyVatti: boolean;
     enableWeeklyRunVati: boolean;
     enableCapitalLedger: boolean;
+    runVatiFlexibleDays: boolean;
     allowedRunVatiFrequencies: RunVatiFrequency[];
     defaultInterestRate: string;
     quickFillAmounts: number[];
@@ -479,6 +481,7 @@ export async function updateClientModulePresetsAction(
           }
         : {}),
       enableCapitalLedger: parsed.data.enableCapitalLedger,
+      runVatiFlexibleDays: parsed.data.runVatiFlexibleDays,
       allowedRunVatiFrequencies: parsed.data.allowedRunVatiFrequencies,
       defaultInterestRate: Number(parsed.data.defaultInterestRate).toFixed(2),
       quickFillAmounts: parsed.data.quickFillAmounts,
@@ -491,7 +494,7 @@ export async function updateClientModulePresetsAction(
       targetClientId: isVirtualPrimary ? null : clientId,
       targetClientName: clientName,
       action: "CLIENT_MODULES_UPDATED",
-      summary: `Modules updated (FundAndPartners=${controls.enableCapitalLedger ? "ON" : "OFF"}, RunVati=${controls.allowedRunVatiFrequencies.join("/")})`,
+      summary: `Modules updated (FundAndPartners=${controls.enableCapitalLedger ? "ON" : "OFF"}, RunVati=${controls.allowedRunVatiFrequencies.join("/")}, RunVatiFlexibleDays=${controls.runVatiFlexibleDays ? "ON" : "OFF"})`,
     });
 
     revalidatePath("/platform-admin");

@@ -3,7 +3,7 @@ import Link from "next/link";
 import { ArrowLeft, UserPlus } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listActiveCustomerOptions } from "@/lib/services/customers";
-import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
+import { getActiveLoanCategoryPermissions, isRunVatiFlexibleDaysEnabled } from "@/lib/services/feature-guard";
 import { getIndiaTodayISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -20,9 +20,10 @@ export default async function NewLoanPage({
 }) {
   await requireAdmin();
   const sp = await searchParams;
-  const [customers, permissions] = await Promise.all([
+  const [customers, permissions, runVatiFlexibleDays] = await Promise.all([
     listActiveCustomerOptions(),
     getActiveLoanCategoryPermissions(),
+    isRunVatiFlexibleDaysEnabled(),
   ]);
   const today = getIndiaTodayISO();
   const preselected = sp.customerId && customers.some((c) => c.id === sp.customerId) ? sp.customerId : undefined;
@@ -70,6 +71,7 @@ export default async function NewLoanPage({
           initialCustomerId={preselected}
           initialCategory={initialCategory}
           permissions={permissions}
+          runVatiFlexibleDays={runVatiFlexibleDays}
         />
       )}
     </div>

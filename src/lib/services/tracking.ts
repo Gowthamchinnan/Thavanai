@@ -10,6 +10,12 @@ import { sanitizeLogMessage } from "@/lib/errors";
 import { getIndiaTodayISO, formatDateTimeIndia } from "@/lib/dates";
 import { D, money, percent, sumMoney, type MoneyInput } from "@/lib/money";
 import { computeInstallmentStatus, installmentOutstanding } from "@/lib/installments";
+import {
+  computeRunVatiDayBreakdown,
+  isRunVatiPerDayPeriod,
+  runVatiPeriodDays,
+} from "@/lib/run-vati-engine";
+import { getClientControlConfig } from "@/lib/platform-control";
 import { buildSchedule } from "@/lib/schedule";
 import { outstandingFrom } from "@/lib/services/balances";
 import {
@@ -63,6 +69,17 @@ export interface PublicVattiPayment {
   principalAmount: string;
 }
 
+export interface PublicVattiDayBreakdown {
+  sequence: number;
+  dueDate: string;
+  status: "PARTIAL" | "OVERDUE";
+  totalDays: number;
+  paidDays: number;
+  pendingDays: number;
+  paidAmount: string;
+  pendingAmount: string;
+}
+
 export interface PublicThavanaiLoan {
   reference: string;
   category: "THAVANAI";
@@ -86,14 +103,29 @@ export interface PublicVattiLoan {
   reference: string;
   category: "MONTHLY_VATTI" | "WEEKLY_RUN_VATI";
   status: LoanStatus;
+  frequency: LoanFrequency;
+  cycleUnit: "day" | "week" | "month";
   originalPrincipal: string;
   interestRate: string | null;
+  currentCycleInterest: string;
   totalInterestCollected: string;
   pendingInterest: string;
+  overdueInterest: string;
+  overdueCycles: number;
+  paidCycles: number;
+  totalCycles: number;
   principalRepaid: string;
   remainingPrincipal: string;
   remainingAmount: string;
   nextDueDate: string | null;
+  /** True when this Run Vati loan stores a per-day rate. */
+  isPerDayRate: boolean;
+  /** Days covered by one collection period (1 / 7 / 30). */
+  periodDays: number;
+  /** Daily interest rate, populated only for per-day Run Vati loans. */
+  dailyRate: string | null;
+  /** Paid/pending day badges for PARTIAL or OVERDUE periods. */
+  dayBreakdowns: PublicVattiDayBreakdown[];
   payments: PublicVattiPayment[];
 }
 
@@ -564,6 +596,12 @@ export async function getPublicCustomerTracking(
 
     const today = getIndiaTodayISO();
 
+    const runVatiFlexibleDays = dbContext.isDemo
+      ? true
+      : targetClientId
+        ? (await getClientControlConfig(targetClientId)).runVatiFlexibleDays
+        : false;
+
     const rawLoans = await prisma.loan.findMany({
       where: {
         customerId: link.customerId,
@@ -594,7 +632,10 @@ export async function getPublicCustomerTracking(
         interestPeriods: {
           orderBy: { sequence: "asc" },
           select: {
+            sequence: true,
             dueDate: true,
+            principalBase: true,
+            interestRate: true,
             scheduledAmount: true,
             paidAmount: true,
           },
@@ -675,18 +716,90 @@ export async function getPublicCustomerTracking(
       const principalRepaid = sumMoney(loan.payments.map((p) => p.principalAmount));
       const totalInterestCollected = sumMoney(loan.payments.map((p) => p.interestAmount));
       const remainingPrincipal = D(loan.nominalAmount).minus(principalRepaid).clamp(0, Infinity);
+      const rateDecimal = loan.interestRate ? D(loan.interestRate) : D(0);
       const accruedInterest = sumMoney(
         loan.interestPeriods.filter((p) => p.dueDate.toISOString().slice(0, 10) <= today).map((p) => p.scheduledAmount),
       );
       const pendingInterest =
         loan.status === "ACTIVE" ? accruedInterest.minus(totalInterestCollected).clamp(0, Infinity) : D(0);
 
+      const openPeriods = loan.interestPeriods.filter((p) => D(p.paidAmount).lt(D(p.scheduledAmount)));
+      const overduePeriods = openPeriods.filter((p) => p.dueDate.toISOString().slice(0, 10) < today);
+      const overdueInterest = sumMoney(overduePeriods.map((p) => D(p.scheduledAmount).minus(D(p.paidAmount))));
+      const paidCycles = loan.interestPeriods.filter(
+        (p) => D(p.scheduledAmount).gt(0) && D(p.paidAmount).gte(D(p.scheduledAmount)),
+      ).length;
+
+      const periodDays = runVatiPeriodDays(loan.frequency);
+      const isPerDayRate =
+        runVatiFlexibleDays &&
+        category === "WEEKLY_RUN_VATI" &&
+        periodDays > 1 &&
+        loan.interestPeriods.some((p) =>
+          isRunVatiPerDayPeriod(
+            {
+              principalBase: p.principalBase,
+              interestRate: p.interestRate ?? "0",
+              scheduledAmount: p.scheduledAmount,
+            },
+            periodDays,
+          ),
+        );
+      const dayBreakdowns: PublicVattiDayBreakdown[] = isPerDayRate
+        ? loan.interestPeriods
+            .filter((p) => {
+              const scheduled = D(p.scheduledAmount);
+              const paid = D(p.paidAmount);
+              const due = p.dueDate.toISOString().slice(0, 10);
+              return (
+                scheduled.gt(0) &&
+                paid.lt(scheduled) &&
+                (paid.gt(0) || due < today)
+              );
+            })
+            .slice(0, 6)
+            .map((p) => {
+              const scheduled = D(p.scheduledAmount);
+              const paid = D(p.paidAmount);
+              const daily = D(p.principalBase).times(D(p.interestRate ?? 0).dividedBy(100));
+              const breakdown = computeRunVatiDayBreakdown(
+                { scheduledAmount: scheduled, paidAmount: paid },
+                daily,
+              );
+              const dueDate = p.dueDate.toISOString().slice(0, 10);
+              return {
+                sequence: p.sequence,
+                dueDate,
+                status: dueDate < today ? ("OVERDUE" as const) : ("PARTIAL" as const),
+                totalDays: breakdown.totalDays,
+                paidDays: breakdown.paidDays,
+                pendingDays: breakdown.pendingDays,
+                paidAmount: breakdown.paidAmount,
+                pendingAmount: breakdown.pendingAmount,
+              };
+            })
+        : [];
+
       if (loan.status === "ACTIVE") {
         vattiRemainingPrincipal = vattiRemainingPrincipal.plus(remainingPrincipal);
         vattiPendingInterest = vattiPendingInterest.plus(pendingInterest);
       }
 
-      const nextPeriod = loan.interestPeriods.find((p) => D(p.paidAmount).lt(D(p.scheduledAmount)));
+      const nextPeriod = openPeriods[0];
+      // Reflects the reduced-principal recalculation stored on the next unpaid cycle.
+      const currentCycleInterest = nextPeriod
+        ? money(nextPeriod.scheduledAmount)
+        : loan.status === "ACTIVE"
+          ? money(remainingPrincipal.times(rateDecimal.dividedBy(100)).times(isPerDayRate ? periodDays : 1))
+          : "0.00";
+      const cycleUnit: "day" | "week" | "month" =
+        category === "MONTHLY_VATTI"
+          ? "month"
+          : loan.frequency === "DAILY"
+            ? "day"
+            : loan.frequency === "MONTHLY"
+              ? "month"
+              : "week";
 
       const loanRemaining = loan.status === "ACTIVE" ? remainingPrincipal.plus(pendingInterest) : D(0);
 
@@ -694,14 +807,25 @@ export async function getPublicCustomerTracking(
         reference: loan.reference,
         category: category === "MONTHLY_VATTI" ? "MONTHLY_VATTI" : "WEEKLY_RUN_VATI",
         status: loan.status,
+        frequency: loan.frequency,
+        cycleUnit,
         originalPrincipal: money(loan.nominalAmount),
         interestRate: loan.interestRate ? loan.interestRate.toString() : null,
+        currentCycleInterest,
         totalInterestCollected: money(totalInterestCollected),
         pendingInterest: money(pendingInterest),
+        overdueInterest: money(overdueInterest),
+        overdueCycles: overduePeriods.length,
+        paidCycles,
+        totalCycles: loan.interestPeriods.length || loan.installmentCount,
         principalRepaid: money(principalRepaid),
         remainingPrincipal: money(remainingPrincipal),
         remainingAmount: money(loanRemaining),
         nextDueDate: loan.status === "ACTIVE" && nextPeriod ? nextPeriod.dueDate.toISOString().slice(0, 10) : null,
+        isPerDayRate,
+        periodDays,
+        dailyRate: isPerDayRate && loan.interestRate ? loan.interestRate.toString() : null,
+        dayBreakdowns,
         payments: loan.payments.map((p) => ({
           paidAtLabel: formatDateTimeIndia(p.paidAt),
           amount: money(p.amount),
