@@ -317,7 +317,10 @@ export const paymentInputSchema = z
     idempotencyKey: z.string().trim().min(8, "Invalid submission key").max(100),
     interestAmount: blankToZeroMoney,
     principalAmount: blankToZeroMoney,
-    paymentType: z.enum(["INSTALLMENT", "INTEREST_ONLY", "PRINCIPAL_ONLY", "COMBINED", "FULL_SETTLEMENT"]).optional(),
+    paymentType: z.preprocess(
+      (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
+      z.enum(["INSTALLMENT", "INTEREST_ONLY", "PRINCIPAL_ONLY", "COMBINED", "FULL_SETTLEMENT"]).optional(),
+    ),
   })
   .superRefine((val, ctx) => {
     const total = toDecimalOrNull(val.amount);

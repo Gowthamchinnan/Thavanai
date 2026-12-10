@@ -88,7 +88,7 @@ export function PaymentForm({
       amount: "",
       interestAmount: "0",
       principalAmount: "0",
-      paymentType: isVatti ? "INTEREST_ONLY" : undefined,
+      paymentType: isVatti ? "INTEREST_ONLY" : "INSTALLMENT",
       paidAt: nowInput,
       mode: "CASH",
       notes: "",
@@ -253,6 +253,7 @@ export function PaymentForm({
             ...values,
             interestAmount: normalizeMoneyString(values.interestAmount),
             principalAmount: normalizeMoneyString(values.principalAmount),
+            paymentType: "INSTALLMENT",
           };
       if (isVatti) {
         if (allocation.principal.gt(pBalance)) {
@@ -293,7 +294,7 @@ export function PaymentForm({
         amount: "",
         interestAmount: "0",
         principalAmount: "0",
-        paymentType: isVatti ? "INTEREST_ONLY" : undefined,
+        paymentType: isVatti ? "INTEREST_ONLY" : "INSTALLMENT",
         paidAt: values.paidAt,
         mode: values.mode,
         notes: "",
@@ -388,7 +389,7 @@ export function PaymentForm({
         <input type="hidden" {...register("idempotencyKey")} />
 
         {/* Compact Balance Strip */}
-        <div className={`grid gap-2 ${isVatti ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-3"}`}>
+        <div className={`grid gap-2 ${isVatti ? "grid-cols-2 sm:grid-cols-4" : "grid-cols-2 sm:grid-cols-3"}`}>
           {isVatti ? (
             <>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
@@ -418,7 +419,7 @@ export function PaymentForm({
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Payment</p>
                 <p className="num text-sm font-semibold">{amount ? formatINR(amount) : "—"}</p>
               </div>
-              <div className="rounded-lg bg-accent/70 px-3 py-2">
+              <div className="col-span-2 rounded-lg bg-accent/70 px-3 py-2 sm:col-span-1">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Balance after</p>
                 <p className="num text-sm font-semibold text-primary">{after ? formatINR(after) : "—"}</p>
               </div>
@@ -660,15 +661,15 @@ export function PaymentForm({
           <Input id="notes" placeholder="Optional note for receipt" {...register("notes")} />
         </FormField>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div className="sticky bottom-0 -mx-1 flex flex-col-reverse gap-2 border-t border-border/60 bg-card/95 px-1 pt-3 backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between">
           {onCancel ? (
-            <Button type="button" variant="outline" onClick={onCancel} disabled={isSubmitting}>
+            <Button type="button" variant="outline" className="min-h-11 w-full sm:w-auto" onClick={onCancel} disabled={isSubmitting}>
               <ArrowLeft className="h-4 w-4" /> Back to loan details
             </Button>
           ) : (
-            <span />
+            <span className="hidden sm:inline" />
           )}
-          <Button type="submit" disabled={isSubmitting || !active}>
+          <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={isSubmitting || !active}>
             {isSubmitting ? <RoyalInlineSpinner /> : <CheckCircle2 className="h-4 w-4" />}
             {isSubmitting ? "Recording…" : "Record payment"}
           </Button>

@@ -289,7 +289,7 @@ export function EntryManagementClient({
           }}
           className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end"
         >
-          <div className="min-w-[220px] flex-1 space-y-1">
+          <div className="min-w-55 flex-1 space-y-1">
             <label htmlFor="entry-quick-search" className="text-xs font-medium text-muted-foreground">
               {tab === "customers"
                 ? "Find customer by name, phone, or customer ID"
@@ -507,7 +507,7 @@ export function EntryManagementClient({
                             <p className="num font-medium text-foreground">{c.mobile}</p>
                             {c.alternateMobile ? <p className="num text-muted-foreground">Alt: {c.alternateMobile}</p> : null}
                           </td>
-                          <td className="max-w-[240px] px-4 py-3 text-xs text-muted-foreground">
+                          <td className="max-w-60 px-4 py-3 text-xs text-muted-foreground">
                             <p className="truncate">{c.address || "—"}</p>
                           </td>
                           <td className="px-4 py-3 text-right text-xs">
@@ -853,7 +853,7 @@ export function EntryManagementClient({
                           <td className="px-4 py-3">
                             <PaymentStatusBadge status={p.status} />
                             {p.voidReason ? (
-                              <p className="mt-0.5 max-w-[200px] truncate text-[11px] text-rose-600 dark:text-rose-400">
+                              <p className="mt-0.5 max-w-50 truncate text-[11px] text-rose-600 dark:text-rose-400">
                                 {p.voidReason}
                               </p>
                             ) : null}

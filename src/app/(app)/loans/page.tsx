@@ -136,7 +136,7 @@ export default async function LoansPage({
         method="get"
         className="flex flex-col gap-3 rounded-xl border border-border bg-card p-3.5 lg:flex-row lg:flex-wrap lg:items-end"
       >
-        <div className="min-w-[220px] flex-1 space-y-1">
+        <div className="min-w-0 flex-1 space-y-1">
           <label htmlFor="loan-search" className="text-xs font-medium text-muted-foreground">
             Search
           </label>
@@ -293,8 +293,8 @@ export default async function LoansPage({
                   key={loan.id}
                   className="card-surface p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347]"
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div className="min-w-0 flex-1">
                       <Link href={`/loans/${loan.id}`} className="block truncate font-semibold text-foreground hover:underline">
                         {loan.customer.fullName}
                       </Link>
@@ -302,7 +302,7 @@ export default async function LoansPage({
                         Loan No: {loan.reference} · {FREQUENCY_LABELS[loan.frequency] ?? loan.frequency}
                       </p>
                     </div>
-                    <div className="flex shrink-0 items-center gap-1.5">
+                    <div className="flex shrink-0 flex-wrap items-center gap-1.5">
                       <LoanCategoryBadge category={loan.category} />
                       <LoanStatusBadge status={loan.status} />
                     </div>

@@ -125,16 +125,16 @@ function PaymentScheduleSection({ loan }: { loan: PublicThavanaiLoan }) {
           <p className="text-[10px] uppercase tracking-wide text-rose-700 dark:text-rose-400">Overdue</p>
           <p className="num mt-0.5 font-semibold text-rose-700 dark:text-rose-400">{scheduleSummary.overdueInstallments}</p>
         </div>
-        <div className="col-span-2 grid grid-cols-3 gap-2 border-t border-border/60 pt-2 sm:col-span-4">
-          <div>
+        <div className="col-span-2 grid grid-cols-1 gap-2 border-t border-border/60 pt-2 sm:col-span-4 sm:grid-cols-3">
+          <div className="min-w-0">
             <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Scheduled</p>
             <p className="num mt-0.5 font-semibold">{formatINR(scheduleSummary.totalScheduledAmount)}</p>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-[10px] uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Paid</p>
             <p className="num mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(scheduleSummary.totalPaid)}</p>
           </div>
-          <div>
+          <div className="min-w-0">
             <p className="text-[10px] uppercase tracking-wide text-primary">Remaining</p>
             <p className="num mt-0.5 font-bold text-primary">{formatINR(scheduleSummary.remainingAmount)}</p>
           </div>
@@ -147,7 +147,7 @@ function PaymentScheduleSection({ loan }: { loan: PublicThavanaiLoan }) {
         </p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border">
-          <div className="grid grid-cols-[2.25rem_1fr_auto_auto] items-center gap-2 border-b border-border bg-muted/40 px-3 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:grid-cols-[3rem_1fr_7rem_7.5rem]">
+          <div className="grid grid-cols-[2rem_minmax(0,1fr)_auto_auto] items-center gap-2 border-b border-border bg-muted/40 px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:grid-cols-[3rem_minmax(0,1fr)_7rem_7.5rem] sm:px-3">
             <span>#</span>
             <span>Due Date</span>
             <span className="text-right">Amount</span>
@@ -159,7 +159,7 @@ function PaymentScheduleSection({ loan }: { loan: PublicThavanaiLoan }) {
               return (
                 <div
                   key={row.sequence}
-                  className="grid grid-cols-[2.25rem_1fr_auto_auto] items-center gap-2 px-3 py-2.5 text-xs sm:grid-cols-[3rem_1fr_7rem_7.5rem] sm:text-sm"
+                  className="grid grid-cols-[2rem_minmax(0,1fr)_auto_auto] items-center gap-2 px-2.5 py-2.5 text-xs sm:grid-cols-[3rem_minmax(0,1fr)_7rem_7.5rem] sm:px-3 sm:text-sm"
                 >
                   <span className="num font-medium text-muted-foreground">{row.sequence}</span>
                   <div className="min-w-0">
@@ -380,7 +380,7 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
             </p>
           </div>
           <div
-            className={`rounded-xl border p-3 ${
+            className={`col-span-2 rounded-xl border p-3 sm:col-span-1 ${
               hasOverdue
                 ? "border-rose-200/80 bg-rose-50/50 dark:border-rose-900/60 dark:bg-rose-950/20"
                 : "border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/20"
@@ -443,7 +443,7 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
               {loan.dayBreakdowns.map((breakdown) => (
                 <span
                   key={`${breakdown.sequence}-${breakdown.dueDate}`}
-                  className="inline-flex flex-wrap items-center gap-x-1 rounded-full border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                  className="inline-flex max-w-full flex-wrap items-center gap-x-1 whitespace-normal rounded-full border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
                 >
                   <span className="text-muted-foreground dark:text-amber-300/80">
                     #{breakdown.sequence} · {formatDateISO(breakdown.dueDate)}
@@ -548,14 +548,14 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
   }, [data.loans, showCategoryTabs, activeCategory]);
 
   return (
-    <div className="min-h-screen bg-background">
+    <div className="min-h-screen overflow-x-hidden bg-background">
       <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
         {/* Header */}
-        <header className="mb-6 rounded-2xl border border-border bg-card p-5 shadow-sm sm:p-6">
+        <header className="mb-6 rounded-2xl border border-border bg-card p-4 shadow-sm sm:p-6">
           <div className="flex items-center gap-3">
-            <BrandLogo src={data.logoUrl} size="md" className="h-11 w-11 rounded-2xl" />
-            <div>
-              <h1 className="text-lg font-semibold tracking-tight text-foreground sm:text-xl">
+            <BrandLogo src={data.logoUrl} size="md" className="h-11 w-11 shrink-0 rounded-2xl" />
+            <div className="min-w-0 flex-1">
+              <h1 className="wrap-break-word text-lg font-semibold tracking-tight text-foreground sm:text-xl">
                 {data.businessName || APP_NAME} – Payment Status
               </h1>
               <p className="text-xs text-muted-foreground sm:text-sm">View your loan repayment progress</p>
@@ -563,13 +563,13 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
           </div>
 
           <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-border/70 pt-4">
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Customer</p>
-              <p className="mt-0.5 truncate text-2xl font-bold tracking-tight text-foreground sm:text-3xl">
+              <p className="mt-0.5 wrap-break-word text-xl font-bold tracking-tight text-foreground sm:text-3xl">
                 {data.customerName}
               </p>
             </div>
-            <div className="text-right">
+            <div className="shrink-0 text-left sm:text-right">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Loans</p>
               <p className="num mt-0.5 text-sm font-medium text-foreground">
                 {data.summary.activeLoans} active · {data.summary.totalLoans} total

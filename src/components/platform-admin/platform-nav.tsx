@@ -68,7 +68,7 @@ export function PlatformNav({
             href={item.href}
             onClick={() => setMobileOpen(false)}
             className={cn(
-              "flex min-h-[44px] items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
+              "flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
               active
                 ? "bg-[#DAF1DE] text-[#051F20] font-semibold shadow-sm"
                 : "text-[#DAF1DE]/85 hover:bg-[#163832] hover:text-white",
@@ -85,7 +85,7 @@ export function PlatformNav({
   return (
     <>
       {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[#8EB69B]/20 bg-gradient-to-b from-[#163832] via-[#0B2B26] to-[#051F20] text-[#DAF1DE] lg:flex">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[#8EB69B]/20 bg-linear-to-b from-[#163832] via-[#0B2B26] to-[#051F20] text-[#DAF1DE] lg:flex">
         <div className="flex h-16 items-center gap-3 border-b border-[#8EB69B]/15 px-5">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F6FBF7] p-1">
             <BrandLogo size="md" className="h-7 w-7 rounded-lg" />
@@ -110,7 +110,7 @@ export function PlatformNav({
               type="submit"
               variant="outline"
               size="sm"
-              className="min-h-[44px] w-full justify-start border-[#8EB69B]/30 bg-transparent text-[#DAF1DE] hover:bg-[#163832] hover:text-white"
+              className="min-h-11 w-full justify-start border-[#8EB69B]/30 bg-transparent text-[#DAF1DE] hover:bg-[#163832] hover:text-white"
             >
               <LogOut className="h-4 w-4" />
               Logout
@@ -154,7 +154,7 @@ export function PlatformNav({
               <Button
                 type="submit"
                 variant="outline"
-                className="min-h-[44px] w-full justify-start border-[#8EB69B]/30 bg-[#0B2B26] text-[#DAF1DE] hover:bg-[#163832] hover:text-white"
+                className="min-h-11 w-full justify-start border-[#8EB69B]/30 bg-[#0B2B26] text-[#DAF1DE] hover:bg-[#163832] hover:text-white"
               >
                 <LogOut className="h-4 w-4" />
                 Logout

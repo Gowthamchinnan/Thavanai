@@ -164,6 +164,35 @@ describe("paymentInputSchema money breakdown safety", () => {
     }
   });
 
+  it("normalizes empty or blank paymentType to undefined instead of rejecting and accepts INSTALLMENT", () => {
+    const emptyResult = paymentInputSchema.safeParse({
+      ...basePayload,
+      paymentType: "",
+    });
+    expect(emptyResult.success).toBe(true);
+    if (emptyResult.success) {
+      expect(emptyResult.data.paymentType).toBeUndefined();
+    }
+
+    const blankResult = paymentInputSchema.safeParse({
+      ...basePayload,
+      paymentType: "   ",
+    });
+    expect(blankResult.success).toBe(true);
+    if (blankResult.success) {
+      expect(blankResult.data.paymentType).toBeUndefined();
+    }
+
+    const installmentResult = paymentInputSchema.safeParse({
+      ...basePayload,
+      paymentType: "INSTALLMENT",
+    });
+    expect(installmentResult.success).toBe(true);
+    if (installmentResult.success) {
+      expect(installmentResult.data.paymentType).toBe("INSTALLMENT");
+    }
+  });
+
   it("still rejects a breakdown that does not add up to the payment amount", () => {
     const result = paymentInputSchema.safeParse({
       ...basePayload,

@@ -109,7 +109,7 @@ export function ClientLogoUploader({
           alt={`${businessName} logo`}
           className="h-12 w-12 shrink-0 rounded-lg border border-border bg-background object-contain p-1"
         />
-        <div className="flex flex-1 flex-wrap items-center gap-2 min-w-[200px]">
+        <div className="flex flex-1 flex-wrap items-center gap-2 min-w-50">
           <Input
             type="file"
             accept="image/png"

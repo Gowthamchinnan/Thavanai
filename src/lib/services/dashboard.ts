@@ -10,6 +10,7 @@ import {
   lastNDaysIndia,
 } from "@/lib/dates";
 import { syncInstallmentStatuses } from "@/lib/services/status-sync";
+import { computeLoanProfitBreakdown } from "@/lib/profit";
 
 export async function getDashboardData() {
   await syncInstallmentStatuses();
@@ -25,6 +26,7 @@ export async function getDashboardData() {
   // Execute dashboard queries in parallel to minimize round trips
   const [
     activeLoans,
+    completedLoans,
     lifetimePaymentsAgg,
     todayPaymentsAgg,
     weekPaymentsAgg,
@@ -40,6 +42,7 @@ export async function getDashboardData() {
         reference: true,
         customerId: true,
         category: true,
+        deductionAmount: true,
         netDisbursed: true,
         nominalAmount: true,
         totalRepayment: true,
@@ -53,6 +56,19 @@ export async function getDashboardData() {
         payments: {
           where: { status: "POSTED" },
           select: { id: true, amount: true, principalAmount: true, interestAmount: true, paidAt: true },
+        },
+      },
+    }),
+    prisma.loan.findMany({
+      where: { status: "COMPLETED" },
+      select: {
+        category: true,
+        deductionAmount: true,
+        netDisbursed: true,
+        nominalAmount: true,
+        payments: {
+          where: { status: "POSTED" },
+          select: { amount: true, interestAmount: true },
         },
       },
     }),
@@ -294,8 +310,11 @@ export async function getDashboardData() {
     overdueCount: runVatiOverduePeriods.length,
   };
 
+  const netProfit = computeLoanProfitBreakdown([...activeLoans, ...completedLoans]);
+
   return {
     today,
+    netProfit,
     overall: {
       totalCustomers: totalUniqueCustomers,
       activeLoans: activeLoans.length,

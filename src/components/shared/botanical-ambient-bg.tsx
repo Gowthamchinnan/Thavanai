@@ -6,19 +6,82 @@ interface BotanicalAmbientBgProps {
   className?: string;
 }
 
-function LeafSilhouette({ className }: { className?: string }) {
-  return (
-    <svg viewBox="0 0 220 220" className={className} fill="currentColor" aria-hidden="true">
-      <path d="M24 196C26 106 86 38 192 24c-12 96-74 158-168 172Zm28-28c56-16 98-58 112-112-54 14-96 56-112 112Z" />
-    </svg>
-  );
+interface VineLeafNode {
+  x: number;
+  y: number;
+  angle: number;
+  scale: number;
+  origin: string;
+  duration: string;
+  delay: string;
+  tone: "primary" | "accent";
 }
 
-function FernSprig({ className }: { className?: string }) {
+const TOP_LEFT_LEAVES: VineLeafNode[] = [
+  { x: 48, y: 36, angle: -24, scale: 0.95, origin: "2px 18px", duration: "6.4s", delay: "-0.8s", tone: "primary" },
+  { x: 64, y: 54, angle: 64, scale: 0.85, origin: "2px 18px", duration: "7.2s", delay: "-2.1s", tone: "accent" },
+  { x: 112, y: 78, angle: -18, scale: 1.05, origin: "2px 18px", duration: "6.8s", delay: "-3.4s", tone: "accent" },
+  { x: 126, y: 102, angle: 72, scale: 0.9, origin: "2px 18px", duration: "7.6s", delay: "-1.5s", tone: "primary" },
+  { x: 178, y: 126, angle: -12, scale: 0.88, origin: "2px 18px", duration: "6.2s", delay: "-4.2s", tone: "primary" },
+  { x: 194, y: 148, angle: 78, scale: 0.78, origin: "2px 18px", duration: "7.8s", delay: "-2.9s", tone: "accent" },
+  { x: 244, y: 174, angle: 8, scale: 0.72, origin: "2px 18px", duration: "6.6s", delay: "-5.1s", tone: "accent" },
+];
+
+const BOTTOM_RIGHT_LEAVES: VineLeafNode[] = [
+  { x: 312, y: 284, angle: 156, scale: 0.95, origin: "2px 18px", duration: "6.6s", delay: "-1.2s", tone: "primary" },
+  { x: 296, y: 264, angle: -116, scale: 0.86, origin: "2px 18px", duration: "7.4s", delay: "-3.1s", tone: "accent" },
+  { x: 248, y: 242, angle: 162, scale: 1.05, origin: "2px 18px", duration: "6.3s", delay: "-2.4s", tone: "accent" },
+  { x: 232, y: 218, angle: -108, scale: 0.92, origin: "2px 18px", duration: "7.9s", delay: "-4.6s", tone: "primary" },
+  { x: 182, y: 192, angle: 168, scale: 0.85, origin: "2px 18px", duration: "6.9s", delay: "-0.5s", tone: "primary" },
+  { x: 166, y: 170, angle: -102, scale: 0.76, origin: "2px 18px", duration: "7.5s", delay: "-3.8s", tone: "accent" },
+  { x: 118, y: 144, angle: -165, scale: 0.7, origin: "2px 18px", duration: "6.1s", delay: "-2.0s", tone: "accent" },
+];
+
+const DRIFTING_PETALS = [
+  { left: "10%", bottom: "14%", size: "h-4 w-4", duration: "15s", delay: "-2s", accent: false },
+  { left: "24%", bottom: "26%", size: "h-3.5 w-3.5", duration: "19s", delay: "-9s", accent: true },
+  { left: "42%", bottom: "12%", size: "h-5 w-5", duration: "17s", delay: "-5s", accent: false },
+  { left: "58%", bottom: "22%", size: "h-3.5 w-3.5", duration: "21s", delay: "-13s", accent: true },
+  { left: "72%", bottom: "16%", size: "h-4 w-4", duration: "16s", delay: "-7s", accent: false },
+  { left: "84%", bottom: "30%", size: "h-3 w-3", duration: "20s", delay: "-11s", accent: true },
+  { left: "32%", bottom: "48%", size: "h-3.5 w-3.5", duration: "18s", delay: "-14s", accent: false },
+];
+
+function PairedLeaf({
+  leaf,
+  primaryFill,
+  accentFill,
+  veinStroke,
+}: {
+  leaf: VineLeafNode;
+  primaryFill: string;
+  accentFill: string;
+  veinStroke: string;
+}) {
+  const fill = leaf.tone === "primary" ? primaryFill : accentFill;
   return (
-    <svg viewBox="0 0 180 240" className={className} fill="currentColor" aria-hidden="true">
-      <path d="M90 228c-2-58 4-118 22-176 4-12 12-22 18-30-6 20-12 46-16 74 18-16 36-26 52-30-14 18-32 34-54 46-2 14-3 28-4 42 20-14 38-22 54-24-14 16-32 30-56 40-1 18 0 36 2 58H90ZM84 146C62 134 42 118 28 100c18 4 38 14 56 30v16Zm2-46C66 86 48 70 36 52c16 4 34 14 50 30v18Z" />
-    </svg>
+    <g transform={`translate(${leaf.x}, ${leaf.y}) rotate(${leaf.angle}) scale(${leaf.scale})`}>
+      <g
+        className="vine-leaf-sway"
+        style={{
+          transformOrigin: leaf.origin,
+          animationDuration: leaf.duration,
+          animationDelay: leaf.delay,
+        }}
+      >
+        <path
+          d="M2 18C10 6 24 2 42 5C34 20 20 26 2 18Z"
+          fill={fill}
+        />
+        <path
+          d="M4 17C16 12 27 9 38 7"
+          fill="none"
+          stroke={veinStroke}
+          strokeWidth="1.15"
+          strokeLinecap="round"
+        />
+      </g>
+    </g>
   );
 }
 
@@ -30,162 +93,153 @@ function TinyLeafParticle({ className }: { className?: string }) {
   );
 }
 
+/**
+ * GPU-accelerated Botanical Vine & Branch Breeze background layer.
+ * Uses subtle corner stems with paired swaying emerald leaves anchored at their base
+ * plus soft drifting mint/emerald petals, strictly non-interactive (`pointer-events-none`).
+ */
 export function BotanicalAmbientBg({ variant, className }: BotanicalAmbientBgProps) {
-  if (variant === "dark") {
-    return (
-      <div
-        aria-hidden="true"
-        className={cn("pointer-events-none absolute inset-0 overflow-hidden select-none", className)}
-      >
-        {/* Soft breathing emerald/mint corner glows */}
-        <div
-          className="ambient-breath absolute -left-24 -top-24 h-96 w-96 rounded-full opacity-[0.14]"
-          style={{
-            background: "radial-gradient(circle, rgba(142, 182, 155, 0.55) 0%, transparent 70%)",
-          }}
-        />
-        <div
-          className="ambient-breath absolute -bottom-24 -right-24 h-[26rem] w-[26rem] rounded-full opacity-[0.14]"
-          style={{
-            background: "radial-gradient(circle, rgba(35, 83, 71, 0.75) 0%, transparent 70%)",
-            animationDelay: "-7s",
-          }}
-        />
+  const isDark = variant === "dark";
 
-        {/* Delicate edge & corner botanical silhouettes */}
-        <div
-          className="leaf-breeze-sway absolute -left-10 -top-10 h-56 w-56 text-[#8EB69B] opacity-[0.10]"
-          style={{ animationDuration: "11s", transformOrigin: "top left" }}
-        >
-          <LeafSilhouette className="h-full w-full" />
-        </div>
-
-        <div
-          className="leaf-breeze-sway absolute -right-12 top-10 h-52 w-40 rotate-[-24deg] text-[#8EB69B] opacity-[0.08]"
-          style={{ animationDuration: "13s", animationDelay: "-4s", transformOrigin: "top right" }}
-        >
-          <FernSprig className="h-full w-full" />
-        </div>
-
-        <div
-          className="leaf-breeze-sway absolute -left-12 top-1/2 h-44 w-36 -translate-y-1/2 rotate-[18deg] text-[#8EB69B] opacity-[0.07]"
-          style={{ animationDuration: "10s", animationDelay: "-2s", transformOrigin: "center left" }}
-        >
-          <FernSprig className="h-full w-full" />
-        </div>
-
-        <div
-          className="leaf-breeze-sway absolute -right-10 bottom-1/4 h-40 w-40 -rotate-45 text-[#8EB69B] opacity-[0.07]"
-          style={{ animationDuration: "12s", animationDelay: "-6s", transformOrigin: "center right" }}
-        >
-          <LeafSilhouette className="h-full w-full" />
-        </div>
-
-        <div
-          className="leaf-breeze-sway absolute -bottom-10 left-8 h-48 w-48 rotate-[15deg] text-[#8EB69B] opacity-[0.09]"
-          style={{ animationDuration: "14s", animationDelay: "-5s", transformOrigin: "bottom left" }}
-        >
-          <LeafSilhouette className="h-full w-full" />
-        </div>
-
-        <div
-          className="leaf-breeze-sway absolute -bottom-12 -right-12 h-60 w-60 rotate-180 text-[#8EB69B] opacity-[0.12]"
-          style={{ animationDuration: "9.5s", animationDelay: "-3s", transformOrigin: "bottom right" }}
-        >
-          <LeafSilhouette className="h-full w-full" />
-        </div>
-
-        {/* 2 tiny translucent drifting leaf particles */}
-        <div
-          className="leaf-drift-slow absolute bottom-16 left-20 h-5 w-5 text-[#8EB69B] opacity-[0.08]"
-          style={{ animationDuration: "20s", animationDelay: "-3s" }}
-        >
-          <TinyLeafParticle className="h-full w-full" />
-        </div>
-        <div
-          className="leaf-drift-slow absolute bottom-24 right-24 h-4 w-4 text-[#DAF1DE] opacity-[0.08]"
-          style={{ animationDuration: "24s", animationDelay: "-12s" }}
-        >
-          <TinyLeafParticle className="h-full w-full" />
-        </div>
-      </div>
-    );
-  }
+  const stemStroke = isDark ? "rgba(209, 250, 229, 0.34)" : "rgba(6, 78, 59, 0.26)";
+  const primaryLeaf = isDark ? "rgba(16, 185, 129, 0.26)" : "rgba(6, 78, 59, 0.20)";
+  const accentLeaf = isDark ? "rgba(209, 250, 229, 0.22)" : "rgba(16, 185, 129, 0.24)";
+  const veinStroke = isDark ? "rgba(236, 253, 245, 0.30)" : "rgba(236, 253, 245, 0.45)";
 
   return (
     <div
       aria-hidden="true"
-      className={cn("pointer-events-none absolute inset-0 z-0 overflow-hidden select-none", className)}
+      className={cn(
+        "pointer-events-none absolute inset-0 overflow-hidden select-none",
+        !isDark && "z-0",
+        className,
+      )}
     >
-      {/* Soft subtle mint glow */}
+      {/* Soft breathing emerald/mint ambient corner glows */}
       <div
-        className="ambient-breath absolute -left-20 -top-20 h-72 w-72 rounded-full opacity-[0.22] dark:opacity-[0.16]"
+        className={cn(
+          "ambient-breath absolute -left-24 -top-24 rounded-full",
+          isDark ? "h-96 w-96 opacity-[0.18]" : "h-72 w-72 opacity-[0.34] dark:opacity-[0.18]",
+        )}
         style={{
-          background: "radial-gradient(circle, rgba(142, 182, 155, 0.55) 0%, transparent 70%)",
+          background: isDark
+            ? "radial-gradient(circle, rgba(16, 185, 129, 0.45) 0%, transparent 70%)"
+            : "radial-gradient(circle, rgba(209, 250, 229, 0.95) 0%, rgba(16, 185, 129, 0.22) 45%, transparent 72%)",
+        }}
+      />
+      <div
+        className={cn(
+          "ambient-breath absolute -bottom-24 -right-24 rounded-full",
+          isDark ? "h-104 w-104 opacity-[0.16]" : "h-80 w-80 opacity-[0.30] dark:opacity-[0.16]",
+        )}
+        style={{
+          background: isDark
+            ? "radial-gradient(circle, rgba(6, 78, 59, 0.8) 0%, rgba(16, 185, 129, 0.25) 45%, transparent 72%)"
+            : "radial-gradient(circle, rgba(236, 253, 245, 0.95) 0%, rgba(16, 185, 129, 0.2) 48%, transparent 72%)",
+          animationDelay: "-7s",
         }}
       />
 
-      {/* Top-Left leaf */}
-      <div
-        className="leaf-breeze-sway absolute -left-7 -top-6 h-40 w-40 text-[#235347] opacity-[0.15] dark:text-[#8EB69B] dark:opacity-[0.14]"
-        style={{ animationDuration: "10s", transformOrigin: "top left" }}
+      {/* Top-Left Curved Botanical Vine & Paired Leaves */}
+      <svg
+        viewBox="0 0 360 320"
+        className={cn(
+          "vine-branch-sway absolute -left-4 -top-4 h-60 w-64 sm:h-72 sm:w-80",
+          isDark ? "opacity-90" : "opacity-85 dark:opacity-75",
+        )}
+        style={{
+          transformOrigin: "0% 0%",
+          animationDuration: "7.6s",
+        }}
       >
-        <LeafSilhouette className="h-full w-full" />
-      </div>
+        <path
+          d="M-6,16 C64,28 124,78 186,132 C222,164 256,192 296,208"
+          fill="none"
+          stroke={stemStroke}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <path
+          d="M72,56 C92,88 106,118 118,154"
+          fill="none"
+          stroke={stemStroke}
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+        {TOP_LEFT_LEAVES.map((leaf, idx) => (
+          <PairedLeaf
+            key={`tl-${idx}`}
+            leaf={leaf}
+            primaryFill={primaryLeaf}
+            accentFill={accentLeaf}
+            veinStroke={veinStroke}
+          />
+        ))}
+      </svg>
 
-      {/* Top-Right leaf */}
-      <div
-        className="leaf-breeze-sway absolute -right-8 -top-6 h-44 w-44 rotate-90 text-[#163832] opacity-[0.16] dark:text-[#8EB69B] dark:opacity-[0.14]"
-        style={{ animationDuration: "12s", animationDelay: "-2s", transformOrigin: "top right" }}
+      {/* Bottom-Right Curved Botanical Vine & Paired Leaves */}
+      <svg
+        viewBox="0 0 360 320"
+        className={cn(
+          "vine-branch-sway absolute -bottom-4 -right-4 h-60 w-64 sm:h-72 sm:w-80",
+          isDark ? "opacity-90" : "opacity-85 dark:opacity-75",
+        )}
+        style={{
+          transformOrigin: "100% 100%",
+          animationDuration: "7.2s",
+          animationDelay: "-3.2s",
+        }}
       >
-        <LeafSilhouette className="h-full w-full" />
-      </div>
+        <path
+          d="M366,304 C296,292 236,242 174,188 C138,156 104,128 64,112"
+          fill="none"
+          stroke={stemStroke}
+          strokeWidth="2.1"
+          strokeLinecap="round"
+        />
+        <path
+          d="M288,264 C268,232 254,202 242,166"
+          fill="none"
+          stroke={stemStroke}
+          strokeWidth="1.4"
+          strokeLinecap="round"
+        />
+        {BOTTOM_RIGHT_LEAVES.map((leaf, idx) => (
+          <PairedLeaf
+            key={`br-${idx}`}
+            leaf={leaf}
+            primaryFill={primaryLeaf}
+            accentFill={accentLeaf}
+            veinStroke={veinStroke}
+          />
+        ))}
+      </svg>
 
-      {/* Mid-Left fern */}
-      <div
-        className="leaf-breeze-sway absolute -left-10 top-1/3 h-36 w-28 rotate-[16deg] text-[#235347] opacity-[0.13] dark:text-[#8EB69B] dark:opacity-[0.14]"
-        style={{ animationDuration: "11s", animationDelay: "-4s", transformOrigin: "center left" }}
-      >
-        <FernSprig className="h-full w-full" />
-      </div>
-
-      {/* Mid-Right fern */}
-      <div
-        className="leaf-breeze-sway absolute -right-8 top-1/2 h-36 w-28 -rotate-12 text-[#163832] opacity-[0.13] dark:text-[#8EB69B] dark:opacity-[0.14]"
-        style={{ animationDuration: "13s", animationDelay: "-6s", transformOrigin: "center right" }}
-      >
-        <FernSprig className="h-full w-full" />
-      </div>
-
-      {/* Bottom-Left leaf */}
-      <div
-        className="leaf-breeze-sway absolute -bottom-8 -left-6 h-44 w-44 -rotate-12 text-[#235347] opacity-[0.18] dark:text-[#8EB69B] dark:opacity-[0.14]"
-        style={{ animationDuration: "14s", animationDelay: "-5s", transformOrigin: "bottom left" }}
-      >
-        <LeafSilhouette className="h-full w-full" />
-      </div>
-
-      {/* Bottom-Right fern */}
-      <div
-        className="leaf-breeze-sway absolute -bottom-8 -right-6 h-40 w-32 rotate-[-18deg] text-[#163832] opacity-[0.15] dark:text-[#8EB69B] dark:opacity-[0.14]"
-        style={{ animationDuration: "9.5s", animationDelay: "-3s", transformOrigin: "bottom right" }}
-      >
-        <FernSprig className="h-full w-full" />
-      </div>
-
-      {/* 2 subtle drifting leaf particles behind the card edges */}
-      <div
-        className="leaf-drift-slow absolute bottom-12 left-8 h-5 w-5 text-[#235347] opacity-[0.14] dark:text-[#8EB69B] dark:opacity-[0.14]"
-        style={{ animationDuration: "18s", animationDelay: "-3s" }}
-      >
-        <TinyLeafParticle className="h-full w-full" />
-      </div>
-      <div
-        className="leaf-drift-slow absolute bottom-20 right-10 h-4 w-4 text-[#163832] opacity-[0.14] dark:text-[#8EB69B] dark:opacity-[0.14]"
-        style={{ animationDuration: "22s", animationDelay: "-10s" }}
-      >
-        <TinyLeafParticle className="h-full w-full" />
-      </div>
+      {/* Soft Drifting Mint & Emerald Leaf Petals */}
+      {DRIFTING_PETALS.map((petal, idx) => (
+        <div
+          key={`petal-${idx}`}
+          className={cn(
+            "vine-petal-drift absolute",
+            petal.size,
+            isDark
+              ? petal.accent
+                ? "text-[#d1fae5]/25"
+                : "text-[#10b981]/25"
+              : petal.accent
+                ? "text-[#10b981]/25 dark:text-[#d1fae5]/22"
+                : "text-[#064e3b]/20 dark:text-[#10b981]/25",
+          )}
+          style={{
+            left: petal.left,
+            bottom: petal.bottom,
+            animationDuration: petal.duration,
+            animationDelay: petal.delay,
+          }}
+        >
+          <TinyLeafParticle className="h-full w-full" />
+        </div>
+      ))}
     </div>
   );
 }

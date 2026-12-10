@@ -149,7 +149,7 @@ export default async function LoginPage({
           </div>
 
           {/* Botanical-Wave Login Card */}
-          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[#8EB69B]/35 bg-white/92 shadow-xl backdrop-blur-sm dark:bg-[#0B2B26]/92">
+          <div className="w-full max-w-md overflow-hidden rounded-3xl border border-[#8EB69B]/35 bg-white/85 shadow-xl backdrop-blur-md dark:bg-[#0B2B26]/85">
             {/* Top Curved Botanical Wave Header */}
             <div className="relative h-16 overflow-hidden bg-linear-to-br from-[#051F20] via-[#163832] to-[#235347] md:h-28">
               <svg

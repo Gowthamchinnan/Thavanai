@@ -87,7 +87,7 @@ export default async function PaymentsPage({
 
       <Card className="mb-4 p-4">
         <form method="get" className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
-          <div className="min-w-[220px] flex-1 space-y-1.5">
+          <div className="min-w-55 flex-1 space-y-1.5">
             <label htmlFor="payment-search" className="text-xs font-medium text-muted-foreground">
               Search
             </label>
@@ -229,7 +229,7 @@ export default async function PaymentsPage({
                       <td className="px-4 py-3">
                         <PaymentStatusBadge status={payment.status} />
                         {payment.reversal && (
-                          <p className="mt-0.5 max-w-[180px] truncate text-[10px] text-rose-600 dark:text-rose-400">
+                          <p className="mt-0.5 max-w-45 truncate text-[10px] text-rose-600 dark:text-rose-400">
                             {payment.reversal.reason}
                           </p>
                         )}

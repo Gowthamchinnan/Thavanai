@@ -486,10 +486,11 @@ export function CustomerForm({
         </div>
       )}
 
-      <div className="flex flex-wrap justify-end gap-2 pt-2">
+      <div className="sticky bottom-0 -mx-1 flex flex-col-reverse gap-2 border-t border-border/60 bg-card/95 px-1 pt-3 backdrop-blur-sm sm:flex-row sm:justify-end">
         <Button
           type="button"
           variant="outline"
+          className="min-h-11 w-full sm:w-auto"
           onClick={() => {
             if (onCancel) onCancel();
             else router.back();
@@ -498,7 +499,7 @@ export function CustomerForm({
         >
           Cancel
         </Button>
-        <Button type="submit" disabled={isBusy}>
+        <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={isBusy}>
           {isBusy ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />

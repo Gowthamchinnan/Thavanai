@@ -249,11 +249,11 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
       {/* 2. Loan Summary & 3. Collection Status */}
       <div className="grid gap-4 lg:grid-cols-2">
         {/* Compact Loan Summary (Agreed Loan Terms) */}
-        <Card>
+        <Card className="min-w-0">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Loan Summary</CardTitle>
           </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-x-5 gap-y-3 text-sm">
+          <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:gap-x-5">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Original loan amount</p>
               <div className="mt-0.5"><CurrencyDisplay amount={loan.nominalAmount} size="md" /></div>
@@ -419,11 +419,11 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
             </div>
 
             <div>
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                 <span>
                   <span className="num font-semibold text-foreground">{progress}%</span> {isThavanai ? "collected" : "principal repaid"}
                 </span>
-                <span>
+                <span className="wrap-break-word">
                   {stats.nextDueDate
                     ? `Next due: ${formatDateISO(stats.nextDueDate)} (${formatINR(stats.nextDueAmount ?? "0")})`
                     : "No pending dues"}
@@ -439,7 +439,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
 
       {/* 5. Additional Loan Information: Schedule Table */}
       {isThavanai ? (
-        <Card>
+        <Card className="min-w-0 overflow-hidden">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Installment schedule</CardTitle>
             <p className="text-xs text-muted-foreground">
@@ -453,7 +453,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[640px] text-sm">
+                <table className="w-full min-w-160 text-sm">
                   <thead className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
                     <tr>
                       <th className="px-2 py-2 text-left">#</th>
@@ -486,7 +486,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           </CardContent>
         </Card>
       ) : (
-        <Card>
+        <Card className="min-w-0 overflow-hidden">
           <CardHeader className="pb-3">
             <CardTitle className="text-base">Interest schedule</CardTitle>
             <p className="text-xs text-muted-foreground">
@@ -501,7 +501,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[700px] text-sm">
+                <table className="w-full min-w-175 text-sm">
                   <thead className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
                     <tr>
                       <th className="px-2 py-2 text-left">#</th>
@@ -570,8 +570,8 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
       )}
 
       {/* Collection Ledger Card */}
-      <Card>
-        <CardHeader className="flex-row items-center justify-between pb-3">
+      <Card className="min-w-0 overflow-hidden">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 pb-3">
           <div>
             <CardTitle className="text-base">Collection ledger</CardTitle>
             <p className="text-xs text-muted-foreground">
@@ -585,7 +585,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
             <p className="py-6 text-center text-sm text-muted-foreground">No payments recorded for this loan.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[820px] text-sm">
+              <table className="w-full min-w-205 text-sm">
                 <thead className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-2 py-2 text-left">Receipt</th>
@@ -604,7 +604,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                         <Link href={`/payments/${payment.id}`} className="num text-xs font-semibold hover:underline">
                           {payment.receiptNumber}
                         </Link>
-                        {payment.notes ? <p className="max-w-[160px] truncate text-[10px] text-muted-foreground">{payment.notes}</p> : null}
+                        {payment.notes ? <p className="max-w-40 truncate text-[10px] text-muted-foreground">{payment.notes}</p> : null}
                       </td>
                       <td className="px-2 py-2 text-xs">{formatDateTimeIndia(payment.paidAt)}</td>
                       <td className="px-2 py-2 text-right">
@@ -633,7 +633,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                       <td className="px-2 py-2">
                         <PaymentStatusBadge status={payment.status} />
                         {payment.reversal ? (
-                          <p className="mt-0.5 max-w-[180px] truncate text-[10px] text-rose-600 dark:text-rose-400">
+                          <p className="mt-0.5 max-w-45 truncate text-[10px] text-rose-600 dark:text-rose-400">
                             {payment.reversal.reason}
                           </p>
                         ) : null}

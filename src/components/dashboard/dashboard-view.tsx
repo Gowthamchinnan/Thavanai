@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import type { DashboardData } from "@/lib/services/dashboard";
 import { DEFAULT_LOAN_CATEGORY_PERMISSIONS, type LoanCategoryPermissions } from "@/lib/loan-permissions";
-import { percent } from "@/lib/money";
+import { formatINR, percent } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES, PAYMENT_MODE_LABELS } from "@/lib/constants";
@@ -24,7 +24,7 @@ export function DashboardView({
   data: DashboardData;
   permissions?: LoanCategoryPermissions;
 }) {
-  const { overall, thavanai, monthlyVatti, runVati, dueToday, recentPayments } = data;
+  const { overall, thavanai, monthlyVatti, runVati, dueToday, recentPayments, netProfit } = data;
   const hasOverdue = Number(overall.overdueAmount) > 0;
   const showThavanai = permissions.enableThavanai || thavanai.totalLoans > 0;
   const showMonthlyVatti = permissions.enableMonthlyVatti || monthlyVatti.activeLoans > 0;
@@ -295,15 +295,15 @@ export function DashboardView({
 
       {/* Due Today & Recent Collections */}
       <section className="grid gap-4 lg:grid-cols-2">
-        <div className="card-surface">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <div>
+        <div className="card-surface min-w-0">
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <div className="min-w-0">
               <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
-                <CalendarClock className="h-4 w-4 text-[#235347] dark:text-[#8EB69B]" /> Due Today
+                <CalendarClock className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" /> Due Today
               </h2>
               <p className="text-[11px] text-muted-foreground">Innaiku Kattanum</p>
             </div>
-            <Button asChild variant="ghost" size="sm">
+            <Button asChild variant="ghost" size="sm" className="shrink-0">
               <Link href="/collections/today">
                 View all <ArrowRight className="h-3.5 w-3.5" />
               </Link>
@@ -351,13 +351,13 @@ export function DashboardView({
           </div>
         </div>
 
-        <div className="card-surface">
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <div>
+        <div className="card-surface min-w-0">
+          <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
+            <div className="min-w-0">
               <h2 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Recent Collections</h2>
               <p className="text-[11px] text-muted-foreground">Samibathiya Vasool</p>
             </div>
-            <Button asChild variant="ghost" size="sm">
+            <Button asChild variant="ghost" size="sm" className="shrink-0">
               <Link href="/payments">
                 All <ArrowRight className="h-3.5 w-3.5" />
               </Link>
@@ -388,6 +388,53 @@ export function DashboardView({
                 ))}
               </div>
             )}
+          </div>
+        </div>
+      </section>
+
+      {/* Net Profit Summary Card */}
+      <section aria-label="Net profit">
+        <div className="card-surface p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE]/70 text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]">
+                <Landmark className="h-4 w-4" />
+              </span>
+              <div>
+                <h2 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Net Profit</h2>
+                <p className="text-[11px] text-muted-foreground">Realized earnings</p>
+              </div>
+            </div>
+            <p className="num text-xl font-bold tracking-tight text-[#235347] dark:text-[#8EB69B] sm:text-2xl">
+              {formatINR(netProfit.totalProfit)}
+            </p>
+          </div>
+
+          <div className="mt-3.5 grid grid-cols-1 gap-2 border-t border-[#D3E6D8]/60 pt-3 sm:grid-cols-3 sm:gap-3 dark:border-[#163832]">
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Thavanai
+              </p>
+              <p className="num mt-0.5 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+                {formatINR(netProfit.thavanaiProfit)}
+              </p>
+            </div>
+            <div className="border-t border-[#D3E6D8]/60 pt-2 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0 dark:border-[#163832]">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Monthly Vatti
+              </p>
+              <p className="num mt-0.5 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+                {formatINR(netProfit.monthlyVattiProfit)}
+              </p>
+            </div>
+            <div className="border-t border-[#D3E6D8]/60 pt-2 sm:border-l sm:border-t-0 sm:pl-3 sm:pt-0 dark:border-[#163832]">
+              <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Run Vati
+              </p>
+              <p className="num mt-0.5 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+                {formatINR(netProfit.runVatiProfit)}
+              </p>
+            </div>
           </div>
         </div>
       </section>

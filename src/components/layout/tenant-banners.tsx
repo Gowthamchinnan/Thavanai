@@ -74,7 +74,7 @@ export function TenantMaintenanceScreen({
           <Button
             type="submit"
             variant="outline"
-            className="min-h-[44px] w-full rounded-full border-[#8EB69B]/40 bg-[#163832] text-[#DAF1DE] hover:bg-[#235347] hover:text-white"
+            className="min-h-11 w-full rounded-full border-[#8EB69B]/40 bg-[#163832] text-[#DAF1DE] hover:bg-[#235347] hover:text-white"
           >
             <LogOut className="h-4 w-4" /> Sign out
           </Button>

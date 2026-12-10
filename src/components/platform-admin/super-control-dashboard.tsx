@@ -128,7 +128,7 @@ function ToggleButton({
       aria-checked={checked}
       onClick={() => onChange(!checked)}
       className={cn(
-        "flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors",
+        "flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors",
         checked
           ? "border-[#235347] bg-[#DAF1DE]/65 text-[#051F20] dark:border-[#8EB69B]/50 dark:bg-[#163832] dark:text-[#DAF1DE]"
           : "border-border bg-background text-foreground",
@@ -265,7 +265,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
   return (
     <div className="space-y-5 overflow-x-hidden">
       {/* Mobile-First Forest Emerald Executive Header */}
-      <section className="rounded-3xl border border-[#8EB69B]/30 bg-gradient-to-br from-[#051F20] via-[#0B2B26] to-[#163832] p-4 text-[#DAF1DE] shadow-lg sm:p-6">
+      <section className="rounded-3xl border border-[#8EB69B]/30 bg-linear-to-br from-[#051F20] via-[#0B2B26] to-[#163832] p-4 text-[#DAF1DE] shadow-lg sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <div className="inline-flex items-center gap-1.5 rounded-full border border-[#8EB69B]/30 bg-[#163832] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8EB69B]">
@@ -282,7 +282,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
             <Button
               asChild
               variant="outline"
-              className="min-h-[44px] border-[#8EB69B]/35 bg-[#163832]/80 text-xs font-semibold text-[#DAF1DE] hover:bg-[#235347] hover:text-white"
+              className="min-h-11 border-[#8EB69B]/35 bg-[#163832]/80 text-xs font-semibold text-[#DAF1DE] hover:bg-[#235347] hover:text-white"
             >
               <Link href="/platform-admin/clients/attach">
                 <Building2 className="h-4 w-4" /> Attach DB
@@ -290,7 +290,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
             </Button>
             <Button
               asChild
-              className="min-h-[44px] bg-[#DAF1DE] text-xs font-bold text-[#051F20] hover:bg-white"
+              className="min-h-11 bg-[#DAF1DE] text-xs font-bold text-[#051F20] hover:bg-white"
             >
               <Link href="/platform-admin/clients/new">
                 <PlusCircle className="h-4 w-4" /> Create Client
@@ -337,7 +337,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
         <button
           type="button"
           onClick={() => setBroadcastOpen((v) => !v)}
-          className="flex min-h-[52px] w-full items-center justify-between gap-3 px-4 py-3 text-left"
+          className="flex min-h-13 w-full items-center justify-between gap-3 px-4 py-3 text-left"
           aria-expanded={broadcastOpen}
         >
           <div className="flex min-w-0 items-center gap-2.5">
@@ -392,7 +392,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
                       type="button"
                       onClick={() => setBroadcastSeverity(item.key)}
                       className={cn(
-                        "min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition-colors",
+                        "min-h-11 rounded-xl border px-2 text-xs font-semibold transition-colors",
                         broadcastSeverity === item.key
                           ? "border-[#235347] bg-[#235347] text-white"
                           : "border-border bg-background text-foreground hover:bg-muted",
@@ -428,13 +428,13 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
                     type="datetime-local"
                     value={broadcastExpiry}
                     onChange={(e) => setBroadcastExpiry(e.target.value)}
-                    className="min-h-[44px]"
+                    className="min-h-11"
                   />
                 </div>
                 <Button
                   type="submit"
                   disabled={broadcastSaving}
-                  className="min-h-[44px] bg-[#235347] px-5 text-white hover:bg-[#163832]"
+                  className="min-h-11 bg-[#235347] px-5 text-white hover:bg-[#163832]"
                 >
                   {broadcastSaving ? "Saving…" : "Save Broadcast"}
                 </Button>
@@ -530,7 +530,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
                       </Badge>
                       <span className="font-semibold text-foreground">{entry.targetClientName}</span>
                     </div>
-                    <p className="break-words text-muted-foreground">{entry.summary}</p>
+                    <p className="wrap-break-word text-muted-foreground">{entry.summary}</p>
                     <p className="text-[11px] text-muted-foreground">By {entry.actorEmail}</p>
                   </div>
                   <span className="shrink-0 text-[11px] text-muted-foreground">
@@ -699,7 +699,7 @@ function FleetClientCard({
             variant="outline"
             disabled={isPinging}
             onClick={onRefreshPing}
-            className="min-h-[44px] border-[#8EB69B]/40 text-xs font-semibold hover:bg-[#DAF1DE]/60 dark:hover:bg-[#163832]"
+            className="min-h-11 border-[#8EB69B]/40 text-xs font-semibold hover:bg-[#DAF1DE]/60 dark:hover:bg-[#163832]"
           >
             <RefreshCw className={cn("h-3.5 w-3.5", isPinging && "animate-spin")} />
             {isPinging ? "Waking…" : "Refresh & Wake DB"}
@@ -707,7 +707,7 @@ function FleetClientCard({
           <Button
             type="button"
             onClick={onManageControls}
-            className="min-h-[44px] bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
+            className="min-h-11 bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
           >
             <Sliders className="h-3.5 w-3.5" />
             Manage Controls
@@ -719,7 +719,7 @@ function FleetClientCard({
           <button
             type="button"
             onClick={onToggleErrors}
-            className="flex min-h-[44px] w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium"
+            className="flex min-h-11 w-full items-center justify-between gap-2 px-3 py-2 text-left text-xs font-medium"
           >
             <span className="flex items-center gap-1.5">
               <AlertTriangle className={cn("h-3.5 w-3.5", hasErrors ? "text-rose-500" : "text-muted-foreground")} />
@@ -746,7 +746,7 @@ function FleetClientCard({
                           <span>{err.routeOrAction}</span>
                           <span>{formatDateTimeIndia(new Date(err.timestamp))}</span>
                         </div>
-                        <p className="mt-1 break-words text-foreground">{err.message}</p>
+                        <p className="mt-1 wrap-break-word text-foreground">{err.message}</p>
                       </div>
                     ))}
                   </div>
@@ -755,7 +755,7 @@ function FleetClientCard({
                     size="sm"
                     variant="ghost"
                     onClick={onClearErrors}
-                    className="min-h-[44px] w-full text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-300"
+                    className="min-h-11 w-full text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-300"
                   >
                     <Trash2 className="h-3.5 w-3.5" /> Clear Logs
                   </Button>
@@ -1005,13 +1005,13 @@ function ManageControlsSheet({
                   value={displayLabel}
                   onChange={(e) => setDisplayLabel(e.target.value)}
                   placeholder="Enter display label (clear to reset to DB name)"
-                  className="min-h-[44px] flex-1"
+                  className="min-h-11 flex-1"
                 />
                 <Button
                   type="button"
                   disabled={savingLabel}
                   onClick={handleSaveDisplayLabel}
-                  className="min-h-[44px] shrink-0 bg-[#235347] px-4 text-xs font-semibold text-white hover:bg-[#163832]"
+                  className="min-h-11 shrink-0 bg-[#235347] px-4 text-xs font-semibold text-white hover:bg-[#163832]"
                 >
                   {savingLabel ? "Saving…" : "Save Label"}
                 </Button>
@@ -1043,7 +1043,7 @@ function ManageControlsSheet({
                   maxLength={240}
                   value={maintenanceNotice}
                   onChange={(e) => setMaintenanceNotice(e.target.value)}
-                  className="min-h-[44px]"
+                  className="min-h-11"
                 />
               </div>
 
@@ -1063,7 +1063,7 @@ function ManageControlsSheet({
                   type="date"
                   value={expiryDate}
                   onChange={(e) => setExpiryDate(e.target.value)}
-                  className="min-h-[44px]"
+                  className="min-h-11"
                 />
               </div>
 
@@ -1071,7 +1071,7 @@ function ManageControlsSheet({
                 type="button"
                 disabled={savingAccess}
                 onClick={handleSaveAccess}
-                className="min-h-[44px] w-full bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
+                className="min-h-11 w-full bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
               >
                 {savingAccess ? "Saving Locks…" : "Save Access & Billing Locks"}
               </Button>
@@ -1082,7 +1082,7 @@ function ManageControlsSheet({
                     type="button"
                     variant="outline"
                     onClick={() => setConfirmLogout(true)}
-                    className="min-h-[44px] w-full border-rose-300 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/30"
+                    className="min-h-11 w-full border-rose-300 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/30"
                   >
                     <LogOut className="h-4 w-4" /> Force Logout All Active Sessions
                   </Button>
@@ -1096,7 +1096,7 @@ function ManageControlsSheet({
                         type="button"
                         variant="outline"
                         onClick={() => setConfirmLogout(false)}
-                        className="min-h-[44px] text-xs"
+                        className="min-h-11 text-xs"
                       >
                         Cancel
                       </Button>
@@ -1104,7 +1104,7 @@ function ManageControlsSheet({
                         type="button"
                         disabled={loggingOut}
                         onClick={handleForceLogout}
-                        className="min-h-[44px] bg-rose-600 text-xs text-white hover:bg-rose-700"
+                        className="min-h-11 bg-rose-600 text-xs text-white hover:bg-rose-700"
                       >
                         {loggingOut ? "Invalidating…" : "Confirm Force Logout"}
                       </Button>
@@ -1149,7 +1149,7 @@ function ManageControlsSheet({
                         type="button"
                         onClick={() => toggleFreq(freq)}
                         className={cn(
-                          "min-h-[44px] rounded-xl border text-xs font-semibold transition-colors",
+                          "min-h-11 rounded-xl border text-xs font-semibold transition-colors",
                           active
                             ? "border-[#235347] bg-[#235347] text-white"
                             : "border-border bg-background text-muted-foreground",
@@ -1172,7 +1172,7 @@ function ManageControlsSheet({
                     value={defaultInterest}
                     onChange={(e) => setDefaultInterest(e.target.value)}
                     placeholder="2.00"
-                    className="min-h-[44px]"
+                    className="min-h-11"
                   />
                 </div>
                 <div className="space-y-1.5">
@@ -1184,7 +1184,7 @@ function ManageControlsSheet({
                     value={quickFillText}
                     onChange={(e) => setQuickFillText(e.target.value)}
                     placeholder="10000, 20000, 30000"
-                    className="min-h-[44px]"
+                    className="min-h-11"
                   />
                 </div>
               </div>
@@ -1193,7 +1193,7 @@ function ManageControlsSheet({
                 type="button"
                 disabled={savingModules}
                 onClick={handleSaveModules}
-                className="min-h-[44px] w-full bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
+                className="min-h-11 w-full bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
               >
                 {savingModules ? "Saving Modules…" : "Save Loan Modules & Presets"}
               </Button>
@@ -1230,7 +1230,7 @@ function ManageControlsSheet({
                     setTestedUrl(null);
                   }}
                   placeholder="postgresql://user:password@ep-host.neon.tech/neondb?sslmode=require"
-                  className="min-h-[44px] font-mono text-xs"
+                  className="min-h-11 font-mono text-xs"
                 />
               </div>
 
@@ -1251,7 +1251,7 @@ function ManageControlsSheet({
                   variant="outline"
                   disabled={testingDb || !newDbUrl.trim()}
                   onClick={handleTestDb}
-                  className="min-h-[44px] text-xs font-semibold"
+                  className="min-h-11 text-xs font-semibold"
                 >
                   <Activity className="h-3.5 w-3.5" />
                   {testingDb ? "Testing…" : "Test Connection"}
@@ -1260,14 +1260,14 @@ function ManageControlsSheet({
                   type="button"
                   disabled={!canSaveRotatedUrl || client.id === "__primary__"}
                   onClick={handleSaveNewDb}
-                  className="min-h-[44px] bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
+                  className="min-h-11 bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
                 >
                   {rotatingDb ? "Saving…" : "Save New DB URL"}
                 </Button>
               </div>
 
               <div className="border-t border-border pt-3">
-                <Button asChild variant="outline" className="min-h-[44px] w-full text-xs font-semibold">
+                <Button asChild variant="outline" className="min-h-11 w-full text-xs font-semibold">
                   <a href={`/api/platform-admin/clients/${client.id}/snapshot`} download>
                     <Download className="h-4 w-4" /> Download Safe Snapshot (JSON)
                   </a>

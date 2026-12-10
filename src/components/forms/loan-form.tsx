@@ -419,7 +419,7 @@ export function LoanForm({
       </div>
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           {/* Card 1: Customer & Basics */}
           <Card>
             <CardHeader>
@@ -941,7 +941,7 @@ export function LoanForm({
                       <p className="text-xs text-muted-foreground mb-2">
                         {thavanaiSchedule.installmentCount} installments of {formatINR(installmentAmount || "0")} ({(frequency || "WEEKLY").toLowerCase()})
                       </p>
-                      <div className="max-h-[380px] overflow-y-auto space-y-1.5 pr-1 text-xs">
+                      <div className="max-h-95 overflow-y-auto space-y-1.5 pr-1 text-xs">
                         {thavanaiSchedule.rows.map((row) => (
                           <div key={row.sequence} className="flex items-center justify-between p-2 rounded-md bg-muted/40">
                             <span className="font-medium">#{row.sequence} · {formatDateISO(row.dueDate)}</span>
@@ -965,7 +965,7 @@ export function LoanForm({
                       <p className="text-xs text-muted-foreground mb-2">
                         Monthly interest: {formatINR(calculatedMonthlyInterest ?? "0")} / month ({interestRate}% monthly)
                       </p>
-                      <div className="max-h-[380px] overflow-y-auto space-y-1.5 pr-1 text-xs">
+                      <div className="max-h-95 overflow-y-auto space-y-1.5 pr-1 text-xs">
                         {monthlyVattiSchedule.rows.map((row) => (
                           <div key={row.sequence} className="flex items-center justify-between p-2 rounded-md bg-muted/40">
                             <span className="font-medium">Month {row.sequence} · Due {formatDateISO(row.dueDate)}</span>
@@ -1015,7 +1015,7 @@ export function LoanForm({
                           </>
                         )}
                       </p>
-                      <div className="max-h-[380px] overflow-y-auto space-y-1.5 pr-1 text-xs">
+                      <div className="max-h-95 overflow-y-auto space-y-1.5 pr-1 text-xs">
                         {runVatiSchedule.rows.map((row) => (
                           <div key={row.sequence} className="flex items-center justify-between p-2 rounded-md bg-muted/40">
                             <span className="font-medium">
@@ -1038,12 +1038,12 @@ export function LoanForm({
                 </div>
               )}
 
-              <div className="flex gap-2 mt-5">
+              <div className="sticky bottom-0 -mx-1 mt-5 flex flex-col-reverse gap-2 border-t border-border/60 bg-card/95 px-1 pt-3 backdrop-blur-sm sm:flex-row">
                 {isDialog && (
                   <Button
                     type="button"
                     variant="outline"
-                    className="flex-1"
+                    className="min-h-11 w-full sm:flex-1"
                     onClick={() => {
                       if (onCancel) onCancel();
                       else router.back();
@@ -1053,7 +1053,7 @@ export function LoanForm({
                     Cancel
                   </Button>
                 )}
-                <Button type="submit" className={isDialog ? "flex-1" : "w-full"} disabled={isBusy}>
+                <Button type="submit" className={isDialog ? "min-h-11 w-full sm:flex-1" : "min-h-11 w-full"} disabled={isBusy}>
                   {isBusy ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />

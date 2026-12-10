@@ -148,7 +148,7 @@ export function CreateClientForm() {
                     alt="Client logo preview"
                     className="h-12 w-12 shrink-0 rounded-lg border border-border bg-background object-contain p-1"
                   />
-                  <div className="flex-1 min-w-[180px] space-y-1">
+                  <div className="flex-1 min-w-45 space-y-1">
                     <Input
                       id="logoFile"
                       type="file"

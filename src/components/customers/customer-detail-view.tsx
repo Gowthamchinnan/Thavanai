@@ -434,7 +434,7 @@ export function CustomerDetailView({
             <p className="py-6 text-center text-sm text-muted-foreground">No payments recorded for this customer.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-sm">
+              <table className="w-full min-w-190 text-sm">
                 <thead className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-2 py-2 text-left">Receipt</th>

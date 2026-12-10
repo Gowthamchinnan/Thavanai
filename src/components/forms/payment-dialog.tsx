@@ -82,7 +82,7 @@ export function PaymentDialog(props: PaymentDialogProps) {
           <ReceiptIndianRupee className="h-4 w-4" /> Pay
         </Button>
       </DialogTrigger>
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-xl">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90dvh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>Record Manual Payment</DialogTitle>
           <DialogDescription>

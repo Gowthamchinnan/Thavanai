@@ -180,12 +180,16 @@ export interface WeeklyInterestScheduleRow {
 
 export function computeFirstWeeklyDueDate(startDate: ISODate, collectionDay?: number | null): ISODate {
   if (collectionDay == null || collectionDay < 0 || collectionDay > 6) {
-    return addDaysISO(startDate, 7);
+    // Inclusive 7-day period: startDate (day 1) through startDate + 6 (day 7).
+    return addDaysISO(startDate, 6);
   }
   const [y, m, d] = startDate.split("-").map(Number);
   const currentDayOfWeek = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
-  let daysUntil = (collectionDay - currentDayOfWeek + 7) % 7;
-  if (daysUntil === 0) daysUntil = 7; // if today is collection day, first cycle due in 7 days
+  if (collectionDay === currentDayOfWeek) {
+    // Not pinned to a different weekday -> full 7-day cycle inclusive of startDate.
+    return addDaysISO(startDate, 6);
+  }
+  const daysUntil = (collectionDay - currentDayOfWeek + 7) % 7;
   return addDaysISO(startDate, daysUntil);
 }
 
@@ -215,7 +219,7 @@ export function buildWeeklyInterestSchedule({
 
   if (frequency === "DAILY") {
     let count = periodCount ?? 90; // default 90 days (3 months)
-    const firstDue = addDaysISO(startDate, 1);
+    const firstDue = startDate;
 
     if (maturityDate) {
       let currentDue = firstDue;
@@ -228,41 +232,72 @@ export function buildWeeklyInterestSchedule({
       count = Math.max(1, derivedCount);
     }
 
-    let currentFrom = startDate;
-    let currentDue = firstDue;
     for (let seq = 1; seq <= count; seq += 1) {
+      const day = addDaysISO(startDate, seq - 1);
       rows.push({
         sequence: seq,
-        fromDate: currentFrom,
-        dueDate: currentDue,
+        fromDate: day,
+        dueDate: day,
         principalBase: money(p),
         interestRate: r.toFixed(3),
         scheduledAmount: periodicScheduled,
       });
-      currentFrom = currentDue;
-      currentDue = addDaysISO(currentDue, 1);
     }
 
     return { ok: true, rows, errors: [] };
   }
 
   if (frequency === "MONTHLY") {
+    const hasPinnedDay = collectionDay != null && collectionDay >= 1 && collectionDay <= 31;
     let count = periodCount ?? 12; // default 12 months
-    if (maturityDate) {
+
+    if (!hasPinnedDay) {
+      const firstDue = addDaysISO(startDate, 29); // 30 days inclusive of startDate
+      if (maturityDate) {
+        let currentDue = firstDue;
+        let derivedCount = 0;
+        while (derivedCount < 120) {
+          derivedCount += 1;
+          if (currentDue >= maturityDate) break;
+          currentDue = addDaysISO(currentDue, 30);
+        }
+        count = Math.max(1, derivedCount);
+      }
+
       let currentFrom = startDate;
+      let currentDue = firstDue;
+      for (let seq = 1; seq <= count; seq += 1) {
+        rows.push({
+          sequence: seq,
+          fromDate: currentFrom,
+          dueDate: currentDue,
+          principalBase: money(p),
+          interestRate: r.toFixed(3),
+          scheduledAmount: periodicScheduled,
+        });
+        currentFrom = addDaysISO(currentDue, 1);
+        currentDue = addDaysISO(currentFrom, 29);
+      }
+
+      return { ok: true, rows, errors: [] };
+    }
+
+    if (maturityDate) {
+      let anchor = startDate;
       let derivedCount = 0;
       while (derivedCount < 120) {
-        const nextDue = computeNextMonthlyDueDate(currentFrom, collectionDay);
+        const nextDue = computeNextMonthlyDueDate(anchor, collectionDay);
         derivedCount += 1;
         if (nextDue >= maturityDate) break;
-        currentFrom = nextDue;
+        anchor = nextDue;
       }
       count = Math.max(1, derivedCount);
     }
 
+    let anchor = startDate;
     let currentFrom = startDate;
     for (let seq = 1; seq <= count; seq += 1) {
-      const nextDue = computeNextMonthlyDueDate(currentFrom, collectionDay);
+      const nextDue = computeNextMonthlyDueDate(anchor, collectionDay);
       rows.push({
         sequence: seq,
         fromDate: currentFrom,
@@ -271,7 +306,8 @@ export function buildWeeklyInterestSchedule({
         interestRate: r.toFixed(3),
         scheduledAmount: periodicScheduled,
       });
-      currentFrom = nextDue;
+      anchor = nextDue;
+      currentFrom = addDaysISO(nextDue, 1);
     }
 
     return { ok: true, rows, errors: [] };
@@ -304,7 +340,7 @@ export function buildWeeklyInterestSchedule({
       interestRate: r.toFixed(3),
       scheduledAmount: periodicScheduled,
     });
-    currentFrom = currentDue;
+    currentFrom = addDaysISO(currentDue, 1);
     currentDue = addDaysISO(currentDue, 7);
   }
 

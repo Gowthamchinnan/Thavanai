@@ -301,7 +301,7 @@ export function FundPartnersDashboard({
   return (
     <div className="space-y-5 overflow-x-hidden">
       {/* Header + Quick Action Buttons */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-[#8EB69B]/35 bg-gradient-to-br from-[#051F20] via-[#0B2B26] to-[#163832] p-4 text-[#DAF1DE] shadow-sm sm:p-5">
+      <div className="flex flex-col gap-3 rounded-2xl border border-[#8EB69B]/35 bg-linear-to-br from-[#051F20] via-[#0B2B26] to-[#163832] p-4 text-[#DAF1DE] shadow-sm sm:p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
@@ -332,7 +332,7 @@ export function FundPartnersDashboard({
             type="button"
             disabled={isReadOnly}
             onClick={() => openTransactionModal({ type: "CAPITAL_IN" })}
-            className="min-h-[44px] bg-[#235347] text-xs font-semibold text-white hover:bg-[#8EB69B] hover:text-[#051F20]"
+            className="min-h-11 bg-[#235347] text-xs font-semibold text-white hover:bg-[#8EB69B] hover:text-[#051F20]"
           >
             <ArrowDownCircle className="h-4 w-4" /> + Capital In
           </Button>
@@ -341,7 +341,7 @@ export function FundPartnersDashboard({
             variant="outline"
             disabled={isReadOnly}
             onClick={() => openTransactionModal({ type: "CAPITAL_OUT" })}
-            className="min-h-[44px] border-[#8EB69B]/40 bg-[#0B2B26]/80 text-xs font-semibold text-[#DAF1DE] hover:bg-[#163832] hover:text-white"
+            className="min-h-11 border-[#8EB69B]/40 bg-[#0B2B26]/80 text-xs font-semibold text-[#DAF1DE] hover:bg-[#163832] hover:text-white"
           >
             <ArrowUpCircle className="h-4 w-4" /> - Capital Out
           </Button>
@@ -350,7 +350,7 @@ export function FundPartnersDashboard({
             variant="outline"
             disabled={isReadOnly}
             onClick={() => openTransactionModal({ type: "PROFIT_PAYOUT" })}
-            className="min-h-[44px] border-[#8EB69B]/40 bg-[#0B2B26]/80 text-xs font-semibold text-[#DAF1DE] hover:bg-[#163832] hover:text-white"
+            className="min-h-11 border-[#8EB69B]/40 bg-[#0B2B26]/80 text-xs font-semibold text-[#DAF1DE] hover:bg-[#163832] hover:text-white"
           >
             <HandCoins className="h-4 w-4" /> ₹ Profit Payout
           </Button>
@@ -359,7 +359,7 @@ export function FundPartnersDashboard({
             variant="secondary"
             disabled={isReadOnly}
             onClick={() => setPartnerModalOpen(true)}
-            className="min-h-[44px] bg-[#DAF1DE] text-xs font-semibold text-[#051F20] hover:bg-white"
+            className="min-h-11 bg-[#DAF1DE] text-xs font-semibold text-[#051F20] hover:bg-white"
           >
             <UserPlus className="h-4 w-4" /> Add Partner
           </Button>
@@ -444,7 +444,7 @@ export function FundPartnersDashboard({
             size="sm"
             disabled={isReadOnly}
             onClick={() => setPartnerModalOpen(true)}
-            className="min-h-[44px] border-[#8EB69B]/50 text-xs font-semibold"
+            className="min-h-11 border-[#8EB69B]/50 text-xs font-semibold"
           >
             <Plus className="h-3.5 w-3.5" /> Add Partner / Owner
           </Button>
@@ -462,7 +462,7 @@ export function FundPartnersDashboard({
                 type="button"
                 disabled={isReadOnly}
                 onClick={() => setPartnerModalOpen(true)}
-                className="mt-2 min-h-[44px] bg-[#235347] text-xs text-white hover:bg-[#163832]"
+                className="mt-2 min-h-11 bg-[#235347] text-xs text-white hover:bg-[#163832]"
               >
                 <Plus className="h-4 w-4" /> Add First Partner / Owner
               </Button>
@@ -539,7 +539,7 @@ export function FundPartnersDashboard({
                         variant="outline"
                         disabled={isReadOnly}
                         onClick={() => openTransactionModal({ type: "CAPITAL_IN", partnerId: p.id })}
-                        className="min-h-[44px] flex-1 border-[#8EB69B]/40 text-xs font-semibold"
+                        className="min-h-11 flex-1 border-[#8EB69B]/40 text-xs font-semibold"
                       >
                         + Cap In
                       </Button>
@@ -548,7 +548,7 @@ export function FundPartnersDashboard({
                         variant="ghost"
                         disabled={isReadOnly || togglingPartnerId === p.id}
                         onClick={() => handleTogglePartnerStatus(p.id, p.status)}
-                        className="min-h-[44px] text-xs font-medium text-muted-foreground hover:text-foreground"
+                        className="min-h-11 text-xs font-medium text-muted-foreground hover:text-foreground"
                       >
                         <UserCheck className="h-3.5 w-3.5" />
                         {togglingPartnerId === p.id
@@ -589,7 +589,7 @@ export function FundPartnersDashboard({
                 type="month"
                 value={selectedMonth}
                 onChange={(e) => void handleMonthChange(e.target.value)}
-                className="min-h-[44px] w-44 text-xs"
+                className="min-h-11 w-44 text-xs"
               />
               {loadingMonth ? <Loader2 className="h-4 w-4 animate-spin text-[#235347]" /> : null}
             </div>
@@ -610,7 +610,7 @@ export function FundPartnersDashboard({
                 value={customProfitOverride}
                 onValueChange={setCustomProfitOverride}
                 placeholder="Auto from collections"
-                className="mt-1 min-h-[44px] bg-background text-xs"
+                className="mt-1 min-h-11 bg-background text-xs"
                 aria-label="Custom net profit override"
               />
             </div>
@@ -670,7 +670,7 @@ export function FundPartnersDashboard({
                           note: `Profit split for ${formatMonthKey(selectedMonth)}`,
                         })
                       }
-                      className="min-h-[44px] bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
+                      className="min-h-11 bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
                     >
                       <HandCoins className="h-3.5 w-3.5" /> Record Payout
                     </Button>
@@ -692,7 +692,7 @@ export function FundPartnersDashboard({
                 aria-label="Filter by partner"
                 value={filterPartnerId}
                 onChange={(e) => setFilterPartnerId(e.target.value)}
-                className="min-h-[44px] rounded-md border border-input bg-background px-3 text-xs"
+                className="min-h-11 rounded-md border border-input bg-background px-3 text-xs"
               >
                 <option value="ALL">All Partners</option>
                 {data.partners.map((s) => (
@@ -714,7 +714,7 @@ export function FundPartnersDashboard({
                   type="button"
                   onClick={() => setFilterEntryType(typeKey)}
                   className={cn(
-                    "min-h-[44px] rounded-xl border px-3 text-xs font-semibold transition-colors",
+                    "min-h-11 rounded-xl border px-3 text-xs font-semibold transition-colors",
                     active
                       ? "border-[#235347] bg-[#235347] text-white"
                       : "border-border bg-background text-muted-foreground hover:text-foreground",
@@ -756,7 +756,7 @@ export function FundPartnersDashboard({
                           <p className="text-[10px] text-muted-foreground">{MODE_LABELS[tx.mode]}</p>
                         </div>
                       </div>
-                      {tx.note ? <p className="mt-2 break-words text-muted-foreground">{tx.note}</p> : null}
+                      {tx.note ? <p className="mt-2 wrap-break-word text-muted-foreground">{tx.note}</p> : null}
                       <div className="mt-2 flex items-center justify-between border-t border-border/60 pt-2">
                         <span className="text-[11px] text-muted-foreground">{formatDateISO(tx.entryDate)}</span>
                         <Button
@@ -765,7 +765,7 @@ export function FundPartnersDashboard({
                           size="sm"
                           disabled={isReadOnly}
                           onClick={() => setDeleteTxId(tx.id)}
-                          className="min-h-[44px] px-2.5 text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400"
+                          className="min-h-11 px-2.5 text-xs text-rose-600 hover:bg-rose-50 dark:text-rose-400"
                         >
                           <Trash2 className="h-3.5 w-3.5" /> Void / Delete
                         </Button>
@@ -849,7 +849,7 @@ export function FundPartnersDashboard({
                 onChange={(e) => setPName(e.target.value)}
                 placeholder="e.g., Siva / Karthik Finance"
                 required
-                className="min-h-[44px]"
+                className="min-h-11"
               />
             </div>
 
@@ -861,7 +861,7 @@ export function FundPartnersDashboard({
                   value={pPhone}
                   onChange={(e) => setPPhone(e.target.value)}
                   placeholder="98765 43210"
-                  className="min-h-[44px]"
+                  className="min-h-11"
                 />
               </div>
               <div className="space-y-1.5">
@@ -870,7 +870,7 @@ export function FundPartnersDashboard({
                   id="partner-role"
                   value={pRole}
                   onChange={(e) => setPRole(e.target.value as PartnerRole)}
-                  className="min-h-[44px] w-full rounded-md border border-input bg-background px-3 text-sm"
+                  className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
                 >
                   <option value="OWNER">Owner</option>
                   <option value="PARTNER">Partner</option>
@@ -889,7 +889,7 @@ export function FundPartnersDashboard({
                     setPModel(next);
                     setPRate(next === "PROFIT_SHARE" ? "50" : "2");
                   }}
-                  className="min-h-[44px] w-full rounded-md border border-input bg-background px-3 text-sm"
+                  className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
                 >
                   <option value="PROFIT_SHARE">Profit Share %</option>
                   <option value="FIXED_MONTHLY">Fixed Monthly %</option>
@@ -908,7 +908,7 @@ export function FundPartnersDashboard({
                   value={pRate}
                   onChange={(e) => setPRate(e.target.value)}
                   required
-                  className="min-h-[44px]"
+                  className="min-h-11"
                 />
               </div>
             </div>
@@ -921,7 +921,7 @@ export function FundPartnersDashboard({
                   value={pInitialCapital}
                   onValueChange={setPInitialCapital}
                   placeholder="₹0"
-                  className="min-h-[44px]"
+                  className="min-h-11"
                 />
               </div>
               <div className="space-y-1.5">
@@ -930,7 +930,7 @@ export function FundPartnersDashboard({
                   id="partner-init-mode"
                   value={pInitialMode}
                   onChange={(e) => setPInitialMode(e.target.value as CapitalEntryMode)}
-                  className="min-h-[44px] w-full rounded-md border border-input bg-background px-3 text-sm"
+                  className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
                 >
                   <option value="BANK_TRANSFER">Bank Transfer</option>
                   <option value="UPI">UPI</option>
@@ -944,14 +944,14 @@ export function FundPartnersDashboard({
                 type="button"
                 variant="outline"
                 onClick={() => setPartnerModalOpen(false)}
-                className="min-h-[44px]"
+                className="min-h-11"
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 disabled={savingPartner}
-                className="min-h-[44px] bg-[#235347] text-white hover:bg-[#163832]"
+                className="min-h-11 bg-[#235347] text-white hover:bg-[#163832]"
               >
                 {savingPartner ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
                 Save Partner
@@ -979,7 +979,7 @@ export function FundPartnersDashboard({
                   type="button"
                   onClick={() => setTxType(t)}
                   className={cn(
-                    "min-h-[44px] rounded-xl border px-2 text-xs font-semibold transition-colors",
+                    "min-h-11 rounded-xl border px-2 text-xs font-semibold transition-colors",
                     txType === t
                       ? "border-[#235347] bg-[#235347] text-white"
                       : "border-border bg-background text-muted-foreground",
@@ -997,7 +997,7 @@ export function FundPartnersDashboard({
                 value={txPartnerId}
                 onChange={(e) => setTxPartnerId(e.target.value)}
                 required
-                className="min-h-[44px] w-full rounded-md border border-input bg-background px-3 text-sm"
+                className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
               >
                 {data.partners.map((s) => (
                   <option key={s.partner.id} value={s.partner.id}>
@@ -1024,7 +1024,7 @@ export function FundPartnersDashboard({
                   onValueChange={setTxAmount}
                   placeholder="₹10,000"
                   required
-                  className="min-h-[44px]"
+                  className="min-h-11"
                 />
               </div>
               <div className="space-y-1.5">
@@ -1033,7 +1033,7 @@ export function FundPartnersDashboard({
                   id="tx-mode"
                   value={txMode}
                   onChange={(e) => setTxMode(e.target.value as CapitalEntryMode)}
-                  className="min-h-[44px] w-full rounded-md border border-input bg-background px-3 text-sm"
+                  className="min-h-11 w-full rounded-md border border-input bg-background px-3 text-sm"
                 >
                   <option value="CASH">Cash</option>
                   <option value="UPI">UPI</option>
@@ -1050,7 +1050,7 @@ export function FundPartnersDashboard({
                 value={txDate}
                 onChange={(e) => setTxDate(e.target.value)}
                 required
-                className="min-h-[44px]"
+                className="min-h-11"
               />
             </div>
 
@@ -1062,7 +1062,7 @@ export function FundPartnersDashboard({
                 onChange={(e) => setTxNote(e.target.value)}
                 placeholder="Reference or remarks"
                 maxLength={300}
-                className="min-h-[44px]"
+                className="min-h-11"
               />
             </div>
 
@@ -1071,14 +1071,14 @@ export function FundPartnersDashboard({
                 type="button"
                 variant="outline"
                 onClick={() => setTxModalOpen(false)}
-                className="min-h-[44px]"
+                className="min-h-11"
               >
                 Cancel
               </Button>
               <Button
                 type="submit"
                 disabled={savingTx}
-                className="min-h-[44px] bg-[#235347] text-white hover:bg-[#163832]"
+                className="min-h-11 bg-[#235347] text-white hover:bg-[#163832]"
               >
                 {savingTx ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
                 Save Entry
@@ -1098,7 +1098,7 @@ export function FundPartnersDashboard({
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={deletingTx} className="min-h-[44px]">
+            <AlertDialogCancel disabled={deletingTx} className="min-h-11">
               Keep Entry
             </AlertDialogCancel>
             <AlertDialogAction
@@ -1107,7 +1107,7 @@ export function FundPartnersDashboard({
                 e.preventDefault();
                 void handleDeleteTransaction();
               }}
-              className="min-h-[44px] bg-rose-600 text-white hover:bg-rose-700"
+              className="min-h-11 bg-rose-600 text-white hover:bg-rose-700"
             >
               {deletingTx ? "Deleting…" : "Delete Entry"}
             </AlertDialogAction>

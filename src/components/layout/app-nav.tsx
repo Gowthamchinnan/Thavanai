@@ -19,7 +19,6 @@ import {
   TriangleAlert,
   Users,
   Wallet,
-  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogTitle } from "@/components/ui/dialog";
@@ -230,8 +229,8 @@ export function AppNav({
       {/* Collapsible Forest Emerald Fluid-Tab Desktop Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden flex-col bg-gradient-to-b from-[#235347] via-[#163832] to-[#051F20] text-[#DAF1DE] shadow-[inset_-1px_0_0_rgba(218,241,222,0.12)] transition-[width] duration-200 ease-out md:flex",
-          collapsed ? "w-[72px]" : "w-60",
+          "fixed inset-y-0 left-0 z-30 hidden flex-col bg-linear-to-b from-[#235347] via-[#163832] to-[#051F20] text-[#DAF1DE] shadow-[inset_-1px_0_0_rgba(218,241,222,0.12)] transition-[width] duration-200 ease-out md:flex",
+          collapsed ? "w-18" : "w-60",
         )}
       >
         <div
@@ -330,8 +329,8 @@ export function AppNav({
       {/* Main Column (Top Header + Page Content) */}
       <div
         className={cn(
-          "min-h-screen transition-[padding-left] duration-200 ease-out",
-          collapsed ? "md:pl-[72px]" : "md:pl-60",
+          "min-h-screen min-w-0 overflow-x-hidden transition-[padding-left] duration-200 ease-out",
+          collapsed ? "md:pl-18" : "md:pl-60",
         )}
       >
         <header className="sticky top-0 z-20 border-b border-[#8EB69B]/35 bg-[#F6FBF7]/90 backdrop-blur-md dark:border-[#163832] dark:bg-[#051F20]/90">
@@ -423,19 +422,16 @@ export function AppNav({
       <Dialog open={menuOpen} onOpenChange={setMenuOpen}>
         <DialogContent className="max-w-sm p-0 sm:max-w-sm">
           <DialogTitle className="sr-only">Navigation</DialogTitle>
-          <div className="flex items-center justify-between border-b border-border px-4 py-3">
-            <div className="flex items-center gap-2.5">
+          <div className="flex items-center justify-between border-b border-border py-3 pl-4 pr-14">
+            <div className="flex min-w-0 items-center gap-2.5">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F6FBF7] p-0.5 ring-1 ring-[#8EB69B]/30">
                 <BrandLogo src={logoUrl} size="sm" className="h-7 w-7 rounded-md" alt={`${businessName} logo`} />
               </div>
-              <div>
-                <p className="text-sm font-semibold">{businessName}</p>
-                <p className="text-[11px] text-muted-foreground">ThaiNova Technologies</p>
+              <div className="min-w-0">
+                <p className="truncate text-sm font-semibold">{businessName}</p>
+                <p className="truncate text-[11px] text-muted-foreground">ThaiNova Technologies</p>
               </div>
             </div>
-            <Button variant="ghost" size="icon" onClick={() => setMenuOpen(false)} aria-label="Close navigation">
-              <X className="h-4 w-4" />
-            </Button>
           </div>
           <div className="max-h-[70vh] overflow-y-auto">
             <DrawerLinks enableFundPartners={enableFundPartners} onNavigate={() => setMenuOpen(false)} />

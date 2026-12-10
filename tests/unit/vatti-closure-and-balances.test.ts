@@ -413,7 +413,7 @@ describe("Vatti / Run Vati closure fix, 4-week advance allocation, and listLoans
 
   it("supports Daily Run Vati 30-day advance interest, closure, and void reopening with +1 day schedules", async () => {
     const today = getIndiaTodayISO();
-    const startIso = addDaysISO(today, -2);
+    const startIso = addDaysISO(today, -1);
     state.loan.frequency = "DAILY";
     state.loan.nominalAmount = "100000.00";
     state.loan.totalRepayment = "100000.00";
@@ -425,7 +425,7 @@ describe("Vatti / Run Vati closure fix, 4-week advance allocation, and listLoans
 
     state.periods = [1, 2, 3, 4].map((seq) => {
       const fromIso = addDaysISO(startIso, seq - 1);
-      const dueIso = addDaysISO(startIso, seq);
+      const dueIso = fromIso;
       return {
         id: `ip_d_${seq}`,
         loanId: state.loan.id,
@@ -482,8 +482,8 @@ describe("Vatti / Run Vati closure fix, 4-week advance allocation, and listLoans
     expect(voidRes.ok).toBe(true);
     expect(state.loan.status).toBe("ACTIVE");
     expect(state.periods.map((p) => p.sequence)).toEqual([1, 2, 3, 4]);
-    expect(state.periods[2]?.dueDate.toISOString().slice(0, 10)).toBe(addDaysISO(startIso, 3));
-    expect(state.periods[3]?.dueDate.toISOString().slice(0, 10)).toBe(addDaysISO(startIso, 4));
+    expect(state.periods[2]?.dueDate.toISOString().slice(0, 10)).toBe(addDaysISO(startIso, 2));
+    expect(state.periods[3]?.dueDate.toISOString().slice(0, 10)).toBe(addDaysISO(startIso, 3));
   });
 
   it("recalculates future Daily Run Vati interest on REDUCING_BALANCE after partial principal payment", async () => {

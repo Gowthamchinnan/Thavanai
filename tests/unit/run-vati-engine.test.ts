@@ -219,3 +219,68 @@ describe("Run Vati blank / non-numeric boundary guards", () => {
     expect(result.errors[0]).toMatch(/greater than zero/i);
   });
 });
+
+describe("Run Vati start-date inclusive periods (same-day accrual)", () => {
+  const start = "2026-12-01";
+
+  it("Daily (1 Day): Period 1 covers startDate to startDate (2026-12-01 -> 2026-12-01), Period 2 is 2026-12-02", () => {
+    const res = buildWeeklyInterestSchedule({
+      startDate: start,
+      principal: "100000",
+      rate: "0.3",
+      frequency: "DAILY",
+      periodCount: 10,
+      perDayRate: true,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.rows[0]).toMatchObject({ sequence: 1, fromDate: "2026-12-01", dueDate: "2026-12-01", scheduledAmount: "300.00" });
+    expect(res.rows[1]).toMatchObject({ sequence: 2, fromDate: "2026-12-02", dueDate: "2026-12-02", scheduledAmount: "300.00" });
+    expect(res.rows[9]).toMatchObject({ sequence: 10, fromDate: "2026-12-10", dueDate: "2026-12-10", scheduledAmount: "300.00" });
+    // Backdated loan created on 2026-12-10 accrues all 10 inclusive days (Dec 1..Dec 10)
+    const accruedUpToDec10 = res.rows.filter((row) => row.dueDate <= "2026-12-10");
+    expect(accruedUpToDec10).toHaveLength(10);
+  });
+
+  it("Weekly (7 Days): Period 1 covers 2026-12-01 to 2026-12-07 and Period 2 covers 2026-12-08 to 2026-12-14", () => {
+    const res = buildWeeklyInterestSchedule({
+      startDate: start,
+      principal: "100000",
+      rate: "0.3",
+      frequency: "WEEKLY",
+      collectionDay: null,
+      periodCount: 4,
+      perDayRate: true,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.rows[0]).toMatchObject({ sequence: 1, fromDate: "2026-12-01", dueDate: "2026-12-07", scheduledAmount: "2100.00" });
+    expect(res.rows[1]).toMatchObject({ sequence: 2, fromDate: "2026-12-08", dueDate: "2026-12-14", scheduledAmount: "2100.00" });
+
+    // Even when collectionDay is pinned to the same weekday as startDate (Tuesday = 2), Period 1 stays 7 days inclusive
+    const sameWeekday = buildWeeklyInterestSchedule({
+      startDate: start,
+      principal: "100000",
+      rate: "2",
+      frequency: "WEEKLY",
+      collectionDay: 2,
+      periodCount: 2,
+    });
+    expect(sameWeekday.ok).toBe(true);
+    expect(sameWeekday.rows[0]).toMatchObject({ fromDate: "2026-12-01", dueDate: "2026-12-07" });
+    expect(sameWeekday.rows[1]).toMatchObject({ fromDate: "2026-12-08", dueDate: "2026-12-14" });
+  });
+
+  it("Monthly (30 Days): Period 1 covers 2026-12-01 to 2026-12-30 (dueDate = 2026-12-30) when unpinned", () => {
+    const res = buildWeeklyInterestSchedule({
+      startDate: start,
+      principal: "100000",
+      rate: "0.3",
+      frequency: "MONTHLY",
+      collectionDay: null,
+      periodCount: 3,
+      perDayRate: true,
+    });
+    expect(res.ok).toBe(true);
+    expect(res.rows[0]).toMatchObject({ sequence: 1, fromDate: "2026-12-01", dueDate: "2026-12-30", scheduledAmount: "9000.00" });
+    expect(res.rows[1]).toMatchObject({ sequence: 2, fromDate: "2026-12-31", dueDate: "2027-01-29", scheduledAmount: "9000.00" });
+  });
+});

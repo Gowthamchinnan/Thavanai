@@ -103,7 +103,7 @@ export function LoanCreateDialog({
           </Button>
         </DialogTrigger>
       )}
-      <DialogContent className="max-h-[92vh] overflow-y-auto sm:max-w-4xl">
+      <DialogContent className="w-[calc(100vw-1.5rem)] max-w-lg max-h-[90dvh] overflow-y-auto sm:max-w-4xl">
         <DialogHeader>
           <DialogTitle>Create Loan</DialogTitle>
           <DialogDescription>

@@ -28,7 +28,7 @@ export default async function FundPartnersPage() {
             <p className="text-xs text-muted-foreground">
               This module is currently turned off for your business workspace. Contact your Platform Administrator to enable Fund &amp; Partners.
             </p>
-            <Button asChild className="mt-2 min-h-[44px] bg-[#235347] text-white hover:bg-[#163832]">
+            <Button asChild className="mt-2 min-h-11 bg-[#235347] text-white hover:bg-[#163832]">
               <Link href="/dashboard">
                 <ArrowLeft className="h-4 w-4" /> Back to Dashboard
               </Link>

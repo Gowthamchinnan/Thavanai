@@ -180,7 +180,7 @@ describe("Weekly Run Vati calculation engine", () => {
     expect(finalRemainingPrincipal.lte(0)).toBe(true);
   });
 
-  it("builds weekly schedule with 7-day increments", () => {
+  it("builds weekly schedule with start-date inclusive 7-day increments", () => {
     const res = buildWeeklyInterestSchedule({
       startDate: "2026-01-01",
       principal: "30000",
@@ -192,14 +192,14 @@ describe("Weekly Run Vati calculation engine", () => {
     expect(res.rows.length).toBe(4);
     expect(res.rows[0].sequence).toBe(1);
     expect(res.rows[0].fromDate).toBe("2026-01-01");
-    expect(res.rows[0].dueDate).toBe("2026-01-08");
+    expect(res.rows[0].dueDate).toBe("2026-01-07");
     expect(res.rows[0].scheduledAmount).toBe("600.00");
     expect(res.rows[1].sequence).toBe(2);
     expect(res.rows[1].fromDate).toBe("2026-01-08");
-    expect(res.rows[1].dueDate).toBe("2026-01-15");
+    expect(res.rows[1].dueDate).toBe("2026-01-14");
   });
 
-  it("builds Daily Run Vati schedule with 90 periods by default and +1 day increments", () => {
+  it("builds Daily Run Vati schedule with 90 periods starting on startDate inclusive", () => {
     // ₹1,00,000 at 0.5% daily = ₹500.00 / day
     expect(calculateWeeklyInterest({ principal: "100000", rate: "0.5" })).toBe("500.00");
 
@@ -215,11 +215,11 @@ describe("Weekly Run Vati calculation engine", () => {
     expect(res.rows.length).toBe(90);
     expect(res.rows[0].sequence).toBe(1);
     expect(res.rows[0].fromDate).toBe("2026-01-01");
-    expect(res.rows[0].dueDate).toBe("2026-01-02");
+    expect(res.rows[0].dueDate).toBe("2026-01-01");
     expect(res.rows[0].scheduledAmount).toBe("500.00");
     expect(res.rows[1].fromDate).toBe("2026-01-02");
-    expect(res.rows[1].dueDate).toBe("2026-01-03");
-    expect(res.rows[89].dueDate).toBe("2026-04-01");
+    expect(res.rows[1].dueDate).toBe("2026-01-02");
+    expect(res.rows[89].dueDate).toBe("2026-03-31");
   });
 
   it("builds Monthly Run Vati schedule with 12 periods by default and collectionDay support", () => {
