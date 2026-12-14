@@ -565,6 +565,7 @@ export const updateClientFeaturesSchema = z
     enableMonthlyVatti: z.boolean(),
     enableWeeklyRunVati: z.boolean(),
     enableCapitalLedger: z.boolean().optional(),
+    tamilHelperLabels: z.boolean().optional(),
   })
   .refine(
     (v) => v.enableThavanai || v.enableMonthlyVatti || v.enableWeeklyRunVati,
@@ -602,6 +603,15 @@ export const changePlatformPasswordSchema = z
     path: ["newPassword"],
     message: "New password must differ from current password",
   });
+
+export const resetClientUserPasswordSchema = z.object({
+  clientId: z.string().trim().min(1, "Client ID is required").max(100),
+  userId: z.string().trim().min(1, "User ID is required").max(100),
+  newPassword: z
+    .string()
+    .min(8, "Password must be at least 8 characters")
+    .max(200, "Maximum 200 characters"),
+});
 
 export const createFundPartnerSchema = z.object({
   name: sanitizedRequiredText(2, "Partner name is required", 80),

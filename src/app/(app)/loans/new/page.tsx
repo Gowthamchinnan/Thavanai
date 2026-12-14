@@ -3,7 +3,11 @@ import Link from "next/link";
 import { ArrowLeft, UserPlus } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listActiveCustomerOptions } from "@/lib/services/customers";
-import { getActiveLoanCategoryPermissions, isRunVatiFlexibleDaysEnabled } from "@/lib/services/feature-guard";
+import {
+  getActiveLoanCategoryPermissions,
+  isRunVatiFlexibleDaysEnabled,
+  isTamilHelperLabelsEnabled,
+} from "@/lib/services/feature-guard";
 import { getIndiaTodayISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
@@ -20,10 +24,11 @@ export default async function NewLoanPage({
 }) {
   await requireAdmin();
   const sp = await searchParams;
-  const [customers, permissions, runVatiFlexibleDays] = await Promise.all([
+  const [customers, permissions, runVatiFlexibleDays, tamilHelperLabels] = await Promise.all([
     listActiveCustomerOptions(),
     getActiveLoanCategoryPermissions(),
     isRunVatiFlexibleDaysEnabled(),
+    isTamilHelperLabelsEnabled(),
   ]);
   const today = getIndiaTodayISO();
   const preselected = sp.customerId && customers.some((c) => c.id === sp.customerId) ? sp.customerId : undefined;
@@ -72,6 +77,7 @@ export default async function NewLoanPage({
           initialCategory={initialCategory}
           permissions={permissions}
           runVatiFlexibleDays={runVatiFlexibleDays}
+          tamilHelperLabels={tamilHelperLabels}
         />
       )}
     </div>

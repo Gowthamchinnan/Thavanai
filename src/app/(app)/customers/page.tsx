@@ -3,7 +3,8 @@ import Link from "next/link";
 import { Search, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listCustomers } from "@/lib/services/customers";
-import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
+import { getActiveLoanCategoryPermissions, isRunVatiFlexibleDaysEnabled, isTamilHelperLabelsEnabled } from "@/lib/services/feature-guard";
+import { getIndiaTodayISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { Button } from "@/components/ui/button";
@@ -23,13 +24,16 @@ export default async function CustomersPage({
   await requireAdmin();
   const sp = await searchParams;
   const status = sp.status === "archived" || sp.status === "all" ? sp.status : "active";
-  const [result, permissions] = await Promise.all([
+  const today = getIndiaTodayISO();
+  const [result, permissions, runVatiFlexibleDays, tamilHelperLabels] = await Promise.all([
     listCustomers({
       q: sp.q,
       status,
       page: Number(sp.page ?? 1) || 1,
     }),
     getActiveLoanCategoryPermissions(),
+    isRunVatiFlexibleDaysEnabled(),
+    isTamilHelperLabelsEnabled(),
   ]);
   const hasFilters = Boolean(sp.q || (sp.status && sp.status !== "active"));
 
@@ -38,7 +42,14 @@ export default async function CustomersPage({
       <PageHeader
         title="Customers"
         description="Manage customers and view their loan details."
-        actions={<CustomerCreateDialog permissions={permissions} />}
+        actions={
+          <CustomerCreateDialog
+            permissions={permissions}
+            runVatiFlexibleDays={runVatiFlexibleDays}
+            tamilHelperLabels={tamilHelperLabels}
+            today={today}
+          />
+        }
       />
 
       <form

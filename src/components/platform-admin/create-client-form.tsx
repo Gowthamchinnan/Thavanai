@@ -14,6 +14,10 @@ import { Input, Textarea } from "@/components/ui/input";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { FormField } from "@/components/forms/form-field";
 import {
+  OnboardingCredentialsDialog,
+  type OnboardingCredentialsData,
+} from "@/components/platform-admin/whatsapp-onboarding-card";
+import {
   AlertDialog,
   AlertDialogAction,
   AlertDialogCancel,
@@ -40,6 +44,10 @@ export function CreateClientForm() {
   const [showPassword, setShowPassword] = React.useState(false);
   const [showDbUrl, setShowDbUrl] = React.useState(false);
   const [pendingConfirmValues, setPendingConfirmValues] = React.useState<FormValues | null>(null);
+  const [createdCredentials, setCreatedCredentials] = React.useState<{
+    clientId?: string;
+    data: OnboardingCredentialsData;
+  } | null>(null);
   const [submitting, setSubmitting] = React.useState(false);
   const [logoPreview, setLogoPreview] = React.useState<string>("");
   const [idempotencyKey] = React.useState(() => crypto.randomUUID());
@@ -85,11 +93,23 @@ export function CreateClientForm() {
         return;
       }
       toast.success(result.message ?? "Client onboarded successfully.");
-      if (result.id) {
-        router.push(`/platform-admin/clients/${result.id}`);
-      } else {
-        router.push("/platform-admin/clients");
-      }
+      const loginUrl = typeof window !== "undefined" ? `${window.location.origin}/login` : "/login";
+      setCreatedCredentials({
+        clientId: result.id,
+        data: {
+          clientName: values.businessName.trim(),
+          phone: values.supportPhone?.trim() || null,
+          loginUrl,
+          userId: values.ownerEmail.trim().toLowerCase(),
+          password: values.ownerPassword,
+          enabledFeatures: {
+            thavanai: values.enableThavanai,
+            vatti: values.enableMonthlyVatti,
+            runVati: values.enableWeeklyRunVati,
+            fundPartners: false,
+          },
+        },
+      });
       router.refresh();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Could not create client.");
@@ -352,6 +372,21 @@ export function CreateClientForm() {
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
+
+      <OnboardingCredentialsDialog
+        open={createdCredentials !== null}
+        credentials={createdCredentials?.data ?? null}
+        onDone={() => {
+          const targetId = createdCredentials?.clientId;
+          setCreatedCredentials(null);
+          if (targetId) {
+            router.push(`/platform-admin/clients/${targetId}`);
+          } else {
+            router.push("/platform-admin/clients");
+          }
+          router.refresh();
+        }}
+      />
     </>
   );
 }

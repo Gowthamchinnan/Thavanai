@@ -24,7 +24,9 @@ import {
 } from "@/lib/constants";
 import { calculateWeeklyInterest, computeRunVatiDayBreakdown, isRunVatiPerDayPeriod, runVatiPeriodDays } from "@/lib/run-vati-engine";
 import { installmentOutstanding } from "@/lib/installments";
-import { isRunVatiFlexibleDaysEnabled } from "@/lib/services/feature-guard";
+import { isRunVatiFlexibleDaysEnabled, isTamilHelperLabelsEnabled } from "@/lib/services/feature-guard";
+import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
+import { getTamilCategoryLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
 import { buildPaymentWhatsAppMessage, buildStatementWhatsAppMessage } from "@/lib/whatsapp";
 import { PageHeader } from "@/components/shared/page-header";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
@@ -50,7 +52,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const detail = await getLoanDetail(id);
   if (!detail) notFound();
-  const settings = await getSettings();
+  const [settings, tamilHelperLabels] = await Promise.all([getSettings(), isTamilHelperLabelsEnabled()]);
   const { loan, customer, stats, installments, interestPeriods, payments } = detail;
 
   const isThavanai = loan.category === "THAVANAI";
@@ -207,6 +209,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 weeklyScheduledInterest={runVatiPerPeriodInterest}
                 interestRate={loan.interestRate?.toString() ?? null}
                 runVatiPerDayRate={runVatiPerDayRate}
+                tamilHelperLabels={tamilHelperLabels}
                 nowInput={indiaDateTimeInputNow()}
                 loanStatus={loan.status}
               />
@@ -232,6 +235,9 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
       {/* Compact Identity & Status Strip */}
       <div className="flex flex-wrap items-center gap-2">
         <LoanCategoryBadge category={loan.category} />
+        {tamilHelperLabels ? (
+          <span className="text-xs text-muted-foreground">{getTamilCategoryLabel(loan.category)}</span>
+        ) : null}
         <LoanStatusBadge status={loan.status} />
         <Badge variant="outline">
           <User className="mr-1 h-3 w-3" />
@@ -256,11 +262,16 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:gap-x-5">
             <div>
               <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Original loan amount</p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.loanAmount} />
               <div className="mt-0.5"><CurrencyDisplay amount={loan.nominalAmount} size="md" /></div>
             </div>
             {Number(loan.deductionAmount) > 0 ? (
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Deduction / Net given</p>
+                <TamilSubLabel
+                  show={tamilHelperLabels}
+                  text={`${TAMIL_HELPER_LABELS.deduction} · ${TAMIL_HELPER_LABELS.netDisbursed}`}
+                />
                 <p className="num mt-0.5 font-medium">
                   {formatINR(loan.deductionAmount)} · <CurrencyDisplay amount={loan.netDisbursed} size="sm" />
                 </p>
@@ -268,6 +279,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
             ) : (
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cash disbursed</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.netDisbursed} />
                 <div className="mt-0.5"><CurrencyDisplay amount={loan.netDisbursed} size="md" /></div>
               </div>
             )}
@@ -293,6 +305,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
               <>
                 <div>
                   <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interest rate</p>
+                  <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interest} />
                   <p className="num mt-0.5 font-semibold">
                     {loan.interestRate?.toString()}%{" "}
                     {isMonthlyVatti ? "/ month" : runVatiPerDayRate ? "/ day" : runVatiRateUnit}
@@ -362,6 +375,14 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
                   {isThavanai ? "Total to collect" : "Principal + Accrued"}
                 </p>
+                <TamilSubLabel
+                  show={tamilHelperLabels}
+                  text={
+                    isThavanai
+                      ? TAMIL_HELPER_LABELS.loanAmount
+                      : `${TAMIL_HELPER_LABELS.principal} + ${TAMIL_HELPER_LABELS.interest}`
+                  }
+                />
                 <div className="mt-1">
                   <CurrencyDisplay
                     amount={isThavanai ? loan.totalRepayment : Number(loan.nominalAmount) + Number(stats.interestAccrued)}
@@ -371,6 +392,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
               </div>
               <div className="rounded-lg border border-border border-l-[3px] border-l-[#235347] bg-[#DAF1DE]/65 p-3 dark:border-l-[#8EB69B] dark:bg-[#163832]">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Total collected</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
                 <div className="mt-1">
                   <CurrencyDisplay amount={stats.collected} tone="emerald" size="md" />
                 </div>
@@ -382,6 +404,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
               </div>
               <div className="col-span-2 rounded-lg border border-border border-l-[3px] border-l-amber-600 bg-amber-50/70 p-3 dark:bg-amber-950/30 sm:col-span-1">
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Remaining balance</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
                 <div className="mt-1">
                   <CurrencyDisplay amount={stats.outstanding} tone="gold" size="lg" />
                 </div>
@@ -408,6 +431,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Overdue amount</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.overdue} />
                 <div className="mt-0.5">
                   <CurrencyDisplay
                     amount={stats.overdueAmount}

@@ -37,6 +37,8 @@ export interface LoanCreateDialogProps {
   initialCategory?: "THAVANAI" | "MONTHLY_VATTI" | "WEEKLY_RUN_VATI";
   permissions?: LoanCategoryPermissions;
   runVatiFlexibleDays?: boolean;
+  tamilHelperLabels?: boolean;
+  hideTrigger?: boolean;
   trigger?: React.ReactNode;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -50,6 +52,8 @@ export function LoanCreateDialog({
   initialCategory = "THAVANAI",
   permissions = { enableThavanai: true, enableMonthlyVatti: true, enableWeeklyRunVati: true },
   runVatiFlexibleDays = false,
+  tamilHelperLabels = false,
+  hideTrigger = false,
   trigger,
   open: controlledOpen,
   onOpenChange: controlledOnOpenChange,
@@ -94,7 +98,7 @@ export function LoanCreateDialog({
 
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      {trigger ? (
+      {hideTrigger ? null : trigger ? (
         <DialogTrigger asChild>{trigger}</DialogTrigger>
       ) : (
         <DialogTrigger asChild>
@@ -119,6 +123,7 @@ export function LoanCreateDialog({
               initialCategory={effectiveInitialCategory}
               permissions={permissions}
               runVatiFlexibleDays={runVatiFlexibleDays}
+              tamilHelperLabels={tamilHelperLabels}
               isDialog={true}
               onSuccess={handleSuccess}
               onCancel={() => setOpen(false)}

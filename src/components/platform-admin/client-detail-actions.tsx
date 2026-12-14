@@ -243,6 +243,10 @@ export function ClientFeaturesForm({
         <input type="checkbox" {...register("enableCapitalLedger")} className="h-4 w-4 rounded border-border" />
         <span>Enable Fund &amp; Partners</span>
       </label>
+      <label className="flex items-center gap-2.5 text-sm">
+        <input type="checkbox" {...register("tamilHelperLabels")} className="h-4 w-4 rounded border-border" />
+        <span>Spoken Tamil Helper Labels (தமிழ் துணை வார்த்தைகள்)</span>
+      </label>
       <p className="text-xs text-muted-foreground">
         Disabling a loan category blocks new loan creation for that category while keeping existing collections, receipts, and reports intact. Fund &amp; Partners controls the partner equity, capital cashbook, and profit-split ledger.
       </p>

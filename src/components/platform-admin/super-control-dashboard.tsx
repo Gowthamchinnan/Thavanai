@@ -31,6 +31,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ClientUsersResetSection } from "@/components/platform-admin/client-users-reset-section";
 import { formatDateTimeIndia } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type {
@@ -795,6 +796,7 @@ function ManageControlsSheet({
   const [enableWeeklyRunVati, setEnableWeeklyRunVati] = React.useState(client.enableWeeklyRunVati);
   const [enableCapitalLedger, setEnableCapitalLedger] = React.useState(client.controls.enableCapitalLedger);
   const [runVatiFlexibleDays, setRunVatiFlexibleDays] = React.useState(client.controls.runVatiFlexibleDays);
+  const [tamilHelperLabels, setTamilHelperLabels] = React.useState(Boolean(client.controls.tamilHelperLabels));
   const [runVatiFreqs, setRunVatiFreqs] = React.useState<RunVatiFrequency[]>(
     client.controls.allowedRunVatiFrequencies,
   );
@@ -901,6 +903,7 @@ function ManageControlsSheet({
         enableWeeklyRunVati,
         enableCapitalLedger,
         runVatiFlexibleDays,
+        tamilHelperLabels,
         allowedRunVatiFrequencies: runVatiFreqs,
         defaultInterestRate: defaultInterest,
         quickFillAmounts: chips,
@@ -1021,6 +1024,25 @@ function ManageControlsSheet({
               </p>
             </div>
 
+            {/* Tenant Users & Password Reset (Super-Admin Only) */}
+            <div className="space-y-3 rounded-2xl border border-border p-3.5">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#235347] dark:text-[#8EB69B]">
+                <KeyRound className="h-3.5 w-3.5" /> Tenant Users &amp; Password Reset
+              </p>
+              <ClientUsersResetSection
+                key={client.id}
+                clientId={client.id}
+                clientName={client.name}
+                enabledFeatures={{
+                  thavanai: enableThavanai,
+                  vatti: enableMonthlyVatti,
+                  runVati: enableWeeklyRunVati,
+                  fundPartners: enableCapitalLedger,
+                }}
+                loadOnMount
+              />
+            </div>
+
             {/* Section 1: Access & Billing Locks */}
             <div className="space-y-3 rounded-2xl border border-border p-3.5">
               <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#235347] dark:text-[#8EB69B]">
@@ -1135,6 +1157,12 @@ function ManageControlsSheet({
                   onChange={setRunVatiFlexibleDays}
                   label="Run Vati Per-Day Rate &amp; Partial Days Tracking"
                   description="Expose a daily interest rate preview, collection frequency, and paid/pending day tracking for Run Vati loans."
+                />
+                <ToggleButton
+                  checked={tamilHelperLabels}
+                  onChange={setTamilHelperLabels}
+                  label="Spoken Tamil Helper Labels (தமிழ் துணை வார்த்தைகள்)"
+                  description="Display everyday spoken Tamil sub-labels beneath key English fields, summaries, and tracking views."
                 />
               </div>
 

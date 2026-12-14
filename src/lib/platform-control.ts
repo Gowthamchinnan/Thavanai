@@ -29,6 +29,8 @@ export interface ClientControlConfig {
   enableCapitalLedger: boolean;
   /** Admin gate: expose per-day Run Vati rate + paid/pending day tracking. */
   runVatiFlexibleDays: boolean;
+  /** Admin gate: display everyday spoken Tamil sub-labels beneath English UI terms. */
+  tamilHelperLabels: boolean;
   allowedRunVatiFrequencies: RunVatiFrequency[];
   defaultInterestRate: string;
   quickFillAmounts: number[];
@@ -108,6 +110,7 @@ export const DEFAULT_CLIENT_CONTROL: ClientControlConfig = {
   enableWeeklyRunVati: true,
   enableCapitalLedger: false,
   runVatiFlexibleDays: false,
+  tamilHelperLabels: false,
   allowedRunVatiFrequencies: ["DAILY", "WEEKLY", "MONTHLY"],
   defaultInterestRate: "2.00",
   quickFillAmounts: [10000, 20000, 30000],

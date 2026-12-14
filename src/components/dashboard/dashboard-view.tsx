@@ -15,14 +15,18 @@ import { DEFAULT_LOAN_CATEGORY_PERMISSIONS, type LoanCategoryPermissions } from 
 import { formatINR, percent } from "@/lib/money";
 import { Button } from "@/components/ui/button";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
+import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
+import { getTamilCategoryLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
 import { LOAN_CATEGORY_LABELS, LOAN_CATEGORY_TONES, PAYMENT_MODE_LABELS } from "@/lib/constants";
 
 export function DashboardView({
   data,
   permissions = DEFAULT_LOAN_CATEGORY_PERMISSIONS,
+  tamilHelperLabels = false,
 }: {
   data: DashboardData;
   permissions?: LoanCategoryPermissions;
+  tamilHelperLabels?: boolean;
 }) {
   const { overall, thavanai, monthlyVatti, runVati, dueToday, recentPayments, netProfit } = data;
   const hasOverdue = Number(overall.overdueAmount) > 0;
@@ -50,9 +54,12 @@ export function DashboardView({
           className="card-surface group flex flex-col justify-between border-l-[3px] border-l-[#051F20] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:border-l-[#DAF1DE] dark:hover:border-[#235347] sm:p-4"
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-              Total Disbursed
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Total Disbursed
+              </span>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.netDisbursed} />
+            </div>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE]/70 text-[#051F20] dark:bg-[#163832] dark:text-[#DAF1DE]">
               <Landmark className="h-4 w-4" />
             </span>
@@ -63,6 +70,11 @@ export function DashboardView({
           <div className="mt-2.5 border-t border-[#D3E6D8]/60 pt-2 text-[11px] text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B]">
             <span className="num font-semibold text-[#051F20] dark:text-[#DAF1DE]">{overall.activeLoans}</span> active ·{" "}
             <span className="num font-semibold text-[#051F20] dark:text-[#DAF1DE]">{overall.totalCustomers}</span> customers
+            {tamilHelperLabels ? (
+              <span className="mt-0.5 block text-[11px] text-muted-foreground break-words">
+                {TAMIL_HELPER_LABELS.loans} · {TAMIL_HELPER_LABELS.customers}
+              </span>
+            ) : null}
           </div>
         </Link>
 
@@ -72,9 +84,12 @@ export function DashboardView({
           className="card-surface group flex flex-col justify-between border-l-[3px] border-l-[#235347] p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:border-l-[#8EB69B] dark:hover:border-[#235347] sm:p-4"
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-              Total Collected
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Total Collected
+              </span>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
+            </div>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]">
               <ReceiptIndianRupee className="h-4 w-4" />
             </span>
@@ -105,9 +120,12 @@ export function DashboardView({
           className="card-surface group flex flex-col justify-between border-l-[3px] border-l-amber-600 p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347] sm:p-4"
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-              Pending Balance
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Pending Balance
+              </span>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
+            </div>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
               <Hourglass className="h-4 w-4" />
             </span>
@@ -132,9 +150,12 @@ export function DashboardView({
           className="card-surface group flex flex-col justify-between border-l-[3px] border-l-rose-700 p-3.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347] sm:p-4"
         >
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-              Overdue Amount
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Overdue Amount
+              </span>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.overdue} />
+            </div>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400">
               <TriangleAlert className="h-4 w-4" />
             </span>
@@ -183,7 +204,9 @@ export function DashboardView({
                   </span>
                   <div>
                     <p className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Thavanai</p>
-                    <p className="text-[11px] text-[#4A6B5D] dark:text-[#8EB69B]">Installments</p>
+                    <p className="text-[11px] text-[#4A6B5D] dark:text-[#8EB69B]">
+                      Installments{tamilHelperLabels ? ` · ${TAMIL_HELPER_LABELS.thavanai}` : ""}
+                    </p>
                   </div>
                 </div>
                 <span className="num rounded-full border border-[#8EB69B]/60 bg-[#DAF1DE] px-2.5 py-0.5 text-[11px] font-semibold text-[#235347] dark:border-[#235347] dark:bg-[#163832] dark:text-[#DAF1DE]">
@@ -223,7 +246,9 @@ export function DashboardView({
                   </span>
                   <div>
                     <p className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Vatti</p>
-                    <p className="text-[11px] text-[#4A6B5D] dark:text-[#8EB69B]">Monthly interest</p>
+                    <p className="text-[11px] text-[#4A6B5D] dark:text-[#8EB69B]">
+                      Monthly interest{tamilHelperLabels ? ` · ${TAMIL_HELPER_LABELS.monthlyVatti}` : ""}
+                    </p>
                   </div>
                 </div>
                 <span className="num rounded-full border border-[#8EB69B]/55 bg-[#EEF7F0] px-2.5 py-0.5 text-[11px] font-semibold text-[#163832] dark:border-[#235347] dark:bg-[#0B2B26] dark:text-[#8EB69B]">
@@ -263,7 +288,9 @@ export function DashboardView({
                   </span>
                   <div>
                     <p className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Run Vati</p>
-                    <p className="text-[11px] text-[#4A6B5D] dark:text-[#8EB69B]">Daily / Weekly / Monthly</p>
+                    <p className="text-[11px] text-[#4A6B5D] dark:text-[#8EB69B]">
+                      Daily / Weekly / Monthly{tamilHelperLabels ? ` · ${TAMIL_HELPER_LABELS.runVati}` : ""}
+                    </p>
                   </div>
                 </div>
                 <span className="num rounded-full border border-[#FDE68A] bg-[#FFFBEB] px-2.5 py-0.5 text-[11px] font-semibold text-[#B45309] dark:border-amber-800/70 dark:bg-amber-950/50 dark:text-amber-400">
@@ -301,7 +328,9 @@ export function DashboardView({
               <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
                 <CalendarClock className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" /> Due Today
               </h2>
-              <p className="text-[11px] text-muted-foreground">Innaiku Kattanum</p>
+              <p className="text-[11px] text-muted-foreground">
+                {tamilHelperLabels ? TAMIL_HELPER_LABELS.dueToday : "Innaiku Kattanum"}
+              </p>
             </div>
             <Button asChild variant="ghost" size="sm" className="shrink-0">
               <Link href="/collections/today">
@@ -327,6 +356,7 @@ export function DashboardView({
                         </Link>
                         <span className={`shrink-0 rounded-full border px-1.5 py-0.5 text-[10px] font-medium ${LOAN_CATEGORY_TONES[item.category]}`}>
                           {LOAN_CATEGORY_LABELS[item.category]}
+                          {tamilHelperLabels ? ` · ${getTamilCategoryLabel(item.category)}` : ""}
                         </span>
                       </div>
                       <p className="truncate text-[11px] text-muted-foreground">
@@ -355,7 +385,9 @@ export function DashboardView({
           <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
             <div className="min-w-0">
               <h2 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Recent Collections</h2>
-              <p className="text-[11px] text-muted-foreground">Samibathiya Vasool</p>
+              <p className="text-[11px] text-muted-foreground">
+                {tamilHelperLabels ? TAMIL_HELPER_LABELS.collected : "Samibathiya Vasool"}
+              </p>
             </div>
             <Button asChild variant="ghost" size="sm" className="shrink-0">
               <Link href="/payments">
@@ -402,7 +434,9 @@ export function DashboardView({
               </span>
               <div>
                 <h2 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Net Profit</h2>
-                <p className="text-[11px] text-muted-foreground">Realized earnings</p>
+                <p className="text-[11px] text-muted-foreground">
+                  {tamilHelperLabels ? `Realized earnings · ${TAMIL_HELPER_LABELS.netProfit}` : "Realized earnings"}
+                </p>
               </div>
             </div>
             <p className="num text-xl font-bold tracking-tight text-[#235347] dark:text-[#8EB69B] sm:text-2xl">
@@ -415,6 +449,7 @@ export function DashboardView({
               <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
                 Thavanai
               </p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.thavanai} />
               <p className="num mt-0.5 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
                 {formatINR(netProfit.thavanaiProfit)}
               </p>
@@ -423,6 +458,7 @@ export function DashboardView({
               <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
                 Monthly Vatti
               </p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.monthlyVatti} />
               <p className="num mt-0.5 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
                 {formatINR(netProfit.monthlyVattiProfit)}
               </p>
@@ -431,6 +467,7 @@ export function DashboardView({
               <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
                 Run Vati
               </p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.runVati} />
               <p className="num mt-0.5 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
                 {formatINR(netProfit.runVatiProfit)}
               </p>

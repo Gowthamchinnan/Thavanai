@@ -41,6 +41,18 @@ export async function isRunVatiFlexibleDaysEnabled(): Promise<boolean> {
   return Boolean(control.runVatiFlexibleDays);
 }
 
+/**
+ * Admin-controlled gate for everyday spoken Tamil helper sub-labels.
+ * Disabled (`false`) by default so the default English UI remains unchanged.
+ */
+export async function isTamilHelperLabelsEnabled(): Promise<boolean> {
+  const ctx = await resolveEffectiveDbContext();
+  if (ctx?.isDemo) return false;
+  const scopeId = ctx?.clientId || PRIMARY_VIRTUAL_CLIENT_ID;
+  const control = await getClientControlConfig(scopeId);
+  return Boolean(control.tamilHelperLabels);
+}
+
 export async function getActiveLoanCategoryPermissions(): Promise<LoanCategoryPermissions> {
   const ctx = await resolveEffectiveDbContext();
   if (ctx?.isDemo) {

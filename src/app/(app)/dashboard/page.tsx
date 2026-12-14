@@ -3,7 +3,7 @@ import Link from "next/link";
 import { UserPlus, Wallet, ReceiptIndianRupee } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { getDashboardData } from "@/lib/services/dashboard";
-import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
+import { getActiveLoanCategoryPermissions, isTamilHelperLabelsEnabled } from "@/lib/services/feature-guard";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
@@ -13,7 +13,11 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   await requireAdmin();
-  const [data, permissions] = await Promise.all([getDashboardData(), getActiveLoanCategoryPermissions()]);
+  const [data, permissions, tamilHelperLabels] = await Promise.all([
+    getDashboardData(),
+    getActiveLoanCategoryPermissions(),
+    isTamilHelperLabelsEnabled(),
+  ]);
 
   return (
     <div className="space-y-6">
@@ -41,7 +45,7 @@ export default async function DashboardPage() {
         }
       />
 
-      <DashboardView data={data} permissions={permissions} />
+      <DashboardView data={data} permissions={permissions} tamilHelperLabels={tamilHelperLabels} />
     </div>
   );
 }

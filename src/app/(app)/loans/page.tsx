@@ -4,7 +4,11 @@ import { Hourglass, Landmark, ReceiptIndianRupee, Search, Wallet } from "lucide-
 import { requireAdmin } from "@/lib/auth-guard";
 import { listLoans } from "@/lib/services/loans";
 import { searchCustomers } from "@/lib/services/customers";
-import { getActiveLoanCategoryPermissions, isRunVatiFlexibleDaysEnabled } from "@/lib/services/feature-guard";
+import {
+  getActiveLoanCategoryPermissions,
+  isRunVatiFlexibleDaysEnabled,
+  isTamilHelperLabelsEnabled,
+} from "@/lib/services/feature-guard";
 import { formatINR } from "@/lib/money";
 import { formatDateISO, getIndiaTodayISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
@@ -28,7 +32,7 @@ export default async function LoansPage({
   await requireAdmin();
   const sp = await searchParams;
   const today = getIndiaTodayISO();
-  const [result, customers, permissions, runVatiFlexibleDays] = await Promise.all([
+  const [result, customers, permissions, runVatiFlexibleDays, tamilHelperLabels] = await Promise.all([
     listLoans({
       q: sp.q,
       category: sp.category ?? "ALL",
@@ -39,6 +43,7 @@ export default async function LoansPage({
     searchCustomers("", 200),
     getActiveLoanCategoryPermissions(),
     isRunVatiFlexibleDaysEnabled(),
+    isTamilHelperLabelsEnabled(),
   ]);
 
   const activeLoansCount = result.summary.statusCounts.ACTIVE ?? 0;
@@ -54,7 +59,15 @@ export default async function LoansPage({
       <PageHeader
         title="Loans"
         description="View and manage all customer loans."
-        actions={<LoanCreateDialog customers={customers} today={today} permissions={permissions} runVatiFlexibleDays={runVatiFlexibleDays} />}
+        actions={
+          <LoanCreateDialog
+            customers={customers}
+            today={today}
+            permissions={permissions}
+            runVatiFlexibleDays={runVatiFlexibleDays}
+            tamilHelperLabels={tamilHelperLabels}
+          />
+        }
       />
 
       {/* 4-Card Portfolio Summary */}

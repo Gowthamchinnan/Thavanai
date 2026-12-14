@@ -30,6 +30,7 @@ export interface PaymentDialogProps {
   weeklyScheduledInterest?: string | null;
   interestRate?: string | null;
   runVatiPerDayRate?: boolean;
+  tamilHelperLabels?: boolean;
   nowInput: string;
   loanStatus: string;
 }

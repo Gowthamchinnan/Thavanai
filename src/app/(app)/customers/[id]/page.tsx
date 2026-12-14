@@ -6,7 +6,7 @@ import { ArrowLeft, Pencil, Plus } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { getCustomerDetail } from "@/lib/services/customers";
 import { getCustomerTrackingStatus } from "@/lib/services/tracking";
-import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
+import { getActiveLoanCategoryPermissions, isTamilHelperLabelsEnabled } from "@/lib/services/feature-guard";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { ArchiveCustomerButton } from "@/components/shared/archive-customer-button";
@@ -19,10 +19,11 @@ export const dynamic = "force-dynamic";
 export default async function CustomerDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const admin = await requireAdmin();
   const { id } = await params;
-  const [detail, trackingState, permissions, headerStore] = await Promise.all([
+  const [detail, trackingState, permissions, tamilHelperLabels, headerStore] = await Promise.all([
     getCustomerDetail(id),
     getCustomerTrackingStatus(id),
     getActiveLoanCategoryPermissions(),
+    isTamilHelperLabelsEnabled(),
     headers(),
   ]);
   if (!detail) notFound();
@@ -85,6 +86,7 @@ export default async function CustomerDetailPage({ params }: { params: Promise<{
         payments={payments}
         stats={stats}
         permissions={permissions}
+        tamilHelperLabels={tamilHelperLabels}
       />
     </div>
   );

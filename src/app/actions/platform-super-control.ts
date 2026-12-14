@@ -67,6 +67,7 @@ const modulePresetsSchema = z
     enableWeeklyRunVati: z.boolean(),
     enableCapitalLedger: z.boolean(),
     runVatiFlexibleDays: z.boolean(),
+    tamilHelperLabels: z.boolean().optional(),
     allowedRunVatiFrequencies: z
       .array(z.enum(["DAILY", "WEEKLY", "MONTHLY"]))
       .min(1, "Select at least one Run Vati frequency"),
@@ -425,6 +426,7 @@ export async function updateClientModulePresetsAction(
     enableWeeklyRunVati: boolean;
     enableCapitalLedger: boolean;
     runVatiFlexibleDays: boolean;
+    tamilHelperLabels?: boolean;
     allowedRunVatiFrequencies: RunVatiFrequency[];
     defaultInterestRate: string;
     quickFillAmounts: number[];
@@ -482,6 +484,9 @@ export async function updateClientModulePresetsAction(
         : {}),
       enableCapitalLedger: parsed.data.enableCapitalLedger,
       runVatiFlexibleDays: parsed.data.runVatiFlexibleDays,
+      ...(parsed.data.tamilHelperLabels !== undefined
+        ? { tamilHelperLabels: parsed.data.tamilHelperLabels }
+        : {}),
       allowedRunVatiFrequencies: parsed.data.allowedRunVatiFrequencies,
       defaultInterestRate: Number(parsed.data.defaultInterestRate).toFixed(2),
       quickFillAmounts: parsed.data.quickFillAmounts,
@@ -500,6 +505,10 @@ export async function updateClientModulePresetsAction(
     revalidatePath("/platform-admin");
     revalidatePath("/fund-partners");
     revalidatePath("/dashboard");
+    revalidatePath("/loans");
+    revalidatePath("/loans/new");
+    revalidatePath("/customers");
+    revalidatePath("/customers/new");
     if (!isVirtualPrimary) {
       revalidatePath(`/platform-admin/clients/${clientId}`);
     }

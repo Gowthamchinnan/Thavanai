@@ -15,7 +15,7 @@ import {
   isRunVatiPerDayPeriod,
   runVatiPeriodDays,
 } from "@/lib/run-vati-engine";
-import { getClientControlConfig } from "@/lib/platform-control";
+import { getClientControlConfig, PRIMARY_VIRTUAL_CLIENT_ID } from "@/lib/platform-control";
 import { buildSchedule } from "@/lib/schedule";
 import { outstandingFrom } from "@/lib/services/balances";
 import {
@@ -136,6 +136,7 @@ export interface PublicTrackingData {
   customerName: string;
   businessName?: string | null;
   logoUrl?: string | null;
+  tamilHelperLabels?: boolean;
   loans: PublicTrackedLoan[];
   summary: {
     totalLoans: number;
@@ -596,11 +597,11 @@ export async function getPublicCustomerTracking(
 
     const today = getIndiaTodayISO();
 
-    const runVatiFlexibleDays = dbContext.isDemo
-      ? true
-      : targetClientId
-        ? (await getClientControlConfig(targetClientId)).runVatiFlexibleDays
-        : false;
+    const clientControl = dbContext.isDemo
+      ? null
+      : await getClientControlConfig(targetClientId ?? PRIMARY_VIRTUAL_CLIENT_ID);
+    const runVatiFlexibleDays = dbContext.isDemo ? true : Boolean(clientControl?.runVatiFlexibleDays);
+    const tamilHelperLabels = dbContext.isDemo ? false : Boolean(clientControl?.tamilHelperLabels);
 
     const rawLoans = await prisma.loan.findMany({
       where: {
@@ -857,6 +858,7 @@ export async function getPublicCustomerTracking(
       customerName: link.customer.fullName,
       businessName: clientBrandName ?? appSettings?.businessName ?? null,
       logoUrl: clientLogoUrl,
+      tamilHelperLabels,
       loans,
       summary: {
         totalLoans: loans.length,

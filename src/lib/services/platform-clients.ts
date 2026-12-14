@@ -1,8 +1,19 @@
-import { getControlPrisma } from "@/lib/control-db";
-import { evictClientPrismaPool } from "@/lib/client-db-manager";
+import { PrismaClient } from "@prisma/client";
+import { getControlPrisma, isControlDbConfigured } from "@/lib/control-db";
+import { evictClientPrismaPool, getClientPrisma } from "@/lib/client-db-manager";
+import { decryptClientDatabaseUrl } from "@/lib/crypto/client-credentials";
+import { productionPrisma } from "@/lib/db";
 import { invalidateSettingsCache } from "@/lib/services/settings";
 import { evictPlatformAdminCache } from "@/lib/auth-guard";
 import { hashPassword, verifyPassword } from "@/lib/password";
+import { logServerError } from "@/lib/errors";
+import {
+  getClientControlConfig,
+  getClientHealthSnapshot,
+  PRIMARY_VIRTUAL_CLIENT_ID,
+  recordPlatformAdminActivity,
+  resolvePrimaryDisplayName,
+} from "@/lib/platform-control";
 import type { ValidatedClientLogo } from "@/lib/branding-logo";
 import type { ClientStatus } from "@prisma/control-client";
 
@@ -494,4 +505,229 @@ export async function changePlatformAdminPassword(
   ]);
   evictPlatformAdminCache(platformAdminId);
   return { ok: true };
+}
+
+const DEMO_VIRTUAL_ID = "__demo__";
+
+export interface PlatformClientUserItem {
+  id: string;
+  email: string;
+  name: string;
+  lastLoginAt: string | null;
+  createdAt: string;
+}
+
+export interface PlatformClientUsersResult {
+  users: PlatformClientUserItem[];
+  source: "tenant_db" | "not_provisioned" | "unavailable";
+  message?: string;
+}
+
+type TenantPrismaAccessResult<T> =
+  | { ok: true; data: T }
+  | { ok: false; reason: "demo" | "not_found" | "not_provisioned" | "unavailable"; message: string };
+
+async function withTenantAdminPrisma<T>(
+  clientId: string,
+  fn: (tenantPrisma: PrismaClient, meta: { displayName: string; isPrimary: boolean }) => Promise<T>,
+): Promise<TenantPrismaAccessResult<T>> {
+  if (clientId === DEMO_VIRTUAL_ID) {
+    return {
+      ok: false,
+      reason: "demo",
+      message: "Demo sandbox uses ephemeral sessions and does not have persistent user passwords.",
+    };
+  }
+
+  if (clientId === PRIMARY_VIRTUAL_CLIENT_ID) {
+    const [controls, cachedHealth] = await Promise.all([
+      getClientControlConfig(PRIMARY_VIRTUAL_CLIENT_ID),
+      getClientHealthSnapshot(PRIMARY_VIRTUAL_CLIENT_ID),
+    ]);
+    const displayName = resolvePrimaryDisplayName(controls.displayNameOverride, cachedHealth.businessName);
+    const data = await fn(productionPrisma, { displayName, isPrimary: true });
+    return { ok: true, data };
+  }
+
+  if (!isControlDbConfigured()) {
+    return { ok: false, reason: "unavailable", message: "Platform Control DB is not configured." };
+  }
+
+  const control = getControlPrisma();
+  const client = await control.client.findUnique({
+    where: { id: clientId },
+    select: {
+      id: true,
+      legalName: true,
+      status: true,
+      branding: { select: { businessDisplayName: true } },
+      databaseCredential: {
+        select: {
+          encryptedUrl: true,
+          iv: true,
+          authTag: true,
+          keyVersion: true,
+          reservationStatus: true,
+        },
+      },
+    },
+  });
+
+  if (!client) {
+    return { ok: false, reason: "not_found", message: "Client not found." };
+  }
+
+  if (
+    client.status === "PROVISIONING" ||
+    client.status === "FAILED" ||
+    client.status === "CANCELLED" ||
+    !client.databaseCredential
+  ) {
+    return {
+      ok: false,
+      reason: "not_provisioned",
+      message: "Client database is not provisioned yet.",
+    };
+  }
+
+  const displayName = client.branding?.businessDisplayName || client.legalName;
+
+  if (client.status === "ACTIVE" && client.databaseCredential.reservationStatus === "ACTIVE") {
+    const tenantPrisma = await getClientPrisma(client.id);
+    const data = await fn(tenantPrisma, { displayName, isPrimary: false });
+    return { ok: true, data };
+  }
+
+  // Suspended / Archived client: open short-lived PrismaClient without registering in runtime active pool
+  const decryptedUrl = decryptClientDatabaseUrl(client.databaseCredential, client.id);
+  const transientPrisma = new PrismaClient({
+    datasources: { db: { url: decryptedUrl } },
+    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+  });
+  try {
+    if (typeof transientPrisma.$connect === "function") {
+      await transientPrisma.$connect();
+    }
+    const data = await fn(transientPrisma, { displayName, isPrimary: false });
+    return { ok: true, data };
+  } finally {
+    await transientPrisma.$disconnect().catch(() => {});
+  }
+}
+
+/**
+ * Lists tenant users (Admin records) for a client workspace without selecting password hashes.
+ */
+export async function listPlatformClientUsers(clientId: string): Promise<PlatformClientUsersResult> {
+  try {
+    const res = await withTenantAdminPrisma(clientId, async (tenantPrisma) => {
+      const rows = await tenantPrisma.admin.findMany({
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          email: true,
+          name: true,
+          lastLoginAt: true,
+          createdAt: true,
+        },
+      });
+      return rows.map((row) => ({
+        id: row.id,
+        email: row.email,
+        name: row.name,
+        lastLoginAt: row.lastLoginAt ? row.lastLoginAt.toISOString() : null,
+        createdAt: row.createdAt.toISOString(),
+      }));
+    });
+
+    if (!res.ok) {
+      return {
+        users: [],
+        source: res.reason === "not_provisioned" || res.reason === "demo" ? "not_provisioned" : "unavailable",
+        message: res.message,
+      };
+    }
+
+    return { users: res.data, source: "tenant_db" };
+  } catch (error) {
+    logServerError("platform-clients.listPlatformClientUsers", error);
+    return {
+      users: [],
+      source: "unavailable",
+      message: "Could not load users from the client database.",
+    };
+  }
+}
+
+/**
+ * Super-admin only password reset for a specific user inside a client's isolated database.
+ * Hashes via Argon2id (`hashPassword`) and updates `Admin.passwordHash`, which also invalidates
+ * existing JWT sessions for that user via `sessionFingerprint`.
+ */
+export async function resetClientUserPassword(params: {
+  clientId: string;
+  userId: string;
+  newPassword: string;
+  actor: { id: string; email: string; name: string };
+  ipAddress?: string | null;
+}): Promise<{ ok: true; userEmail: string; userName: string } | { ok: false; message: string }> {
+  const res = await withTenantAdminPrisma(params.clientId, async (tenantPrisma, meta) => {
+    const targetUser = await tenantPrisma.admin.findUnique({
+      where: { id: params.userId },
+      select: { id: true, email: true, name: true },
+    });
+    if (!targetUser) {
+      return { ok: false as const, message: "User account not found in this client workspace." };
+    }
+
+    const passwordHash = await hashPassword(params.newPassword);
+    await tenantPrisma.admin.update({
+      where: { id: targetUser.id },
+      data: { passwordHash },
+    });
+
+    return { ok: true as const, targetUser, meta };
+  });
+
+  if (!res.ok) {
+    return { ok: false, message: res.message };
+  }
+  if (!res.data.ok) {
+    return { ok: false, message: res.data.message };
+  }
+
+  const { targetUser, meta } = res.data;
+
+  if (!meta.isPrimary && isControlDbConfigured()) {
+    await getControlPrisma()
+      .platformAuditLog.create({
+        data: {
+          platformAdminId: params.actor.id,
+          targetClientId: params.clientId,
+          action: "CLIENT_ACTIVATED",
+          metadata: {
+            event: "CLIENT_USER_PASSWORD_RESET",
+            targetUserId: targetUser.id,
+            targetUserEmail: targetUser.email,
+          },
+          ipAddress: params.ipAddress ?? null,
+        },
+      })
+      .catch(() => {});
+  }
+
+  await recordPlatformAdminActivity({
+    actorEmail: params.actor.email,
+    actorName: params.actor.name,
+    targetClientId: meta.isPrimary ? null : params.clientId,
+    targetClientName: meta.displayName,
+    action: "CLIENT_USER_PASSWORD_RESET",
+    summary: `Reset password for tenant user ${targetUser.email}`,
+  }).catch(() => {});
+
+  return {
+    ok: true,
+    userEmail: targetUser.email,
+    userName: targetUser.name,
+  };
 }

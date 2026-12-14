@@ -2,29 +2,16 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Controller, useForm, type Resolver } from "react-hook-form";
+import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Coins, Loader2, Percent, ReceiptIndianRupee, Save, Wallet } from "lucide-react";
+import { Loader2, Save, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
-import { Input, SelectNative, Textarea } from "@/components/ui/input";
-import { IndianCurrencyInput } from "@/components/ui/indian-currency-input";
+import { Input, Textarea } from "@/components/ui/input";
 import { FormField } from "@/components/forms/form-field";
 import { customerInputSchema, type CustomerInput } from "@/lib/validation";
 import { createCustomerAction, updateCustomerAction } from "@/app/actions/customers";
 import { formatEnabledCategoriesLabel } from "@/lib/loan-permissions";
-import {
-  INTEREST_METHOD_EXPLANATIONS,
-  INTEREST_METHOD_FORM_OPTIONS,
-  RUN_VATI_DEFAULT_RATES,
-  RUN_VATI_FREQUENCY_OPTIONS,
-  RUN_VATI_RATE_HELPERS,
-  RUN_VATI_RATE_LABELS,
-  VATTI_RATE_HELPER_TEXT,
-} from "@/lib/constants";
-import { calculateMonthlyInterest } from "@/lib/vatti-engine";
-import { calculateWeeklyInterest } from "@/lib/run-vati-engine";
-import { D, formatINR, money } from "@/lib/money";
 
 export interface CustomerFormValues {
   id?: string;
@@ -35,10 +22,27 @@ export interface CustomerFormValues {
   notes: string;
 }
 
+export interface CreatedCustomerSummary {
+  id: string;
+  code: string;
+  fullName: string;
+  mobile: string;
+}
+
+export interface CustomerFormSuccessMeta {
+  openLoanModal?: boolean;
+  customer?: CreatedCustomerSummary;
+}
+
 function newCustomerIdempotencyKey() {
   return typeof crypto !== "undefined" && crypto.randomUUID
     ? crypto.randomUUID()
     : `cus-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function extractCustomerCode(message?: string): string {
+  const match = message?.match(/Customer\s+([A-Z0-9-]+)\s+created/i);
+  return match?.[1] ?? "NEW";
 }
 
 export function CustomerForm({
@@ -51,7 +55,7 @@ export function CustomerForm({
   mode: "create" | "edit";
   customer?: CustomerFormValues;
   permissions?: { enableThavanai: boolean; enableMonthlyVatti: boolean; enableWeeklyRunVati: boolean };
-  onSuccess?: (id: string) => void;
+  onSuccess?: (id: string, meta?: CustomerFormSuccessMeta) => void;
   onCancel?: () => void;
 }) {
   const router = useRouter();
@@ -59,12 +63,6 @@ export function CustomerForm({
   const [formError, setFormError] = React.useState<string | null>(null);
   const submittingRef = React.useRef(false);
   const [idempotencyKey, setIdempotencyKey] = React.useState(newCustomerIdempotencyKey);
-
-  const defaultInitialCategory: "THAVANAI" | "MONTHLY_VATTI" | "WEEKLY_RUN_VATI" = permissions.enableThavanai
-    ? "THAVANAI"
-    : permissions.enableMonthlyVatti
-      ? "MONTHLY_VATTI"
-      : "WEEKLY_RUN_VATI";
 
   const form = useForm<CustomerInput>({
     resolver: zodResolver(customerInputSchema) as Resolver<CustomerInput>,
@@ -75,68 +73,12 @@ export function CustomerForm({
       address: customer?.address ?? "",
       notes: customer?.notes ?? "",
       createInitialLoan: false,
-      initialLoanCategory: defaultInitialCategory,
-      initialNominalAmount: "",
-      initialDeductionAmount: "0",
-      initialTotalRepayment: "",
-      initialInstallmentAmount: "",
-      initialFrequency: "WEEKLY",
-      initialInterestRate: defaultInitialCategory === "WEEKLY_RUN_VATI" ? "2.0" : "3.0",
-      initialInterestType: "FLAT_SIMPLE",
     },
   });
 
-  const { control, register, handleSubmit, setError, watch, setValue, reset, formState } = form;
+  const { register, handleSubmit, setError, reset, watch, formState } = form;
   const { errors } = formState;
-
   const createInitialLoan = watch("createInitialLoan");
-  const initialCategory = watch("initialLoanCategory");
-  const initialNominalAmount = watch("initialNominalAmount");
-  const initialDeductionAmount = watch("initialDeductionAmount");
-  const initialFrequency = watch("initialFrequency");
-  const initialInterestRate = watch("initialInterestRate");
-  const initialInterestType = watch("initialInterestType");
-  const interestRateEditedRef = React.useRef(false);
-  const runVatiFrequency: "DAILY" | "WEEKLY" | "MONTHLY" =
-    initialFrequency === "DAILY" || initialFrequency === "WEEKLY" || initialFrequency === "MONTHLY"
-      ? initialFrequency
-      : "WEEKLY";
-
-  const initialNetDisbursed = React.useMemo(() => {
-    if (!initialNominalAmount || !/^\d{1,11}(\.\d{1,2})?$/.test(initialNominalAmount.trim())) return null;
-    const nom = D(initialNominalAmount);
-    const dedStr = initialDeductionAmount?.trim() || "0";
-    if (!/^\d{1,11}(\.\d{1,2})?$/.test(dedStr)) return null;
-    const ded = D(dedStr);
-    if (nom.lte(0) || ded.gte(nom)) return null;
-    return money(nom.minus(ded));
-  }, [initialNominalAmount, initialDeductionAmount]);
-
-  const initialPeriodicInterest = React.useMemo(() => {
-    if (!initialNominalAmount || !initialInterestRate || Number(initialInterestRate) <= 0) return null;
-    if (!/^\d{1,11}(\.\d{1,2})?$/.test(initialNominalAmount.trim())) return null;
-    if (initialCategory === "MONTHLY_VATTI") {
-      return calculateMonthlyInterest({
-        principal: initialNominalAmount,
-        rate: initialInterestRate,
-        method: initialInterestType,
-      });
-    }
-    if (initialCategory === "WEEKLY_RUN_VATI") {
-      return calculateWeeklyInterest({
-        principal: initialNominalAmount,
-        rate: initialInterestRate,
-        method: initialInterestType,
-      });
-    }
-    return null;
-  }, [initialCategory, initialNominalAmount, initialInterestRate, initialInterestType]);
-
-  React.useEffect(() => {
-    if (createInitialLoan && initialCategory === "THAVANAI") {
-      setValue("initialTotalRepayment", initialNominalAmount ?? "");
-    }
-  }, [createInitialLoan, initialCategory, initialNominalAmount, setValue]);
 
   async function onSubmit(values: CustomerInput) {
     if (submittingRef.current) return;
@@ -145,7 +87,25 @@ export function CustomerForm({
     setFormError(null);
 
     try {
-      const payload: CustomerInput = mode === "create" ? { ...values, idempotencyKey } : { ...values };
+      const wantsImmediateLoan = mode === "create" && Boolean(values.createInitialLoan);
+      const payload: CustomerInput =
+        mode === "create"
+          ? {
+              fullName: values.fullName,
+              mobile: values.mobile,
+              alternateMobile: values.alternateMobile,
+              address: values.address,
+              notes: values.notes,
+              createInitialLoan: false,
+              idempotencyKey,
+            }
+          : {
+              fullName: values.fullName,
+              mobile: values.mobile,
+              alternateMobile: values.alternateMobile,
+              address: values.address,
+              notes: values.notes,
+            };
 
       const result =
         mode === "create"
@@ -164,15 +124,26 @@ export function CustomerForm({
         return;
       }
 
-      toast.success(result.message ?? (mode === "create" ? "Customer created successfully" : "Customer updated successfully"));
+      const createdSummary: CreatedCustomerSummary | undefined = result.id
+        ? {
+            id: result.id,
+            code: extractCustomerCode(result.message),
+            fullName: values.fullName.trim(),
+            mobile: values.mobile.trim(),
+          }
+        : undefined;
+
+      toast.success(
+        result.message ?? (mode === "create" ? "Customer created successfully" : "Customer updated successfully"),
+      );
       if (mode === "create") {
         reset();
         setIdempotencyKey(newCustomerIdempotencyKey());
       }
       if (onSuccess && result.id) {
-        onSuccess(result.id);
+        onSuccess(result.id, { openLoanModal: wantsImmediateLoan, customer: createdSummary });
       } else if (result.id) {
-        window.location.assign(`/customers/${result.id}`);
+        window.location.assign(wantsImmediateLoan ? `/loans/new?customerId=${result.id}` : `/customers/${result.id}`);
         return;
       }
     } catch (err) {
@@ -235,7 +206,7 @@ export function CustomerForm({
       </div>
 
       {mode === "create" && (
-        <div className="rounded-xl border border-border bg-card p-4 space-y-4">
+        <div className="rounded-xl border border-border bg-card p-4">
           <label className="flex items-start gap-3 cursor-pointer">
             <input
               type="checkbox"
@@ -248,241 +219,10 @@ export function CustomerForm({
                 <Wallet className="h-4 w-4 text-teal-600" /> Create first loan immediately
               </span>
               <span className="block text-xs text-muted-foreground mt-0.5">
-                Optionally disburse an initial {formatEnabledCategoriesLabel(permissions, "or")} loan right now.
+                Save this customer and immediately open the {formatEnabledCategoriesLabel(permissions, "or")} loan form with full schedule &amp; rate options.
               </span>
             </div>
           </label>
-
-          {createInitialLoan && (
-            <div className="pt-3 border-t border-border space-y-4">
-              <div>
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mb-2">
-                  Select Loan Category
-                </p>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                  {permissions.enableThavanai ? (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs font-medium transition-all ${
-                        initialCategory === "THAVANAI"
-                          ? "border-teal-500 bg-teal-50/70 dark:bg-teal-950/30 text-teal-900 dark:text-teal-200"
-                          : "border-border hover:bg-muted"
-                      }`}
-                      onClick={() => setValue("initialLoanCategory", "THAVANAI")}
-                    >
-                      <ReceiptIndianRupee className="h-4 w-4 text-teal-600" /> Thavanai
-                    </button>
-                  ) : null}
-                  {permissions.enableMonthlyVatti ? (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs font-medium transition-all ${
-                        initialCategory === "MONTHLY_VATTI"
-                          ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 text-blue-900 dark:text-blue-200"
-                          : "border-border hover:bg-muted"
-                      }`}
-                      onClick={() => {
-                        setValue("initialLoanCategory", "MONTHLY_VATTI");
-                        if (!interestRateEditedRef.current || !initialInterestRate || initialInterestRate === "2.0") {
-                          setValue("initialInterestRate", "3.0");
-                        }
-                      }}
-                    >
-                      <Percent className="h-4 w-4 text-blue-600" /> Vatti
-                    </button>
-                  ) : null}
-                  {permissions.enableWeeklyRunVati ? (
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      className={`flex items-center gap-2 p-2.5 rounded-lg border text-left text-xs font-medium transition-all ${
-                        initialCategory === "WEEKLY_RUN_VATI"
-                          ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/30 text-amber-900 dark:text-amber-200"
-                          : "border-border hover:bg-muted"
-                      }`}
-                      onClick={() => {
-                        setValue("initialLoanCategory", "WEEKLY_RUN_VATI");
-                        if (!interestRateEditedRef.current || !initialInterestRate || initialInterestRate === "3.0") {
-                          setValue("initialInterestRate", RUN_VATI_DEFAULT_RATES[runVatiFrequency]);
-                        }
-                      }}
-                    >
-                      <Coins className="h-4 w-4 text-amber-600" /> Run Vati
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-
-              <div className="grid gap-4 sm:grid-cols-2">
-                <FormField label="Principal / Loan amount (INR)" htmlFor="initialNominalAmount" error={errors.initialNominalAmount?.message}>
-                  <Controller
-                    control={control}
-                    name="initialNominalAmount"
-                    render={({ field }) => (
-                      <IndianCurrencyInput
-                        id="initialNominalAmount"
-                        name={field.name}
-                        value={field.value ?? ""}
-                        onValueChange={field.onChange}
-                        onBlur={field.onBlur}
-                        inputRef={field.ref}
-                        placeholder="₹30,000.00"
-                        disabled={isBusy}
-                      />
-                    )}
-                  />
-                </FormField>
-                <FormField label="Upfront deduction (INR)" htmlFor="initialDeductionAmount" error={errors.initialDeductionAmount?.message}>
-                  <Input id="initialDeductionAmount" inputMode="decimal" placeholder="0.00" disabled={isBusy} {...register("initialDeductionAmount")} />
-                </FormField>
-
-                {initialCategory === "THAVANAI" ? (
-                  <>
-                    <FormField
-                      label="Contractual total repayment (INR)"
-                      htmlFor="initialTotalRepayment"
-                      hint="Repayment amount is automatically fixed to the loan amount."
-                    >
-                      <Input
-                        id="initialTotalRepayment"
-                        inputMode="decimal"
-                        placeholder="30000.00"
-                        readOnly
-                        tabIndex={-1}
-                        className="bg-muted/50 num cursor-not-allowed"
-                        aria-readonly="true"
-                        {...register("initialTotalRepayment")}
-                      />
-                    </FormField>
-                    <FormField label="Installment amount (INR)" htmlFor="initialInstallmentAmount" error={errors.initialInstallmentAmount?.message}>
-                      <Input id="initialInstallmentAmount" inputMode="decimal" placeholder="1500.00" disabled={isBusy} {...register("initialInstallmentAmount")} />
-                    </FormField>
-                    <FormField label="Frequency" htmlFor="initialFrequency" error={errors.initialFrequency?.message}>
-                      <SelectNative id="initialFrequency" disabled={isBusy} {...register("initialFrequency")}>
-                        <option value="DAILY">Daily</option>
-                        <option value="WEEKLY">Weekly</option>
-                        <option value="MONTHLY">Monthly</option>
-                      </SelectNative>
-                    </FormField>
-                  </>
-                ) : (
-                  <>
-                    {initialCategory === "WEEKLY_RUN_VATI" && (
-                      <FormField
-                        label="Run Vati Collection Frequency"
-                        htmlFor="initialRunVatiFrequency"
-                        error={errors.initialFrequency?.message}
-                        className="sm:col-span-2"
-                      >
-                        <SelectNative
-                          id="initialRunVatiFrequency"
-                          disabled={isBusy}
-                          value={runVatiFrequency}
-                          onChange={(e) => {
-                            const nextFreq = e.target.value as "DAILY" | "WEEKLY" | "MONTHLY";
-                            setValue("initialFrequency", nextFreq);
-                            if (
-                              !interestRateEditedRef.current ||
-                              !initialInterestRate ||
-                              Object.values(RUN_VATI_DEFAULT_RATES).includes(initialInterestRate.trim())
-                            ) {
-                              setValue("initialInterestRate", RUN_VATI_DEFAULT_RATES[nextFreq]);
-                            }
-                          }}
-                        >
-                          <option value="DAILY">{RUN_VATI_FREQUENCY_OPTIONS.DAILY}</option>
-                          <option value="WEEKLY">{RUN_VATI_FREQUENCY_OPTIONS.WEEKLY}</option>
-                          <option value="MONTHLY">{RUN_VATI_FREQUENCY_OPTIONS.MONTHLY}</option>
-                        </SelectNative>
-                      </FormField>
-                    )}
-                    <FormField
-                      label={
-                        initialCategory === "MONTHLY_VATTI"
-                          ? "Monthly interest rate (% / ₹ per ₹100)"
-                          : RUN_VATI_RATE_LABELS[runVatiFrequency]
-                      }
-                      htmlFor="initialInterestRate"
-                      error={errors.initialInterestRate?.message}
-                      hint={
-                        initialCategory === "MONTHLY_VATTI"
-                          ? VATTI_RATE_HELPER_TEXT
-                          : RUN_VATI_RATE_HELPERS[runVatiFrequency]
-                      }
-                      className="sm:col-span-2"
-                    >
-                      <Input
-                        id="initialInterestRate"
-                        inputMode="decimal"
-                        placeholder={
-                          initialCategory === "MONTHLY_VATTI"
-                            ? "e.g. 3.0"
-                            : `e.g. ${RUN_VATI_DEFAULT_RATES[runVatiFrequency]}`
-                        }
-                        disabled={isBusy}
-                        {...register("initialInterestRate", {
-                          onChange: () => {
-                            interestRateEditedRef.current = true;
-                          },
-                        })}
-                      />
-                    </FormField>
-                    <FormField
-                      label="Calculation method"
-                      htmlFor="initialInterestType"
-                      hint={INTEREST_METHOD_EXPLANATIONS[initialInterestType ?? "FLAT_SIMPLE"]}
-                    >
-                      <SelectNative id="initialInterestType" disabled={isBusy} {...register("initialInterestType")}>
-                        <option value="FLAT_SIMPLE">{INTEREST_METHOD_FORM_OPTIONS.FLAT_SIMPLE}</option>
-                        <option value="REDUCING_BALANCE">{INTEREST_METHOD_FORM_OPTIONS.REDUCING_BALANCE}</option>
-                      </SelectNative>
-                    </FormField>
-                    <FormField label="Actual cash disbursed" hint="Principal minus upfront deduction.">
-                      <Input
-                        value={initialNetDisbursed ? formatINR(initialNetDisbursed) : "—"}
-                        readOnly
-                        tabIndex={-1}
-                        className="bg-muted/50 num"
-                      />
-                    </FormField>
-                    {initialPeriodicInterest ? (
-                      <div className="sm:col-span-2 rounded-lg border border-border bg-muted/35 px-3.5 py-2.5 text-xs">
-                        {initialCategory === "MONTHLY_VATTI" ? (
-                          <p className="num font-semibold text-foreground">
-                            Monthly Vatti: {formatINR(initialPeriodicInterest)} / month (₹{initialInterestRate} per ₹100)
-                          </p>
-                        ) : runVatiFrequency === "DAILY" ? (
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="num font-semibold text-foreground">
-                              Daily Vatti: {formatINR(initialPeriodicInterest)} / day
-                            </p>
-                            <p className="num font-semibold text-amber-800 dark:text-amber-300">
-                              30-Day (Monthly) Equivalent: {formatINR(D(initialPeriodicInterest).times(30))}
-                            </p>
-                          </div>
-                        ) : runVatiFrequency === "WEEKLY" ? (
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <p className="num font-semibold text-foreground">
-                              Weekly Vatti: {formatINR(initialPeriodicInterest)} / week
-                            </p>
-                            <p className="num font-semibold text-amber-800 dark:text-amber-300">
-                              4-Week (Monthly) Equivalent: {formatINR(D(initialPeriodicInterest).times(4))}
-                            </p>
-                          </div>
-                        ) : (
-                          <p className="num font-semibold text-foreground">
-                            Monthly Vatti: {formatINR(initialPeriodicInterest)} / month (₹{initialInterestRate} per ₹100)
-                          </p>
-                        )}
-                      </div>
-                    ) : null}
-                  </>
-                )}
-              </div>
-            </div>
-          )}
         </div>
       )}
 
@@ -508,7 +248,11 @@ export function CustomerForm({
           ) : (
             <>
               <Save className="h-4 w-4" />
-              {mode === "create" ? "Create customer" : "Save changes"}
+              {mode === "create"
+                ? createInitialLoan
+                  ? "Save & Create Loan"
+                  : "Create customer"
+                : "Save changes"}
             </>
           )}
         </Button>

@@ -25,6 +25,8 @@ import { D, formatINR } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
+import { getTamilCategoryLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
 
 function StatusPill({ status }: { status: string }) {
   const tone = LOAN_STATUS_TONES[status] ?? "bg-muted text-muted-foreground";
@@ -65,7 +67,13 @@ function ScheduleStatusBadge({ status }: { status: PublicScheduleStatus }) {
 
 const INITIAL_VISIBLE_SCHEDULE_ROWS = 10;
 
-function PaymentScheduleSection({ loan }: { loan: PublicThavanaiLoan }) {
+function PaymentScheduleSection({
+  loan,
+  tamilHelperLabels = false,
+}: {
+  loan: PublicThavanaiLoan;
+  tamilHelperLabels?: boolean;
+}) {
   const [expanded, setExpanded] = React.useState(false);
   const { schedule, scheduleSummary } = loan;
 
@@ -115,14 +123,17 @@ function PaymentScheduleSection({ loan }: { loan: PublicThavanaiLoan }) {
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Paid</p>
+          <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
           <p className="num mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">{scheduleSummary.paidInstallments}</p>
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Pending</p>
+          <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
           <p className="num mt-0.5 font-semibold text-foreground">{scheduleSummary.pendingInstallments}</p>
         </div>
         <div>
           <p className="text-[10px] uppercase tracking-wide text-rose-700 dark:text-rose-400">Overdue</p>
+          <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.overdue} />
           <p className="num mt-0.5 font-semibold text-rose-700 dark:text-rose-400">{scheduleSummary.overdueInstallments}</p>
         </div>
         <div className="col-span-2 grid grid-cols-1 gap-2 border-t border-border/60 pt-2 sm:col-span-4 sm:grid-cols-3">
@@ -184,7 +195,13 @@ function PaymentScheduleSection({ loan }: { loan: PublicThavanaiLoan }) {
   );
 }
 
-function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
+function ThavanaiCard({
+  loan,
+  tamilHelperLabels = false,
+}: {
+  loan: PublicThavanaiLoan;
+  tamilHelperLabels?: boolean;
+}) {
   return (
     <Card className="overflow-hidden border-teal-200/80 dark:border-teal-900/60">
       <CardHeader className="border-b border-border/60 bg-teal-50/40 pb-4 dark:bg-teal-950/20">
@@ -194,6 +211,9 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
               <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${LOAN_CATEGORY_TONES.THAVANAI}`}>
                 <ReceiptIndianRupee className="h-3 w-3" /> {LOAN_CATEGORY_LABELS.THAVANAI}
               </span>
+              {tamilHelperLabels ? (
+                <span className="text-[11px] text-muted-foreground">{TAMIL_HELPER_LABELS.thavanai}</span>
+              ) : null}
               <span className="num text-xs font-medium text-muted-foreground">{loan.reference}</span>
             </div>
             <CardTitle className="mt-2 text-lg">
@@ -208,10 +228,12 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-border bg-muted/25 p-3">
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Original Loan Amount</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.loanAmount} />
             <p className="num mt-1 text-base font-semibold">{formatINR(loan.originalLoanAmount)}</p>
           </div>
           <div className="rounded-xl border border-border bg-muted/25 p-3">
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Installment</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.thavanai} />
             <p className="num mt-1 text-base font-semibold">
               {formatINR(loan.installmentAmount)}
               <span className="ml-1 text-xs font-normal text-muted-foreground">
@@ -221,10 +243,12 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
           </div>
           <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
             <p className="text-[11px] uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Total Paid</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
             <p className="num mt-1 text-base font-bold text-emerald-700 dark:text-emerald-300">{formatINR(loan.totalPaid)}</p>
           </div>
           <div className="rounded-xl border border-primary/30 bg-accent/60 p-3">
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Remaining Amount</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
             <p className="num mt-1 text-base font-bold text-primary">{formatINR(loan.remainingAmount)}</p>
           </div>
           <div className="rounded-xl border border-border bg-muted/25 p-3">
@@ -262,7 +286,7 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
           </div>
         </div>
 
-        <PaymentScheduleSection loan={loan} />
+        <PaymentScheduleSection loan={loan} tamilHelperLabels={tamilHelperLabels} />
 
         <div>
           <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -288,7 +312,13 @@ function ThavanaiCard({ loan }: { loan: PublicThavanaiLoan }) {
   );
 }
 
-function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
+function InterestLoanCard({
+  loan,
+  tamilHelperLabels = false,
+}: {
+  loan: PublicVattiLoan;
+  tamilHelperLabels?: boolean;
+}) {
   const isRunVati = loan.category === "WEEKLY_RUN_VATI";
   const categoryLabel = LOAN_CATEGORY_LABELS[loan.category] ?? loan.category;
   const toneClass = LOAN_CATEGORY_TONES[loan.category] ?? "";
@@ -314,6 +344,9 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
                 {isRunVati ? <Coins className="h-3 w-3" /> : <Percent className="h-3 w-3" />}
                 {categoryLabel}
               </span>
+              {tamilHelperLabels ? (
+                <span className="text-[11px] text-muted-foreground">{getTamilCategoryLabel(loan.category)}</span>
+              ) : null}
               <span className="num text-xs font-medium text-muted-foreground">{loan.reference}</span>
             </div>
             <CardTitle className="mt-2 text-lg">
@@ -332,10 +365,12 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-xl border border-border bg-muted/25 p-3">
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Original Principal</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principal} />
             <p className="num mt-1 text-base font-semibold">{formatINR(loan.originalPrincipal)}</p>
           </div>
           <div className="rounded-xl border border-primary/30 bg-accent/60 p-3">
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Remaining Principal</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principalBalance} />
             <p className="num mt-1 text-base font-bold text-primary">{formatINR(loan.remainingPrincipal)}</p>
           </div>
         </div>
@@ -344,6 +379,7 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
           <div className="rounded-xl border border-border bg-muted/25 p-3">
             <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interest Due</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interest} />
             <p className="num mt-1 text-base font-semibold">
               {formatINR(loan.currentCycleInterest)}
               <span className="ml-1 text-xs font-normal text-muted-foreground">/ {loan.cycleUnit}</span>
@@ -393,6 +429,10 @@ function InterestLoanCard({ loan }: { loan: PublicVattiLoan }) {
             >
               Pending Overdue Interest
             </p>
+            <TamilSubLabel
+              show={tamilHelperLabels}
+              text={hasOverdue ? TAMIL_HELPER_LABELS.overdue : TAMIL_HELPER_LABELS.interestBalance}
+            />
             <p
               className={`num mt-1 text-base font-bold ${
                 hasOverdue ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"
@@ -547,6 +587,8 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
     return data.loans.filter((loan) => loan.category === activeCategory);
   }, [data.loans, showCategoryTabs, activeCategory]);
 
+  const tamilHelperLabels = Boolean(data.tamilHelperLabels);
+
   return (
     <div className="min-h-screen overflow-x-hidden bg-background">
       <div className="mx-auto w-full max-w-3xl px-4 py-6 sm:px-6 sm:py-10">
@@ -571,6 +613,7 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
             </div>
             <div className="shrink-0 text-left sm:text-right">
               <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Loans</p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.loans} />
               <p className="num mt-0.5 text-sm font-medium text-foreground">
                 {data.summary.activeLoans} active · {data.summary.totalLoans} total
               </p>
@@ -596,6 +639,7 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
                     }`}
                   >
                     {LOAN_CATEGORY_LABELS[group.category] ?? group.category}
+                    {tamilHelperLabels ? ` · ${getTamilCategoryLabel(group.category)}` : ""}
                     <span
                       className={`rounded-full px-1.5 text-[10px] font-bold ${
                         isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-foreground"
@@ -621,9 +665,9 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
           <div className="space-y-5">
             {visibleLoans.map((loan) =>
               loan.category === "THAVANAI" ? (
-                <ThavanaiCard key={loan.reference} loan={loan} />
+                <ThavanaiCard key={loan.reference} loan={loan} tamilHelperLabels={tamilHelperLabels} />
               ) : (
-                <InterestLoanCard key={loan.reference} loan={loan} />
+                <InterestLoanCard key={loan.reference} loan={loan} tamilHelperLabels={tamilHelperLabels} />
               ),
             )}
           </div>

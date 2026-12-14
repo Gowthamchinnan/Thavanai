@@ -21,6 +21,8 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
+import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
+import { getTamilCategoryLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
 import { LoanCategoryBadge, LoanStatusBadge, PaymentStatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import {
@@ -65,6 +67,7 @@ interface CustomerDetailViewProps {
   weeklyRunVatiLoans: CustomerLoanSummary[];
   payments: PaymentRow[];
   permissions?: LoanCategoryPermissions;
+  tamilHelperLabels?: boolean;
   stats: {
     totalLoans: number;
     activeLoans: number;
@@ -86,6 +89,7 @@ export function CustomerDetailView({
   payments,
   stats,
   permissions = DEFAULT_LOAN_CATEGORY_PERMISSIONS,
+  tamilHelperLabels = false,
 }: CustomerDetailViewProps) {
   const showThavanaiTab = permissions.enableThavanai || (thavanaiLoans ?? []).length > 0;
   const showVattiTab = permissions.enableMonthlyVatti || (monthlyVattiLoans ?? []).length > 0;
@@ -125,9 +129,12 @@ export function CustomerDetailView({
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
         <div className="card-surface flex flex-col justify-between border-l-[3px] border-l-[#051F20] p-3.5 dark:border-l-[#DAF1DE] sm:p-4">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-              Total Disbursed
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Total Disbursed
+              </span>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.netDisbursed} />
+            </div>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE]/70 text-[#051F20] dark:bg-[#163832] dark:text-[#DAF1DE]">
               <Landmark className="h-4 w-4" />
             </span>
@@ -143,9 +150,12 @@ export function CustomerDetailView({
 
         <div className="card-surface flex flex-col justify-between border-l-[3px] border-l-[#235347] p-3.5 dark:border-l-[#8EB69B] sm:p-4">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-              Total Collected
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Total Collected
+              </span>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
+            </div>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]">
               <ReceiptIndianRupee className="h-4 w-4" />
             </span>
@@ -169,9 +179,12 @@ export function CustomerDetailView({
 
         <div className="card-surface flex flex-col justify-between border-l-[3px] border-l-amber-600 p-3.5 sm:p-4">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-              Outstanding
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Outstanding
+              </span>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
+            </div>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400">
               <Hourglass className="h-4 w-4" />
             </span>
@@ -192,9 +205,12 @@ export function CustomerDetailView({
 
         <div className="card-surface flex flex-col justify-between border-l-[3px] border-l-rose-700 p-3.5 sm:p-4">
           <div className="flex items-start justify-between gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-              Overdue Amount
-            </span>
+            <div className="min-w-0">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                Overdue Amount
+              </span>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.overdue} />
+            </div>
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400">
               <TriangleAlert className="h-4 w-4" />
             </span>
@@ -322,8 +338,11 @@ export function CustomerDetailView({
                 <div>
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
                         <LoanCategoryBadge category={loan.category} />
+                        {tamilHelperLabels ? (
+                          <span className="text-[11px] text-muted-foreground">{getTamilCategoryLabel(loan.category)}</span>
+                        ) : null}
                         <Link href={`/loans/${loan.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline">
                           Loan No: {loan.reference}
                         </Link>
@@ -344,39 +363,46 @@ export function CustomerDetailView({
 
                   {loan.category === "THAVANAI" ? (
                     <div className="mt-4 grid grid-cols-3 gap-2 border-t border-[#D3E6D8]/60 pt-3 text-xs dark:border-[#163832]">
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Repayment</p>
+                        <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.loanAmount} />
                         <div className="mt-0.5"><CurrencyDisplay amount={loan.totalRepayment} size="sm" /></div>
                         <p className="num text-[10px] text-muted-foreground">Disb: {formatINR(loan.netDisbursed)}</p>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Collected</p>
+                        <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
                         <div className="mt-0.5"><CurrencyDisplay amount={loan.collected} tone="emerald" size="sm" /></div>
                         <p className="num text-[10px] text-muted-foreground">Ded: {formatINR(loan.deductionAmount)}</p>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Outstanding</p>
+                        <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
                         <div className="mt-0.5"><CurrencyDisplay amount={loan.outstanding} tone="indigo" size="sm" /></div>
                       </div>
                     </div>
                   ) : (
-                    <div className="mt-4 grid grid-cols-4 gap-2 border-t border-[#D3E6D8]/60 pt-3 text-xs dark:border-[#163832]">
-                      <div>
+                    <div className="mt-4 grid grid-cols-2 gap-2 border-t border-[#D3E6D8]/60 pt-3 text-xs sm:grid-cols-4 dark:border-[#163832]">
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Principal</p>
+                        <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principal} />
                         <div className="mt-0.5"><CurrencyDisplay amount={loan.nominalAmount} size="sm" /></div>
                         <p className="num text-[10px] text-muted-foreground">Paid: {formatINR(loan.principalPaid)}</p>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Outst. Prin.</p>
+                        <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principalBalance} />
                         <div className="mt-0.5"><CurrencyDisplay amount={loan.outstandingPrincipal} size="sm" /></div>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Pend. Vatti</p>
+                        <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interestBalance} />
                         <div className="mt-0.5"><CurrencyDisplay amount={loan.pendingInterest} tone="gold" size="sm" /></div>
                         <p className="num text-[10px] text-muted-foreground">Paid: {formatINR(loan.interestPaid)}</p>
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Total Outst.</p>
+                        <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
                         <div className="mt-0.5"><CurrencyDisplay amount={loan.outstanding} tone="indigo" size="sm" /></div>
                       </div>
                     </div>

@@ -9,6 +9,7 @@ import {
   attachExistingClientSchema,
   changePlatformPasswordSchema,
   createClientSchema,
+  resetClientUserPasswordSchema,
   updateClientBrandingSchema,
   updateClientFeaturesSchema,
 } from "@/lib/validation";
@@ -22,10 +23,13 @@ import {
   changePlatformAdminPassword,
   deleteClientRegistration,
   evictLatestClientIdCache,
+  listPlatformClientUsers,
+  resetClientUserPassword,
   updateClientBranding,
   updateClientFeatureFlags,
   updateClientLogo,
   updateClientStatus,
+  type PlatformClientUsersResult,
 } from "@/lib/services/platform-clients";
 import { MAX_CLIENT_LOGO_BYTES, validateClientLogoPngBuffer } from "@/lib/branding-logo";
 import type { z } from "zod";
@@ -105,10 +109,15 @@ export async function updateClientFeaturesAction(
       return { ok: false, message: "At least one loan category must remain enabled.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
     await updateClientFeatureFlags(clientId, parsed.data, admin.id, ip);
-    if (parsed.data.enableCapitalLedger !== undefined) {
+    if (parsed.data.enableCapitalLedger !== undefined || parsed.data.tamilHelperLabels !== undefined) {
       const { updateClientControlConfig } = await import("@/lib/platform-control");
       await updateClientControlConfig(clientId, {
-        enableCapitalLedger: parsed.data.enableCapitalLedger,
+        ...(parsed.data.enableCapitalLedger !== undefined
+          ? { enableCapitalLedger: parsed.data.enableCapitalLedger }
+          : {}),
+        ...(parsed.data.tamilHelperLabels !== undefined
+          ? { tamilHelperLabels: parsed.data.tamilHelperLabels }
+          : {}),
       });
     }
     revalidatePath("/platform-admin");
@@ -116,6 +125,10 @@ export async function updateClientFeaturesAction(
     revalidatePath(`/platform-admin/clients/${clientId}`);
     revalidatePath("/fund-partners");
     revalidatePath("/dashboard");
+    revalidatePath("/loans");
+    revalidatePath("/loans/new");
+    revalidatePath("/customers");
+    revalidatePath("/customers/new");
     return { ok: true, message: "Workspace module permissions updated." };
   } catch (error) {
     return actionError("updateClientFeaturesAction", error, "Could not update loan permissions.");
@@ -320,5 +333,68 @@ export async function deleteClientAction(clientId: string): Promise<ActionResult
     };
   } catch (error) {
     return actionError("deleteClientAction", error, "Could not delete client from Platform Control DB.");
+  }
+}
+
+export async function listClientUsersAction(
+  clientId: string,
+): Promise<({ ok: true } & PlatformClientUsersResult) | { ok: false; message: string }> {
+  try {
+    const admin = await requirePlatformAdmin();
+    if (!admin?.id) {
+      return { ok: false, message: "Unauthorized: Super-admin access required." };
+    }
+    const trimmedId = clientId?.trim();
+    if (!trimmedId) {
+      return { ok: false, message: "Client ID is required." };
+    }
+    const result = await listPlatformClientUsers(trimmedId);
+    return { ok: true, ...result };
+  } catch (error) {
+    return actionError("listClientUsersAction", error, "Could not load client users.");
+  }
+}
+
+export async function resetClientUserPasswordAction(
+  values: z.infer<typeof resetClientUserPasswordSchema>,
+): Promise<ActionResult> {
+  try {
+    const admin = await requirePlatformAdmin();
+    if (!admin?.id) {
+      return { ok: false, message: "Unauthorized: Super-admin access required." };
+    }
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many platform requests. Please wait a moment and try again." };
+    }
+
+    const parsed = resetClientUserPasswordSchema.safeParse(values);
+    if (!parsed.success) {
+      return {
+        ok: false,
+        message: parsed.error.issues[0]?.message ?? "Check the highlighted fields.",
+        fieldErrors: fieldErrorsFromZod(parsed.error),
+      };
+    }
+
+    const res = await resetClientUserPassword({
+      clientId: parsed.data.clientId,
+      userId: parsed.data.userId,
+      newPassword: parsed.data.newPassword,
+      actor: admin,
+      ipAddress: ip,
+    });
+    if (!res.ok) {
+      return { ok: false, message: res.message };
+    }
+
+    revalidatePath("/platform-admin");
+    revalidatePath(`/platform-admin/clients/${parsed.data.clientId}`);
+    return {
+      ok: true,
+      message: `Password updated for ${res.userEmail}. Existing sessions for this user are now invalidated.`,
+    };
+  } catch (error) {
+    return actionError("resetClientUserPasswordAction", error, "Could not reset user password.");
   }
 }

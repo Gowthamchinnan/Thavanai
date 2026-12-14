@@ -19,6 +19,8 @@ import { Input, SelectNative, Textarea } from "@/components/ui/input";
 import { IndianCurrencyInput } from "@/components/ui/indian-currency-input";
 import { FormField } from "@/components/forms/form-field";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
+import { getTamilHelperLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
 import { loanInputSchema, type LoanInput } from "@/lib/validation";
 import { buildSchedule } from "@/lib/schedule";
 import { calculateMonthlyInterest, buildMonthlyInterestSchedule } from "@/lib/vatti-engine";
@@ -61,6 +63,7 @@ export function LoanForm({
   initialCategory = "THAVANAI",
   permissions = { enableThavanai: true, enableMonthlyVatti: true, enableWeeklyRunVati: true },
   runVatiFlexibleDays = false,
+  tamilHelperLabels = false,
   onSuccess,
   onCancel,
   isDialog = false,
@@ -72,6 +75,8 @@ export function LoanForm({
   permissions?: { enableThavanai: boolean; enableMonthlyVatti: boolean; enableWeeklyRunVati: boolean };
   /** Platform-admin gate: treat the Run Vati rate as a per-day rate. */
   runVatiFlexibleDays?: boolean;
+  /** Platform-admin gate: show spoken Tamil helper sub-labels beneath English terms. */
+  tamilHelperLabels?: boolean;
   onSuccess?: (id: string) => void;
   onCancel?: () => void;
   isDialog?: boolean;
@@ -358,7 +363,10 @@ export function LoanForm({
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-teal-600/10 text-teal-700 dark:text-teal-300">
                   <ReceiptIndianRupee className="h-3.5 w-3.5" />
                 </span>
-                <span className="font-semibold text-sm">Thavanai</span>
+                <div>
+                  <span className="font-semibold text-sm">Thavanai</span>
+                  <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.thavanai} />
+                </div>
               </div>
               <p className="text-xs text-muted-foreground">Fixed installments (daily, weekly, monthly).</p>
             </button>
@@ -384,7 +392,10 @@ export function LoanForm({
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-blue-600/10 text-blue-700 dark:text-blue-300">
                   <Percent className="h-3.5 w-3.5" />
                 </span>
-                <span className="font-semibold text-sm">Vatti</span>
+                <div>
+                  <span className="font-semibold text-sm">Vatti</span>
+                  <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.monthlyVatti} />
+                </div>
               </div>
               <p className="text-xs text-muted-foreground">Monthly interest rate (%) with flexible repayments.</p>
             </button>
@@ -410,7 +421,10 @@ export function LoanForm({
                 <span className="flex h-5 w-5 items-center justify-center rounded-full bg-amber-600/10 text-amber-700 dark:text-amber-300">
                   <Coins className="h-3.5 w-3.5" />
                 </span>
-                <span className="font-semibold text-sm">Run Vati</span>
+                <div>
+                  <span className="font-semibold text-sm">Run Vati</span>
+                  <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.runVati} />
+                </div>
               </div>
               <p className="text-xs text-muted-foreground">Daily, weekly, or monthly interest rate (%).</p>
             </button>
@@ -449,7 +463,13 @@ export function LoanForm({
                 ) : null}
               </FormField>
 
-              <FormField label="Principal / Loan amount (INR)" htmlFor="nominalAmount" error={errors.nominalAmount?.message} required>
+              <FormField
+                label="Principal / Loan amount (INR)"
+                tamilLabel={tamilHelperLabels ? `${TAMIL_HELPER_LABELS.loanAmount} · ${TAMIL_HELPER_LABELS.principal}` : null}
+                htmlFor="nominalAmount"
+                error={errors.nominalAmount?.message}
+                required
+              >
                 <Controller
                   control={control}
                   name="nominalAmount"
@@ -470,6 +490,7 @@ export function LoanForm({
 
               <FormField
                 label="Upfront deduction (INR)"
+                tamilLabel={getTamilHelperLabel(tamilHelperLabels, "deduction")}
                 htmlFor="deductionAmount"
                 error={errors.deductionAmount?.message}
                 hint="Deducted upfront. Net cash disbursed = Principal - Deduction."
@@ -478,7 +499,12 @@ export function LoanForm({
                 <Input id="deductionAmount" inputMode="decimal" placeholder="0.00" disabled={isBusy} {...register("deductionAmount")} />
               </FormField>
 
-              <FormField label="Actual cash disbursed" htmlFor="netDisbursed" hint="Amount handed to customer.">
+              <FormField
+                label="Actual cash disbursed"
+                tamilLabel={getTamilHelperLabel(tamilHelperLabels, "netDisbursed")}
+                htmlFor="netDisbursed"
+                hint="Amount handed to customer."
+              >
                 <Input id="netDisbursed" value={net ? formatINR(net) : ""} placeholder="—" readOnly className="bg-muted/50 num" tabIndex={-1} />
               </FormField>
 
@@ -563,6 +589,7 @@ export function LoanForm({
 
                 <FormField
                   label="Contractual total repayment (INR)"
+                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "loanAmount")}
                   htmlFor="totalRepayment"
                   error={errors.totalRepayment?.message}
                   hint="Repayment amount is automatically fixed to the loan amount."
@@ -580,7 +607,13 @@ export function LoanForm({
                   />
                 </FormField>
 
-                <FormField label="Installment amount (INR)" htmlFor="installmentAmount" error={errors.installmentAmount?.message} required>
+                <FormField
+                  label="Installment amount (INR)"
+                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "thavanai")}
+                  htmlFor="installmentAmount"
+                  error={errors.installmentAmount?.message}
+                  required
+                >
                   <Input id="installmentAmount" inputMode="decimal" placeholder="1500.00" disabled={isBusy} {...register("installmentAmount")} />
                 </FormField>
 
@@ -617,6 +650,7 @@ export function LoanForm({
               <CardContent className="grid gap-5 sm:grid-cols-2">
                 <FormField
                   label="Monthly interest rate (% / ₹ per ₹100)"
+                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "interest")}
                   htmlFor="interestRate"
                   error={errors.interestRate?.message}
                   hint={VATTI_RATE_HELPER_TEXT}
@@ -728,6 +762,7 @@ export function LoanForm({
 
                 <FormField
                   label={runVatiPerDayRate ? "Daily Interest Rate (% per day)" : RUN_VATI_RATE_LABELS[runVatiFrequency]}
+                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "interest")}
                   htmlFor="interestRate"
                   error={errors.interestRate?.message}
                   hint={

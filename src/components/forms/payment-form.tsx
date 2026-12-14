@@ -13,6 +13,8 @@ import { Input, SelectNative } from "@/components/ui/input";
 import { FormField } from "@/components/forms/form-field";
 import { LoanCategoryBadge } from "@/components/shared/status-badge";
 import { RoyalInlineSpinner } from "@/components/shared/royal-loader";
+import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
+import { getTamilHelperLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
 import { D, formatINR, formatInstallmentPlaceholder, money } from "@/lib/money";
 import { paymentInputSchema, type PaymentInput } from "@/lib/validation";
 import { recordPaymentAction } from "@/app/actions/payments";
@@ -50,6 +52,7 @@ export function PaymentForm({
   weeklyScheduledInterest = null,
   interestRate = null,
   runVatiPerDayRate = false,
+  tamilHelperLabels = false,
   nowInput,
   loanStatus,
   onCancel,
@@ -70,6 +73,7 @@ export function PaymentForm({
   weeklyScheduledInterest?: string | null;
   interestRate?: string | null;
   runVatiPerDayRate?: boolean;
+  tamilHelperLabels?: boolean;
   nowInput: string;
   loanStatus: string;
   onCancel?: () => void;
@@ -394,18 +398,22 @@ export function PaymentForm({
             <>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Principal Due</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principalBalance} />
                 <p className="num text-sm font-semibold">{formatINR(principalOutstanding)}</p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Pending Interest</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interestBalance} />
                 <p className="num text-sm font-semibold text-amber-700 dark:text-amber-400">{formatINR(interestPending)}</p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Received</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
                 <p className="num text-sm font-semibold">{amount ? formatINR(amount) : "—"}</p>
               </div>
               <div className="rounded-lg bg-accent/70 px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Balance After</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
                 <p className="num text-sm font-semibold text-primary">{after ? formatINR(after) : "—"}</p>
               </div>
             </>
@@ -413,14 +421,17 @@ export function PaymentForm({
             <>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Balance before</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
                 <p className="num text-sm font-semibold">{formatINR(outstanding)}</p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Payment</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
                 <p className="num text-sm font-semibold">{amount ? formatINR(amount) : "—"}</p>
               </div>
               <div className="col-span-2 rounded-lg bg-accent/70 px-3 py-2 sm:col-span-1">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Balance after</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
                 <p className="num text-sm font-semibold text-primary">{after ? formatINR(after) : "—"}</p>
               </div>
             </>
@@ -487,7 +498,13 @@ export function PaymentForm({
               </div>
             </div>
 
-            <FormField label="Amount received (INR)" htmlFor="amount" error={errors.amount?.message} required>
+            <FormField
+              label="Amount received (INR)"
+              tamilLabel={getTamilHelperLabel(tamilHelperLabels, "collected")}
+              htmlFor="amount"
+              error={errors.amount?.message}
+              required
+            >
               <Input
                 id="amount"
                 inputMode="decimal"
@@ -503,12 +520,14 @@ export function PaymentForm({
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Interest portion</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interest} />
                 <p className="num text-sm font-semibold text-amber-700 dark:text-amber-400">
                   {formatINR(allocation.interest)}
                 </p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Principal portion</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principal} />
                 <p className="num text-sm font-semibold">{formatINR(allocation.principal)}</p>
               </div>
             </div>
@@ -600,6 +619,7 @@ export function PaymentForm({
           <div className="space-y-2">
             <FormField
               label="Amount received (INR)"
+              tamilLabel={getTamilHelperLabel(tamilHelperLabels, "collected")}
               htmlFor="amount"
               error={errors.amount?.message}
               hint={

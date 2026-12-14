@@ -2,9 +2,14 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
-import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
+import {
+  getActiveLoanCategoryPermissions,
+  isRunVatiFlexibleDaysEnabled,
+  isTamilHelperLabelsEnabled,
+} from "@/lib/services/feature-guard";
+import { getIndiaTodayISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
-import { CustomerForm } from "@/components/forms/customer-form";
+import { NewCustomerFlow } from "@/components/forms/customer-create-dialog";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
@@ -13,7 +18,12 @@ export const dynamic = "force-dynamic";
 
 export default async function NewCustomerPage() {
   await requireAdmin();
-  const permissions = await getActiveLoanCategoryPermissions();
+  const today = getIndiaTodayISO();
+  const [permissions, runVatiFlexibleDays, tamilHelperLabels] = await Promise.all([
+    getActiveLoanCategoryPermissions(),
+    isRunVatiFlexibleDaysEnabled(),
+    isTamilHelperLabelsEnabled(),
+  ]);
   return (
     <div className="mx-auto max-w-3xl">
       <PageHeader
@@ -33,7 +43,12 @@ export default async function NewCustomerPage() {
           <p className="text-xs text-muted-foreground">A customer code is generated automatically.</p>
         </CardHeader>
         <CardContent>
-          <CustomerForm mode="create" permissions={permissions} />
+          <NewCustomerFlow
+            permissions={permissions}
+            runVatiFlexibleDays={runVatiFlexibleDays}
+            tamilHelperLabels={tamilHelperLabels}
+            today={today}
+          />
         </CardContent>
       </Card>
     </div>

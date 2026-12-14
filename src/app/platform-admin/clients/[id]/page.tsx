@@ -1,9 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, Database, History, Palette, ShieldCheck, Sliders, UserCheck } from "lucide-react";
+import { ArrowLeft, Database, History, KeyRound, Palette, ShieldCheck, Sliders, UserCheck } from "lucide-react";
 import { requirePlatformAdmin } from "@/lib/auth-guard";
-import { getPlatformClientDetail } from "@/lib/services/platform-clients";
+import { getPlatformClientDetail, listPlatformClientUsers } from "@/lib/services/platform-clients";
 import { getClientControlConfig } from "@/lib/platform-control";
 import { formatDateTimeIndia } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
@@ -11,6 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ClientStatusBadge } from "@/components/platform-admin/client-status-badge";
+import { ClientUsersResetSection } from "@/components/platform-admin/client-users-reset-section";
 import {
   ClientBrandingForm,
   ClientFeaturesForm,
@@ -28,9 +29,10 @@ export default async function PlatformClientDetailPage({
 }) {
   await requirePlatformAdmin();
   const { id } = await params;
-  const [detail, clientControl] = await Promise.all([
+  const [detail, clientControl, usersResult] = await Promise.all([
     getPlatformClientDetail(id),
     getClientControlConfig(id),
+    listPlatformClientUsers(id),
   ]);
   if (!detail) notFound();
 
@@ -130,6 +132,32 @@ export default async function PlatformClientDetailPage({
         </Card>
       </div>
 
+      {/* Tenant Users & Super-Admin Password Reset */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2 text-base">
+            <KeyRound className="h-4 w-4 text-primary" /> Tenant Users &amp; Credentials
+          </CardTitle>
+          <p className="text-xs text-muted-foreground">
+            Super-admin only password reset for users belonging to {displayName}. Updating a password invalidates active sessions for that user.
+          </p>
+        </CardHeader>
+        <CardContent>
+          <ClientUsersResetSection
+            clientId={client.id}
+            clientName={displayName}
+            clientPhone={client.branding?.supportPhone ?? null}
+            enabledFeatures={{
+              thavanai: client.enableThavanai,
+              vatti: client.enableMonthlyVatti,
+              runVati: client.enableWeeklyRunVati,
+              fundPartners: clientControl.enableCapitalLedger,
+            }}
+            initialResult={usersResult}
+          />
+        </CardContent>
+      </Card>
+
       <div className="grid gap-6 lg:grid-cols-2">
         {/* Authoritative Branding Editor */}
         <Card>
@@ -178,6 +206,7 @@ export default async function PlatformClientDetailPage({
                   enableMonthlyVatti: client.enableMonthlyVatti,
                   enableWeeklyRunVati: client.enableWeeklyRunVati,
                   enableCapitalLedger: clientControl.enableCapitalLedger,
+                  tamilHelperLabels: clientControl.tamilHelperLabels,
                 }}
               />
             </CardContent>
