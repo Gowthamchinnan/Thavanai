@@ -162,13 +162,13 @@ export default async function SettingsPage() {
                     {logs.map((log) => (
                       <div key={log.id} className="rounded-lg border border-border p-3">
                         <div className="flex flex-wrap items-center justify-between gap-2">
-                          <Badge variant="secondary" className="font-mono text-[10px]">
+                          <Badge variant="secondary" className="font-mono text-xs">
                             {log.action}
                           </Badge>
-                          <span className="text-[10px] text-muted-foreground">{formatDateTimeIndia(log.createdAt)}</span>
+                          <span className="text-xs text-muted-foreground">{formatDateTimeIndia(log.createdAt)}</span>
                         </div>
                         <p className="mt-1.5 text-xs">{log.summary}</p>
-                        <p className="mt-1 text-[10px] text-muted-foreground">
+                        <p className="mt-1 text-xs text-muted-foreground">
                           {log.actor?.name ?? "System"} · {log.entityType}
                           {log.ipAddress ? ` · ${log.ipAddress}` : ""}
                         </p>

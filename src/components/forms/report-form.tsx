@@ -92,11 +92,11 @@ export function ReportDownloadForm({
         </div>
       )}
 
-      <Button type="submit" className="w-full sm:w-auto" disabled={downloading}>
+      <Button type="submit" size="lg" className="w-full sm:w-auto" disabled={downloading}>
         {downloading ? <RoyalInlineSpinner /> : <Download className="h-4 w-4" />}
         {downloading ? "Generating report…" : "Download Excel report"}
       </Button>
-      <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <FileSpreadsheet className="h-3.5 w-3.5" /> Server-generated multi-sheet XLSX with INR formatting and summary totals.
       </p>
     </form>

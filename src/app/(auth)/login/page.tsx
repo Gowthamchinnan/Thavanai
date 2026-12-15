@@ -235,7 +235,7 @@ export default async function LoginPage({
 
               <div className="my-3.5 flex items-center gap-3">
                 <span className="h-px flex-1 bg-[#8EB69B]/30" />
-                <span className="text-[11px] font-medium text-[#4A6B5D]/80 dark:text-[#8EB69B]/80">
+                <span className="text-xs font-medium text-[#4A6B5D]/80 dark:text-[#8EB69B]/80">
                   or
                 </span>
                 <span className="h-px flex-1 bg-[#8EB69B]/30" />
@@ -244,7 +244,7 @@ export default async function LoginPage({
               <TryDemoButton />
 
               {/* Footer Attribution inside card */}
-              <div className="mt-4 border-t border-[#D3E6D8]/70 pt-3 text-center text-[11px] text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B] md:text-xs">
+              <div className="mt-4 border-t border-[#D3E6D8]/70 pt-3 text-center text-xs text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B]">
                 Built by{" "}
                 <a
                   href="https://thainovatech.com/"

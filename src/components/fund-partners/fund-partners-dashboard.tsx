@@ -8,6 +8,7 @@ import {
   Banknote,
   Calculator,
   CheckCircle2,
+  ChevronDown,
   HandCoins,
   Landmark,
   Loader2,
@@ -20,7 +21,7 @@ import {
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import {
   Dialog,
   DialogContent,
@@ -320,7 +321,7 @@ export function FundPartnersDashboard({
           </div>
 
           {data.isDemo ? (
-            <Badge className="border-amber-400/40 bg-amber-500/20 text-[11px] text-amber-200 hover:bg-amber-500/20">
+            <Badge className="border-amber-400/40 bg-amber-500/20 text-xs text-amber-200 hover:bg-amber-500/20">
               Demo Sandbox Sample Data
             </Badge>
           ) : null}
@@ -371,33 +372,31 @@ export function FundPartnersDashboard({
         <Card className="border-[#8EB69B]/35 bg-[#F6FBF7] dark:border-[#163832] dark:bg-[#0B2B26]">
           <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-1">
-              <p className="text-[11px] font-medium text-[#235347] dark:text-[#8EB69B]">Total Invested Fund</p>
+              <p className="text-xs font-medium text-[#235347] dark:text-[#8EB69B]">Total Invested Fund</p>
               <Wallet className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" />
             </div>
             <p className="num mt-1.5 text-base font-bold text-[#051F20] dark:text-[#DAF1DE] sm:text-xl">
               {formatINR(data.health.totalInvestedFund, { decimals: false })}
             </p>
-            <p className="mt-0.5 text-[10px] text-muted-foreground">Active partners net equity</p>
           </CardContent>
         </Card>
 
         <Card className="border-[#8EB69B]/35 bg-[#F6FBF7] dark:border-[#163832] dark:bg-[#0B2B26]">
           <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-1">
-              <p className="text-[11px] font-medium text-[#235347] dark:text-[#8EB69B]">Deployed in Market</p>
+              <p className="text-xs font-medium text-[#235347] dark:text-[#8EB69B]">Deployed in Market</p>
               <Banknote className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" />
             </div>
             <p className="num mt-1.5 text-base font-bold text-[#051F20] dark:text-[#DAF1DE] sm:text-xl">
               {formatINR(data.health.deployedInMarket, { decimals: false })}
             </p>
-            <p className="mt-0.5 text-[10px] text-muted-foreground">Live principal in active loans</p>
           </CardContent>
         </Card>
 
         <Card className="border-[#8EB69B]/35 bg-[#DAF1DE]/45 dark:border-[#235347] dark:bg-[#163832]/70">
           <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-1">
-              <p className="text-[11px] font-semibold text-[#163832] dark:text-[#DAF1DE]">Available Cash-in-Hand</p>
+              <p className="text-xs font-semibold text-[#163832] dark:text-[#DAF1DE]">Available Cash-in-Hand</p>
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" />
             </div>
             <p
@@ -410,22 +409,19 @@ export function FundPartnersDashboard({
             >
               {formatINR(data.health.availableCashInHand, { decimals: false })}
             </p>
-            <p className="mt-0.5 text-[10px] text-muted-foreground">
-              Fund + Profit − Deployed − Payouts
-            </p>
           </CardContent>
         </Card>
 
         <Card className="border-[#8EB69B]/35 bg-[#F6FBF7] dark:border-[#163832] dark:bg-[#0B2B26]">
           <CardContent className="p-3.5 sm:p-4">
             <div className="flex items-center justify-between gap-1">
-              <p className="text-[11px] font-medium text-[#235347] dark:text-[#8EB69B]">Total Profit Distributed</p>
+              <p className="text-xs font-medium text-[#235347] dark:text-[#8EB69B]">Total Profit Distributed</p>
               <HandCoins className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" />
             </div>
             <p className="num mt-1.5 text-base font-bold text-[#051F20] dark:text-[#DAF1DE] sm:text-xl">
               {formatINR(data.health.totalProfitDistributed, { decimals: false })}
             </p>
-            <p className="mt-0.5 text-[10px] text-muted-foreground">
+            <p className="mt-0.5 text-xs text-muted-foreground">
               Earned profit: {formatINR(data.health.totalCollectedInterestProfit, { decimals: false })}
             </p>
           </CardContent>
@@ -484,25 +480,17 @@ export function FundPartnersDashboard({
                   <CardContent className="space-y-3 p-4">
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <h3 className="truncate text-sm font-bold text-[#051F20] dark:text-[#DAF1DE]">
-                            {p.name}
-                          </h3>
-                          <Badge
-                            variant="outline"
-                            className="border-[#235347]/35 text-[10px] font-semibold text-[#235347] dark:border-[#8EB69B]/40 dark:text-[#8EB69B]"
-                          >
-                            {p.role === "OWNER" ? "Owner" : "Partner"}
-                          </Badge>
-                        </div>
-                        {p.phone ? (
-                          <p className="mt-0.5 text-[11px] text-muted-foreground">{p.phone}</p>
-                        ) : null}
+                        <h3 className="truncate text-sm font-bold text-[#051F20] dark:text-[#DAF1DE]">
+                          {p.name}
+                        </h3>
+                        <p className="mt-0.5 text-xs text-muted-foreground">
+                          {p.role === "OWNER" ? "Owner" : "Partner"}
+                        </p>
                       </div>
 
                       <Badge
                         className={cn(
-                          "shrink-0 text-[10px]",
+                          "shrink-0",
                           isSettled
                             ? "bg-muted text-muted-foreground hover:bg-muted"
                             : "bg-[#DAF1DE] text-[#163832] hover:bg-[#DAF1DE] dark:bg-[#163832] dark:text-[#DAF1DE]",
@@ -512,25 +500,11 @@ export function FundPartnersDashboard({
                       </Badge>
                     </div>
 
-                    <div className="rounded-xl bg-[#F6FBF7] px-3 py-2 text-xs font-medium text-[#163832] dark:bg-[#051F20]/70 dark:text-[#8EB69B]">
-                      {p.returnModel === "PROFIT_SHARE"
-                        ? `${p.ratePercent}% Profit Share`
-                        : `${p.ratePercent}% / month Fixed Return`}
-                    </div>
-
-                    <div className="grid grid-cols-2 gap-2 text-xs">
-                      <div className="rounded-xl border border-border px-3 py-2">
-                        <p className="text-[10px] text-muted-foreground">Net Invested</p>
-                        <p className="num mt-0.5 font-bold text-[#051F20] dark:text-[#DAF1DE]">
-                          {formatINR(item.netInvestedCapital, { decimals: false })}
-                        </p>
-                      </div>
-                      <div className="rounded-xl border border-border px-3 py-2">
-                        <p className="text-[10px] text-muted-foreground">Total Profit Paid</p>
-                        <p className="num mt-0.5 font-bold text-[#235347] dark:text-[#8EB69B]">
-                          {formatINR(item.totalProfitPaid, { decimals: false })}
-                        </p>
-                      </div>
+                    <div>
+                      <p className="text-xs text-muted-foreground">Net Capital</p>
+                      <p className="num mt-0.5 text-base font-bold text-[#051F20] dark:text-[#DAF1DE]">
+                        {formatINR(item.netInvestedCapital, { decimals: false })}
+                      </p>
                     </div>
 
                     <div className="flex items-center gap-2 pt-0.5">
@@ -567,19 +541,23 @@ export function FundPartnersDashboard({
       </section>
 
       {/* 3. Monthly Profit Split Calculator & 1-Tap Record Payout */}
-      <Card className="border-[#8EB69B]/40">
-        <CardHeader className="pb-3">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="space-y-0.5">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Calculator className="h-4 w-4 text-[#235347] dark:text-[#8EB69B]" />
-                Profit Split Preview
-              </CardTitle>
-              <p className="text-xs text-muted-foreground">
-                Synced from {formatMonthKey(selectedMonth)} interest &amp; Thavanai collections
-              </p>
-            </div>
+      <details className="card-surface px-4">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+          <span className="flex min-w-0 items-center gap-2">
+            <Calculator className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" />
+            <span className="truncate">Profit Split · {formatMonthKey(selectedMonth)}</span>
+            <span className="num hidden font-normal text-muted-foreground sm:inline">
+              {formatINR(liveProfitSplit.remainingSharePool, { decimals: false })} pool
+            </span>
+          </span>
+          <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+        </summary>
 
+        <div className="space-y-4 border-t border-border pb-4 pt-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs text-muted-foreground">
+              Synced from {formatMonthKey(selectedMonth)} interest &amp; Thavanai collections
+            </p>
             <div className="flex flex-wrap items-center gap-2">
               <Label htmlFor="split-month" className="sr-only">
                 Select Month
@@ -594,18 +572,15 @@ export function FundPartnersDashboard({
               {loadingMonth ? <Loader2 className="h-4 w-4 animate-spin text-[#235347]" /> : null}
             </div>
           </div>
-        </CardHeader>
-
-        <CardContent className="space-y-4">
           <div className="grid gap-3 rounded-2xl border border-[#8EB69B]/30 bg-[#F6FBF7] p-3.5 dark:border-[#163832] dark:bg-[#051F20]/70 sm:grid-cols-3">
             <div>
-              <p className="text-[11px] text-muted-foreground">Collected Interest ({formatMonthKey(selectedMonth)})</p>
+              <p className="text-xs text-muted-foreground">Collected Interest ({formatMonthKey(selectedMonth)})</p>
               <p className="num mt-0.5 text-base font-bold text-[#051F20] dark:text-[#DAF1DE]">
                 {formatINR(liveProfitSplit.collectedProfitForMonth)}
               </p>
             </div>
             <div>
-              <p className="text-[11px] text-muted-foreground">Custom Net Profit Override (Optional)</p>
+              <p className="text-xs text-muted-foreground">Custom Net Profit Override (Optional)</p>
               <IndianCurrencyInput
                 value={customProfitOverride}
                 onValueChange={setCustomProfitOverride}
@@ -615,12 +590,12 @@ export function FundPartnersDashboard({
               />
             </div>
             <div>
-              <p className="text-[11px] text-muted-foreground">Distributable Share Pool</p>
+              <p className="text-xs text-muted-foreground">Distributable Share Pool</p>
               <p className="num mt-0.5 text-base font-bold text-[#235347] dark:text-[#8EB69B]">
                 {formatINR(liveProfitSplit.remainingSharePool)}
               </p>
               {Number(liveProfitSplit.totalFixedMonthlyCommitment) > 0 ? (
-                <p className="text-[10px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   After {formatINR(liveProfitSplit.totalFixedMonthlyCommitment)} fixed monthly commitment
                 </p>
               ) : null}
@@ -643,7 +618,7 @@ export function FundPartnersDashboard({
                       <span className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
                         {row.partnerName}
                       </span>
-                      <Badge variant="outline" className="text-[10px]">
+                      <Badge variant="outline">
                         {row.returnModel === "PROFIT_SHARE"
                           ? `${row.ratePercent}% Share`
                           : `${row.ratePercent}% / mo on ${formatINR(row.netInvestedCapital, { decimals: false })}`}
@@ -653,7 +628,7 @@ export function FundPartnersDashboard({
 
                   <div className="flex items-center justify-between gap-3 sm:justify-end">
                     <div className="text-left sm:text-right">
-                      <p className="text-[10px] text-muted-foreground">Calculated Share</p>
+                      <p className="text-xs text-muted-foreground">Calculated Share</p>
                       <p className="num text-sm font-bold text-[#235347] dark:text-[#8EB69B]">
                         {formatINR(row.calculatedShare)}
                       </p>
@@ -679,14 +654,21 @@ export function FundPartnersDashboard({
               ))}
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </details>
 
       {/* 4. Fund Transactions Ledger (Filterable; Mobile Cards + Desktop Table) */}
-      <Card className="border-[#8EB69B]/35">
-        <CardHeader className="space-y-3 pb-3">
+      <details className="card-surface px-4">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+          <span>
+            Fund Transactions Ledger{" "}
+            <span className="num font-normal text-muted-foreground">({filteredTransactions.length})</span>
+          </span>
+          <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+        </summary>
+
+        <div className="space-y-3 border-t border-border pb-4 pt-3">
           <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-            <CardTitle className="text-base">Fund Transactions Ledger ({filteredTransactions.length})</CardTitle>
             <div className="flex flex-wrap items-center gap-2">
               <select
                 aria-label="Filter by partner"
@@ -725,9 +707,6 @@ export function FundPartnersDashboard({
               );
             })}
           </div>
-        </CardHeader>
-
-        <CardContent>
           {filteredTransactions.length === 0 ? (
             <p className="py-8 text-center text-xs text-muted-foreground">
               No fund ledger transactions match the selected filters.
@@ -743,7 +722,7 @@ export function FundPartnersDashboard({
                     <div key={tx.id} className="rounded-xl border border-border p-3 text-xs">
                       <div className="flex items-start justify-between gap-2">
                         <div className="min-w-0 space-y-1">
-                          <Badge variant="outline" className={cn("text-[10px]", meta.badgeClass)}>
+                          <Badge variant="outline" className={meta.badgeClass}>
                             {meta.label}
                           </Badge>
                           <p className="truncate text-sm font-semibold">{partnerName}</p>
@@ -753,12 +732,12 @@ export function FundPartnersDashboard({
                             {meta.prefix}
                             {formatINR(tx.amount)}
                           </p>
-                          <p className="text-[10px] text-muted-foreground">{MODE_LABELS[tx.mode]}</p>
+                          <p className="text-xs text-muted-foreground">{MODE_LABELS[tx.mode]}</p>
                         </div>
                       </div>
                       {tx.note ? <p className="mt-2 wrap-break-word text-muted-foreground">{tx.note}</p> : null}
                       <div className="mt-2 flex items-center justify-between border-t border-border/60 pt-2">
-                        <span className="text-[11px] text-muted-foreground">{formatDateISO(tx.entryDate)}</span>
+                        <span className="text-xs text-muted-foreground">{formatDateISO(tx.entryDate)}</span>
                         <Button
                           type="button"
                           variant="ghost"
@@ -779,7 +758,7 @@ export function FundPartnersDashboard({
               <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-border text-[11px] uppercase tracking-wider text-muted-foreground">
+                    <tr className="border-b border-border text-xs uppercase tracking-wider text-muted-foreground">
                       <th className="py-2.5 pr-3">Date</th>
                       <th className="py-2.5 pr-3">Partner</th>
                       <th className="py-2.5 pr-3">Type</th>
@@ -798,7 +777,7 @@ export function FundPartnersDashboard({
                           <td className="whitespace-nowrap py-3 pr-3">{formatDateISO(tx.entryDate)}</td>
                           <td className="py-3 pr-3 font-medium">{partnerName}</td>
                           <td className="py-3 pr-3">
-                            <Badge variant="outline" className={cn("text-[10px]", meta.badgeClass)}>
+                            <Badge variant="outline" className={meta.badgeClass}>
                               {meta.label}
                             </Badge>
                           </td>
@@ -827,8 +806,8 @@ export function FundPartnersDashboard({
               </div>
             </>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </details>
 
       {/* Add Partner / Owner Dialog */}
       <Dialog open={partnerModalOpen} onOpenChange={setPartnerModalOpen}>
@@ -1006,7 +985,7 @@ export function FundPartnersDashboard({
                 ))}
               </select>
               {txType === "CAPITAL_OUT" && selectedPartnerForTx ? (
-                <p className="text-[11px] text-muted-foreground">
+                <p className="text-xs text-muted-foreground">
                   Available net invested capital:{" "}
                   <span className="font-semibold text-foreground">
                     {formatINR(selectedPartnerForTx.netInvestedCapital)}

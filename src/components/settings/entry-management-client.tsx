@@ -212,19 +212,19 @@ export function EntryManagementClient({
       {/* Compact Portfolio Summary Strip */}
       <section className="grid grid-cols-2 divide-x divide-y divide-border overflow-hidden rounded-xl border border-border bg-card sm:grid-cols-4 sm:divide-y-0">
         <div className="px-4 py-3">
-          <p className="text-[11px] font-medium text-muted-foreground">Customers</p>
+          <p className="text-xs font-medium text-muted-foreground">Customers</p>
           <p className="num mt-0.5 text-lg font-semibold text-foreground">{customers.length}</p>
         </div>
         <div className="px-4 py-3">
-          <p className="text-[11px] font-medium text-muted-foreground">Loans</p>
+          <p className="text-xs font-medium text-muted-foreground">Loans</p>
           <p className="num mt-0.5 text-lg font-semibold text-foreground">{loans.length}</p>
         </div>
         <div className="px-4 py-3">
-          <p className="text-[11px] font-medium text-muted-foreground">Payments</p>
+          <p className="text-xs font-medium text-muted-foreground">Payments</p>
           <p className="num mt-0.5 text-lg font-semibold text-foreground">{payments.length}</p>
         </div>
         <div className="px-4 py-3">
-          <p className="text-[11px] font-medium text-muted-foreground">Audit Entries</p>
+          <p className="text-xs font-medium text-muted-foreground">Audit Entries</p>
           <p className="num mt-0.5 text-lg font-semibold text-primary">{auditLogs.length}</p>
         </div>
       </section>
@@ -484,7 +484,7 @@ export function EntryManagementClient({
               <div className="hidden overflow-hidden rounded-xl border border-border bg-card lg:block">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <thead className="border-b border-border bg-muted/35 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                       <tr>
                         <th className="px-4 py-3 text-left">Customer Name &amp; ID</th>
                         <th className="px-4 py-3 text-left">Phone</th>
@@ -609,7 +609,7 @@ export function EntryManagementClient({
               <div className="hidden overflow-hidden rounded-xl border border-border bg-card lg:block">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <thead className="border-b border-border bg-muted/35 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                       <tr>
                         <th className="px-4 py-3 text-left">Customer / Loan No</th>
                         <th className="px-4 py-3 text-left">Type</th>
@@ -724,23 +724,23 @@ export function EntryManagementClient({
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-1">
-                          <LoanCategoryBadge category={loan.category} className="text-[10px]" />
-                          <LoanStatusBadge status={loan.status} className="text-[10px]" />
+                          <LoanCategoryBadge category={loan.category} />
+                          <LoanStatusBadge status={loan.status} />
                         </div>
                       </div>
                       <div className="mt-3 grid grid-cols-3 gap-2 border-t border-border/60 pt-3 text-xs">
                         <div>
-                          <p className="text-[11px] text-muted-foreground">Original</p>
+                          <p className="text-xs text-muted-foreground">Original</p>
                           <p className="num font-medium text-foreground">{formatINR(loan.nominalAmount)}</p>
                         </div>
                         <div>
-                          <p className="text-[11px] text-muted-foreground">Received</p>
+                          <p className="text-xs text-muted-foreground">Received</p>
                           <p className="num font-medium text-emerald-700 dark:text-emerald-400">
                             {formatINR(loan.receivedAmount)}
                           </p>
                         </div>
                         <div>
-                          <p className="text-[11px] text-muted-foreground">Remaining</p>
+                          <p className="text-xs text-muted-foreground">Remaining</p>
                           <p className="num font-semibold text-primary">{formatINR(loan.remainingAmount)}</p>
                         </div>
                       </div>
@@ -792,7 +792,7 @@ export function EntryManagementClient({
               <div className="hidden overflow-hidden rounded-xl border border-border bg-card lg:block">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm">
-                    <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                    <thead className="border-b border-border bg-muted/35 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                       <tr>
                         <th className="px-4 py-3 text-left">Customer / Loan No</th>
                         <th className="px-4 py-3 text-left">Receipt Number</th>
@@ -821,12 +821,12 @@ export function EntryManagementClient({
                               {p.receiptNumber}
                             </Link>
                             {p.replacesReceiptNumber ? (
-                              <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                              <p className="text-xs text-emerald-700 dark:text-emerald-400">
                                 Corrected record (replaces {p.replacesReceiptNumber})
                               </p>
                             ) : null}
                             {p.replacedByReceiptNumber ? (
-                              <p className="text-[11px] text-amber-700 dark:text-amber-400">
+                              <p className="text-xs text-amber-700 dark:text-amber-400">
                                 Original record (replaced by {p.replacedByReceiptNumber})
                               </p>
                             ) : null}
@@ -840,7 +840,7 @@ export function EntryManagementClient({
                               {formatINR(p.amount)}
                             </span>
                             {p.loanCategory !== "THAVANAI" ? (
-                              <p className="num text-[11px] text-muted-foreground">
+                              <p className="num text-xs text-muted-foreground">
                                 P: {formatINR(p.principalAmount, { decimals: false })} · I:{" "}
                                 {formatINR(p.interestAmount, { decimals: false })}
                               </p>
@@ -853,7 +853,7 @@ export function EntryManagementClient({
                           <td className="px-4 py-3">
                             <PaymentStatusBadge status={p.status} />
                             {p.voidReason ? (
-                              <p className="mt-0.5 max-w-50 truncate text-[11px] text-rose-600 dark:text-rose-400">
+                              <p className="mt-0.5 max-w-50 truncate text-xs text-rose-600 dark:text-rose-400">
                                 {p.voidReason}
                               </p>
                             ) : null}
@@ -913,12 +913,12 @@ export function EntryManagementClient({
                       <PaymentStatusBadge status={p.status} />
                     </div>
                     {p.replacesReceiptNumber ? (
-                      <p className="mt-1 text-[11px] text-emerald-700 dark:text-emerald-400">
+                      <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
                         Corrected record (replaces {p.replacesReceiptNumber})
                       </p>
                     ) : null}
                     {p.replacedByReceiptNumber ? (
-                      <p className="mt-1 text-[11px] text-amber-700 dark:text-amber-400">
+                      <p className="mt-1 text-xs text-amber-700 dark:text-amber-400">
                         Original record (replaced by {p.replacedByReceiptNumber})
                       </p>
                     ) : null}
@@ -997,12 +997,12 @@ export function EntryManagementClient({
                 <div key={log.id} className="rounded-lg border border-border p-3 text-xs space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <Badge variant="secondary" className="text-[11px] font-medium">
+                      <Badge variant="secondary" className="text-xs font-medium">
                         {AUDIT_ACTION_LABELS[log.action] ?? log.action}
                       </Badge>
                       <span className="text-muted-foreground">By {log.actorName}</span>
                     </div>
-                    <span className="num text-[11px] text-muted-foreground">{log.createdAtDisplay}</span>
+                    <span className="num text-xs text-muted-foreground">{log.createdAtDisplay}</span>
                   </div>
                   <p className="text-foreground">{log.summary}</p>
                   {log.reason ? (
@@ -1011,7 +1011,7 @@ export function EntryManagementClient({
                     </p>
                   ) : null}
                   {log.diffs.length > 0 ? (
-                    <div className="flex flex-wrap gap-x-4 gap-y-1 rounded bg-muted/40 px-2.5 py-1.5 text-[11px]">
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 rounded bg-muted/40 px-2.5 py-1.5 text-xs">
                       {log.diffs.map((d) => (
                         <span key={d.label} className="inline-flex items-center gap-1">
                           <span className="font-medium text-muted-foreground">{d.label}:</span>

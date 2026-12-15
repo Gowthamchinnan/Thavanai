@@ -58,19 +58,19 @@ export default async function ReportsPage() {
 
       <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Customers</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Customers</p>
           <p className="num mt-1 text-xl font-semibold">{customers}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Active loans</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Active loans</p>
           <p className="num mt-1 text-xl font-semibold">{activeLoans}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Posted payments</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Posted payments</p>
           <p className="num mt-1 text-xl font-semibold">{postedPayments}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Overdue installments</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Overdue installments</p>
           <p className="num mt-1 text-xl font-semibold">{overdue}</p>
         </Card>
       </div>

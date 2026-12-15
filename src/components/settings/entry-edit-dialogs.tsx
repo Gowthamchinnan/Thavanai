@@ -298,17 +298,17 @@ export function CustomerRecordsDialog({
         {/* Balance Strip */}
         <div className="grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-muted/30 text-xs">
           <div className="px-3 py-2.5">
-            <p className="text-[11px] text-muted-foreground">Total Loan Amount</p>
+            <p className="text-xs text-muted-foreground">Total Loan Amount</p>
             <p className="num mt-0.5 font-semibold text-foreground">{formatINR(customer.totalLoanAmount)}</p>
           </div>
           <div className="px-3 py-2.5">
-            <p className="text-[11px] text-muted-foreground">Already Received</p>
+            <p className="text-xs text-muted-foreground">Already Received</p>
             <p className="num mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
               {formatINR(customer.totalReceived)}
             </p>
           </div>
           <div className="px-3 py-2.5">
-            <p className="text-[11px] text-muted-foreground">Active Remaining</p>
+            <p className="text-xs text-muted-foreground">Active Remaining</p>
             <p className="num mt-0.5 font-semibold text-primary">{formatINR(customer.totalRemaining)}</p>
           </div>
         </div>
@@ -336,8 +336,8 @@ export function CustomerRecordsDialog({
                       <Link href={`/loans/${loan.id}`} className="num font-semibold text-foreground hover:underline">
                         {loan.reference}
                       </Link>
-                      <LoanCategoryBadge category={loan.category} className="text-[10px]" />
-                      <LoanStatusBadge status={loan.status} className="text-[10px]" />
+                      <LoanCategoryBadge category={loan.category} />
+                      <LoanStatusBadge status={loan.status} />
                     </div>
                     <p className="text-muted-foreground">
                       Original: <span className="num font-medium text-foreground">{formatINR(loan.nominalAmount)}</span> ·
@@ -702,17 +702,17 @@ export function LoanEditDialog({
         {/* Read-only Financial Balance Strip */}
         <div className="grid grid-cols-3 divide-x divide-border rounded-lg border border-border bg-muted/30 text-xs">
           <div className="px-3.5 py-2.5">
-            <p className="text-[11px] text-muted-foreground">Original Loan Amount</p>
+            <p className="text-xs text-muted-foreground">Original Loan Amount</p>
             <p className="num mt-0.5 text-sm font-semibold text-foreground">{formatINR(loan.nominalAmount)}</p>
           </div>
           <div className="px-3.5 py-2.5">
-            <p className="text-[11px] text-muted-foreground">Already Received</p>
+            <p className="text-xs text-muted-foreground">Already Received</p>
             <p className="num mt-0.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
               {formatINR(loan.receivedAmount)}
             </p>
           </div>
           <div className="px-3.5 py-2.5">
-            <p className="text-[11px] text-muted-foreground">Remaining Amount</p>
+            <p className="text-xs text-muted-foreground">Remaining Amount</p>
             <p className="num mt-0.5 text-sm font-semibold text-primary">{formatINR(loan.remainingAmount)}</p>
           </div>
         </div>
@@ -735,13 +735,13 @@ export function LoanEditDialog({
                 Reason: <span className="font-medium text-foreground">{reason.trim()}</span>
               </p>
               {!locked ? (
-                <p className="text-[11px] text-primary">
+                <p className="text-xs text-primary">
                   {loan.postedPaymentsCount > 0
                     ? "The repayment schedule will be recalculated and all existing recorded payments will be automatically re-applied."
                     : "The repayment schedule will be recalculated cleanly using these updated terms."}
                 </p>
               ) : (
-                <p className="text-[11px] text-emerald-700 dark:text-emerald-400">
+                <p className="text-xs text-emerald-700 dark:text-emerald-400">
                   Existing payment receipts and amounts will stay completely unchanged.
                 </p>
               )}
@@ -996,17 +996,17 @@ export function LoanEditDialog({
                       }`}
                     >
                       <div>
-                        <p className="text-[11px] text-muted-foreground">Cash Given (Net)</p>
+                        <p className="text-xs text-muted-foreground">Cash Given (Net)</p>
                         <p className="num font-semibold text-foreground">{formatINR(schedulePreview.netDisbursed)}</p>
                       </div>
                       <div>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {isThavanai ? "Scheduled Installments" : "Generated Periods"}
                         </p>
                         <p className="num font-semibold text-foreground">{schedulePreview.count}</p>
                       </div>
                       <div>
-                        <p className="text-[11px] text-muted-foreground">
+                        <p className="text-xs text-muted-foreground">
                           {isThavanai
                             ? "Final Installment"
                             : isRunVati
@@ -1021,14 +1021,14 @@ export function LoanEditDialog({
                       </div>
                       {isRunVati && runVatiFrequency === "DAILY" ? (
                         <div>
-                          <p className="text-[11px] text-muted-foreground">30-Day Equivalent</p>
+                          <p className="text-xs text-muted-foreground">30-Day Equivalent</p>
                           <p className="num font-semibold text-amber-700 dark:text-amber-300">
                             {formatINR(D(schedulePreview.finalAmount).times(30))}
                           </p>
                         </div>
                       ) : isRunVati && runVatiFrequency === "WEEKLY" ? (
                         <div>
-                          <p className="text-[11px] text-muted-foreground">4-Week Equivalent</p>
+                          <p className="text-xs text-muted-foreground">4-Week Equivalent</p>
                           <p className="num font-semibold text-amber-700 dark:text-amber-300">
                             {formatINR(D(schedulePreview.finalAmount).times(4))}
                           </p>
@@ -1188,7 +1188,7 @@ export function PaymentCorrectDialog({
           <div className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-3 text-xs dark:border-rose-900 dark:bg-rose-950/25">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-rose-700 dark:text-rose-300">
+                <p className="text-xs font-medium uppercase tracking-wide text-rose-700 dark:text-rose-300">
                   Original (Will be Voided)
                 </p>
                 <p className="num mt-1 font-semibold text-foreground line-through">{formatINR(payment.amount)}</p>
@@ -1197,7 +1197,7 @@ export function PaymentCorrectDialog({
                 <p className="text-muted-foreground">{payment.paidAtDisplay}</p>
               </div>
               <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-3 text-xs dark:border-emerald-900 dark:bg-emerald-950/25">
-                <p className="text-[11px] font-medium uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
+                <p className="text-xs font-medium uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                   New Replacement Receipt
                 </p>
                 <p className="num mt-1 font-semibold text-foreground">{formatINR(amount || "0")}</p>
@@ -1320,12 +1320,12 @@ export function AuditHistoryDialog({
               <div key={log.id} className="rounded-lg border border-border bg-card p-3.5 text-xs space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
-                    <Badge variant="secondary" className="text-[11px] font-medium">
+                    <Badge variant="secondary" className="text-xs font-medium">
                       {AUDIT_ACTION_LABELS[log.action] ?? log.action}
                     </Badge>
                     <span className="text-muted-foreground">By {log.actorName}</span>
                   </div>
-                  <span className="num text-[11px] text-muted-foreground">{log.createdAtDisplay}</span>
+                  <span className="num text-xs text-muted-foreground">{log.createdAtDisplay}</span>
                 </div>
                 <p className="text-foreground">{log.summary}</p>
                 {log.reason ? (
