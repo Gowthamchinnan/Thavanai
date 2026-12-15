@@ -4,11 +4,12 @@ import { notFound } from "next/navigation";
 import { Suspense } from "react";
 import {
   ArrowLeft,
-  CalendarClock,
+  ChevronDown,
   FileText,
   Landmark,
   TriangleAlert,
   User,
+  Wallet,
 } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { getLoanDetail } from "@/lib/services/loans";
@@ -33,7 +34,6 @@ import { buildPaymentWhatsAppMessage, buildStatementWhatsAppMessage } from "@/li
 import { PageHeader } from "@/components/shared/page-header";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import {
   LoanCategoryBadge,
@@ -178,13 +178,6 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
 
   const sortedInstallments = [...installments].sort((a, b) => a.sequence - b.sequence);
   const sortedInterestPeriods = [...interestPeriods].sort((a, b) => a.sequence - b.sequence);
-  const periodNoun = isMonthlyVatti
-    ? "months"
-    : runVatiFrequency === "DAILY"
-      ? "days"
-      : runVatiFrequency === "MONTHLY"
-        ? "months"
-        : "weeks";
 
   function runVatiBreakdown(period: (typeof interestPeriods)[number]) {
     const daily = D(period.principalBase).times(D(period.interestRate ?? 0).dividedBy(100));
@@ -193,6 +186,10 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
       daily,
     );
   }
+
+  const totalToCollect = isThavanai
+    ? loan.totalRepayment
+    : Number(loan.nominalAmount) + Number(stats.interestAccrued);
 
   return (
     <div className="space-y-5">
@@ -271,365 +268,266 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
         ) : null}
       </div>
 
-      {/* 2. Loan Summary & 3. Collection Status */}
-      <div className="grid gap-4 lg:grid-cols-2">
-        {/* Compact Loan Summary (Agreed Loan Terms) */}
-        <Card className="min-w-0">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Loan Summary</CardTitle>
-          </CardHeader>
-          <CardContent className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm sm:gap-x-5">
-            <div>
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Original loan amount</p>
-              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.loanAmount} />
-              <div className="mt-0.5"><CurrencyDisplay amount={loan.nominalAmount} size="md" /></div>
-            </div>
-            {Number(loan.deductionAmount) > 0 ? (
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Deduction / Net given</p>
-                <TamilSubLabel
-                  show={tamilHelperLabels}
-                  text={`${TAMIL_HELPER_LABELS.deduction} · ${TAMIL_HELPER_LABELS.netDisbursed}`}
-                />
-                <p className="num mt-0.5 font-medium">
-                  {formatINR(loan.deductionAmount)} · <CurrencyDisplay amount={loan.netDisbursed} size="sm" />
-                </p>
-              </div>
-            ) : (
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cash disbursed</p>
-                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.netDisbursed} />
-                <div className="mt-0.5"><CurrencyDisplay amount={loan.netDisbursed} size="md" /></div>
-              </div>
-            )}
-
-            {isThavanai ? (
-              <>
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Installment amount</p>
-                  <div className="mt-0.5"><CurrencyDisplay amount={loan.installmentAmount} size="md" /></div>
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Payment frequency</p>
-                  <p className="mt-0.5 font-medium">
-                    {FREQUENCY_LABELS[loan.frequency]} · {loan.installmentCount} installments
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total repayment amount</p>
-                  <div className="mt-0.5"><CurrencyDisplay amount={loan.totalRepayment} size="md" /></div>
-                </div>
-              </>
-            ) : (
-              <>
-                <div>
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interest rate</p>
-                  <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interest} />
-                  <p className="num mt-0.5 font-semibold">
-                    {loan.interestRate?.toString()}%{" "}
-                    {isMonthlyVatti ? "/ month" : runVatiPerDayRate ? "/ day" : runVatiRateUnit}
-                  </p>
-                  {isRunVati && weeklyVattiAmount ? (
-                    <p className="num mt-0.5 text-xs text-muted-foreground">
-                      {runVatiPerDayRate && runVatiDailyInterest
-                        ? `Daily: ${formatINR(runVatiDailyInterest)} · Weekly (7 Days): ${formatINR(perDayWeeklyTotal ?? "0")} · Monthly (30 Days): ${formatINR(perDayMonthlyTotal ?? "0")}`
-                        : runVatiFrequency === "DAILY" && thirtyDayTotal
-                          ? `Daily Vatti: ${formatINR(weeklyVattiAmount)} · 30-Day Total: ${formatINR(thirtyDayTotal)}`
-                          : runVatiFrequency === "WEEKLY" && fourWeekTotal
-                            ? `Weekly Vatti: ${formatINR(weeklyVattiAmount)} · 4-Week Total: ${formatINR(fourWeekTotal)}`
-                            : `Monthly Vatti: ${formatINR(weeklyVattiAmount)}`}
-                    </p>
-                  ) : null}
-                </div>
-                <div>
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interest method</p>
-                  <p className="mt-0.5 font-medium">
-                    {INTEREST_CALCULATION_METHOD_LABELS[loan.interestType ?? "FLAT_SIMPLE"]}
-                  </p>
-                </div>
-                <div>
-                  <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Payment frequency</p>
-                  <p className="mt-0.5 font-medium">
-                    {isMonthlyVatti
-                      ? `Monthly (Day ${monthlyCollectionDay})`
-                      : runVatiPerDayRate
-                        ? runVatiDaysLabel
-                        : runVatiFrequencyLabel}
-                  </p>
-                </div>
-              </>
-            )}
-
-            <div>
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Loan start date</p>
-              <p className="mt-0.5 font-medium">{formatDateISO(loan.startDate.toISOString().slice(0, 10))}</p>
-            </div>
-
-            {!isThavanai && loan.maturityDate ? (
-              <div>
-                <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Maturity date</p>
-                <p className="mt-0.5 font-medium">{formatDateISO(loan.maturityDate.toISOString().slice(0, 10))}</p>
-              </div>
-            ) : null}
-
-            {(loan.terms || loan.notes) ? (
-              <div className="col-span-2 border-t border-border pt-2.5 text-xs text-muted-foreground space-y-1">
-                {loan.terms ? <p><span className="font-medium text-foreground">Terms:</span> {loan.terms}</p> : null}
-                {loan.notes ? <p><span className="font-medium text-foreground">Notes:</span> {loan.notes}</p> : null}
-              </div>
-            ) : null}
-          </CardContent>
-        </Card>
-
-        {/* Simplified Collection Status */}
-        <Card>
-          <CardHeader className="pb-3">
-            <CardTitle className="flex items-center gap-2 text-base">
-              <CalendarClock className="h-4 w-4 text-primary" /> Collection Status
-            </CardTitle>
-          </CardHeader>
-          <CardContent className="space-y-4 text-sm">
-            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-              <div className="rounded-lg border border-border border-l-[3px] border-l-[#051F20] bg-[#DAF1DE]/35 p-3 dark:border-l-[#DAF1DE] dark:bg-[#163832]/60">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-                  {isThavanai ? "Total to collect" : "Principal + Accrued"}
-                </p>
-                <TamilSubLabel
-                  show={tamilHelperLabels}
-                  text={
-                    isThavanai
-                      ? TAMIL_HELPER_LABELS.loanAmount
-                      : `${TAMIL_HELPER_LABELS.principal} + ${TAMIL_HELPER_LABELS.interest}`
-                  }
-                />
-                <div className="mt-1">
-                  <CurrencyDisplay
-                    amount={isThavanai ? loan.totalRepayment : Number(loan.nominalAmount) + Number(stats.interestAccrued)}
-                    size="md"
-                  />
-                </div>
-              </div>
-              <div className="rounded-lg border border-border border-l-[3px] border-l-[#235347] bg-[#DAF1DE]/65 p-3 dark:border-l-[#8EB69B] dark:bg-[#163832]">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Total collected</p>
-                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
-                <div className="mt-1">
-                  <CurrencyDisplay amount={stats.collected} tone="emerald" size="md" />
-                </div>
-                {!isThavanai ? (
-                  <p className="num mt-1 text-[10px] text-[#4A6B5D] dark:text-[#8EB69B]">
-                    Prin: {formatINR(stats.principalPaid)} · Int: {formatINR(stats.interestPaid)}
-                  </p>
-                ) : null}
-              </div>
-              <div className="col-span-2 rounded-lg border border-border border-l-[3px] border-l-amber-600 bg-amber-50/70 p-3 dark:bg-amber-950/30 sm:col-span-1">
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Remaining balance</p>
-                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
-                <div className="mt-1">
-                  <CurrencyDisplay amount={stats.outstanding} tone="gold" size="lg" />
-                </div>
-                {!isThavanai ? (
-                  <p className="num mt-1 text-[10px] text-[#4A6B5D] dark:text-[#8EB69B]">
-                    Prin: {formatINR(stats.outstandingPrincipal)} · Int: {formatINR(stats.interestPending)}
-                  </p>
-                ) : null}
-              </div>
-            </div>
-
-            <div className="grid grid-cols-3 gap-3 border-t border-[#D3E6D8]/60 pt-3 text-xs dark:border-[#163832]">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-                  Paid {isThavanai ? "installments" : periodNoun}
-                </p>
-                <p className="num mt-0.5 text-sm font-semibold">{stats.paidInstallments}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
-                  Pending {isThavanai ? "installments" : periodNoun}
-                </p>
-                <p className="num mt-0.5 text-sm font-semibold">{pendingInstallmentCount}</p>
-              </div>
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Overdue amount</p>
-                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.overdue} />
-                <div className="mt-0.5">
-                  <CurrencyDisplay
-                    amount={stats.overdueAmount}
-                    tone={stats.overdueCount > 0 ? "rose" : "default"}
-                    size="sm"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div>
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>
-                  <span className="num font-semibold text-foreground">{progress}%</span> {isThavanai ? "collected" : "principal repaid"}
+      {/* 2. Key numbers: compact rows on phones, tiles from sm up */}
+      <section aria-label="Loan summary" className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="card-surface divide-y divide-border px-4 sm:contents sm:divide-y-0">
+          {/* Remaining balance */}
+          <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
+            <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 sm:flex">
+                  <Wallet className="h-4 w-4" />
                 </span>
-                <span className="wrap-break-word">
-                  {stats.nextDueDate
-                    ? `Next due: ${formatDateISO(stats.nextDueDate)} (${formatINR(stats.nextDueAmount ?? "0")})`
-                    : "No pending dues"}
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                  Remaining balance
                 </span>
               </div>
-              <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-[#DAF1DE] dark:bg-[#163832]">
-                <div className="h-full rounded-full bg-[#235347] transition-all dark:bg-[#8EB69B]" style={{ width: `${progress}%` }} />
+              <div className="shrink-0 sm:mt-1">
+                <CurrencyDisplay amount={stats.outstanding} tone="gold" size="xl" />
               </div>
             </div>
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* 5. Additional Loan Information: Schedule Table */}
-      {isThavanai ? (
-        <Card className="min-w-0 overflow-hidden">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Installment schedule</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Final installment adjusts for any remainder. Status updates automatically from payments.
-            </p>
-          </CardHeader>
-          <CardContent>
-            {sortedInstallments.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                This loan is a draft. Activate it to generate the installment schedule.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-160 text-sm">
-                  <thead className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
-                    <tr>
-                      <th className="px-2 py-2 text-left">#</th>
-                      <th className="px-2 py-2 text-left">Due date</th>
-                      <th className="px-2 py-2 text-right">Scheduled</th>
-                      <th className="px-2 py-2 text-right">Paid</th>
-                      <th className="px-2 py-2 text-right">Outstanding</th>
-                      <th className="px-2 py-2 text-left">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {sortedInstallments.map((installment) => (
-                      <tr key={installment.id} className={installment.status === "OVERDUE" ? "bg-rose-50/50 dark:bg-rose-950/10" : undefined}>
-                        <td className="px-2 py-2 text-muted-foreground">{installment.sequence}</td>
-                        <td className="px-2 py-2">{formatDateISO(installment.dueDate.toISOString().slice(0, 10))}</td>
-                        <td className="num px-2 py-2 text-right">{formatINR(installment.scheduledAmount)}</td>
-                        <td className="num px-2 py-2 text-right">{formatINR(installment.paidAmount)}</td>
-                        <td className="num px-2 py-2 text-right font-medium">
-                          {formatINR(installmentOutstanding(installment.scheduledAmount, installment.paidAmount))}
-                        </td>
-                        <td className="px-2 py-2">
-                          <InstallmentStatusBadge status={installment.status} />
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      ) : (
-        <Card className="min-w-0 overflow-hidden">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-base">Interest schedule</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              {isMonthlyVatti ? "Monthly" : FREQUENCY_LABELS[runVatiFrequency] ?? "Weekly"} interest schedule. Payments
-              allocate to the oldest unpaid {isMonthlyVatti ? "months" : "periods"} first.
-            </p>
-          </CardHeader>
-          <CardContent>
-            {sortedInterestPeriods.length === 0 ? (
-              <p className="py-6 text-center text-sm text-muted-foreground">
-                This loan is a draft. Activate it to generate the interest schedule.
-              </p>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full min-w-175 text-sm">
-                  <thead className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
-                    <tr>
-                      <th className="px-2 py-2 text-left">#</th>
-                      <th className="px-2 py-2 text-left">Period Range</th>
-                      <th className="px-2 py-2 text-left">Due Date</th>
-                      <th className="px-2 py-2 text-right">Principal Base</th>
-                      <th className="px-2 py-2 text-right">Rate</th>
-                      <th className="px-2 py-2 text-right">Scheduled Interest</th>
-                      <th className="px-2 py-2 text-right">Paid Interest</th>
-                      {runVatiPerDayRate ? <th className="px-2 py-2 text-left">Day Tracking</th> : null}
-                      <th className="px-2 py-2 text-left">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-border">
-                    {sortedInterestPeriods.map((period) => {
-                      const showDayBreakdown =
-                        runVatiPerDayRate &&
-                        (period.status === "PARTIALLY_PAID" || period.status === "OVERDUE");
-                      const breakdown = showDayBreakdown ? runVatiBreakdown(period) : null;
-                      return (
-                        <tr key={period.id} className={period.status === "OVERDUE" ? "bg-rose-50/50 dark:bg-rose-950/10" : undefined}>
-                          <td className="px-2 py-2 text-muted-foreground">#{period.sequence}</td>
-                          <td className="px-2 py-2 text-xs text-muted-foreground">
-                            {formatDateISO(period.fromDate.toISOString().slice(0, 10))} → {formatDateISO(period.dueDate.toISOString().slice(0, 10))}
-                          </td>
-                          <td className="px-2 py-2 font-medium">{formatDateISO(period.dueDate.toISOString().slice(0, 10))}</td>
-                          <td className="num px-2 py-2 text-right">{formatINR(period.principalBase)}</td>
-                          <td className="num px-2 py-2 text-right text-xs">
-                            {period.interestRate?.toString()}%{runVatiPerDayRate ? " / day" : ""}
-                          </td>
-                          <td className="num px-2 py-2 text-right font-medium">{formatINR(period.scheduledAmount)}</td>
-                          <td className="num px-2 py-2 text-right font-medium text-emerald-700 dark:text-emerald-400">
-                            {formatINR(period.paidAmount)}
-                          </td>
-                          {runVatiPerDayRate ? (
-                            <td className="px-2 py-2">
-                              {breakdown ? (
-                                <span className="inline-flex flex-wrap items-center gap-x-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
-                                  {breakdown.paidDays > 0 ? (
-                                    <span className="num">
-                                      {breakdown.paidDays} Days Paid ({formatINR(breakdown.paidAmount)})
-                                    </span>
-                                  ) : null}
-                                  {breakdown.paidDays > 0 && breakdown.pendingDays > 0 ? <span>•</span> : null}
-                                  {breakdown.pendingDays > 0 ? (
-                                    <span className="num">
-                                      {breakdown.pendingDays} Days Pending ({formatINR(breakdown.pendingAmount)})
-                                    </span>
-                                  ) : null}
-                                </span>
-                              ) : null}
-                            </td>
-                          ) : null}
-                          <td className="px-2 py-2">
-                            <InstallmentStatusBadge status={period.status} />
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-      )}
-
-      {/* Collection Ledger Card */}
-      <Card className="min-w-0 overflow-hidden">
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-2 pb-3">
-          <div>
-            <CardTitle className="text-base">Collection ledger</CardTitle>
-            <p className="text-xs text-muted-foreground">
-              Posted receipts and any audited corrections.
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
+            <p className="mt-1 flex flex-wrap items-baseline gap-x-1 text-xs text-muted-foreground">
+              {isThavanai ? (
+                <>
+                  <span>Total repayment amount</span>
+                  <span className="num font-medium text-foreground">{formatINR(loan.totalRepayment)}</span>
+                </>
+              ) : (
+                <>
+                  <span>Principal + accrued</span>
+                  <span className="num font-medium text-foreground">{formatINR(totalToCollect)}</span>
+                </>
+              )}
             </p>
           </div>
-          <Badge variant="outline">{payments.length} entries</Badge>
-        </CardHeader>
-        <CardContent>
+
+          {/* Paid so far */}
+          <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
+            <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B] sm:flex">
+                  <Landmark className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                  Paid so far
+                </span>
+              </div>
+              <div className="shrink-0 sm:mt-1">
+                <CurrencyDisplay amount={stats.collected} tone="emerald" size="xl" />
+              </div>
+            </div>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
+            <div className="mt-1 space-y-1">
+              <p className="text-xs text-muted-foreground">
+                <span className="num font-semibold text-foreground">{progress}%</span>{" "}
+                {isThavanai ? "collected" : "principal repaid"}
+              </p>
+              <div className="h-1 overflow-hidden rounded-full bg-[#DAF1DE] dark:bg-[#163832]">
+                <div className="h-full rounded-full bg-[#235347] transition-all dark:bg-[#8EB69B]" style={{ width: `${progress}%` }} />
+              </div>
+              {!isThavanai ? (
+                <p className="num text-xs text-muted-foreground">
+                  Prin: {formatINR(stats.principalPaid)} · Int: {formatINR(stats.interestPaid)}
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          {/* Next due */}
+          <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
+            <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B] sm:flex">
+                  <TriangleAlert className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                  Next due
+                </span>
+              </div>
+              {stats.nextDueDate ? (
+                <div className="shrink-0 text-right sm:mt-1 sm:text-left">
+                  <p className="num text-sm font-semibold">{formatDateISO(stats.nextDueDate)}</p>
+                  <CurrencyDisplay amount={stats.nextDueAmount ?? "0"} size="md" />
+                </div>
+              ) : (
+                <p className="shrink-0 text-sm font-medium text-muted-foreground sm:mt-1">No pending dues</p>
+              )}
+            </div>
+          </div>
+
+          {/* Progress counts (no status badge — it lives in the identity strip) */}
+          <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
+            <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-1">
+              <div className="flex min-w-0 items-center gap-2">
+                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B] sm:flex">
+                  <FileText className="h-4 w-4" />
+                </span>
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                  {isThavanai ? "Installments" : "Periods"}
+                </span>
+              </div>
+              <div className="shrink-0 text-right sm:mt-1 sm:text-left">
+                <p className="num text-xl font-semibold">{stats.paidInstallments} paid</p>
+                <p className="num text-xs font-medium text-muted-foreground">{pendingInstallmentCount} pending</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 3. Schedule (open by default) */}
+      <details open className="card-surface px-4">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+          <span>
+            {isThavanai ? "Installment schedule" : "Interest schedule"}{" "}
+            <span className="num font-normal text-muted-foreground">
+              ({isThavanai ? sortedInstallments.length : sortedInterestPeriods.length})
+            </span>
+          </span>
+          <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+        </summary>
+        <div className="border-t border-border pb-4 pt-3">
+          {isThavanai ? (
+            <>
+              <p className="mb-3 text-xs text-muted-foreground">
+                Final installment adjusts for any remainder. Status updates automatically from payments.
+              </p>
+              {sortedInstallments.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  This loan is a draft. Activate it to generate the installment schedule.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-160 text-sm">
+                    <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
+                      <tr>
+                        <th className="px-2 py-2 text-left">#</th>
+                        <th className="px-2 py-2 text-left">Due date</th>
+                        <th className="px-2 py-2 text-right">Scheduled</th>
+                        <th className="px-2 py-2 text-right">Paid</th>
+                        <th className="px-2 py-2 text-right">Outstanding</th>
+                        <th className="px-2 py-2 text-left">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {sortedInstallments.map((installment) => (
+                        <tr key={installment.id} className={installment.status === "OVERDUE" ? "bg-rose-50/50 dark:bg-rose-950/10" : undefined}>
+                          <td className="px-2 py-2 text-muted-foreground">{installment.sequence}</td>
+                          <td className="px-2 py-2">{formatDateISO(installment.dueDate.toISOString().slice(0, 10))}</td>
+                          <td className="num px-2 py-2 text-right">{formatINR(installment.scheduledAmount)}</td>
+                          <td className="num px-2 py-2 text-right">{formatINR(installment.paidAmount)}</td>
+                          <td className="num px-2 py-2 text-right font-medium">
+                            {formatINR(installmentOutstanding(installment.scheduledAmount, installment.paidAmount))}
+                          </td>
+                          <td className="px-2 py-2">
+                            <InstallmentStatusBadge status={installment.status} />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          ) : (
+            <>
+              <p className="mb-3 text-xs text-muted-foreground">
+                {isMonthlyVatti ? "Monthly" : FREQUENCY_LABELS[runVatiFrequency] ?? "Weekly"} interest schedule. Payments
+                allocate to the oldest unpaid {isMonthlyVatti ? "months" : "periods"} first.
+              </p>
+              {sortedInterestPeriods.length === 0 ? (
+                <p className="py-6 text-center text-sm text-muted-foreground">
+                  This loan is a draft. Activate it to generate the interest schedule.
+                </p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full min-w-175 text-sm">
+                    <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
+                      <tr>
+                        <th className="px-2 py-2 text-left">#</th>
+                        <th className="px-2 py-2 text-left">Period Range</th>
+                        <th className="px-2 py-2 text-left">Due Date</th>
+                        <th className="px-2 py-2 text-right">Principal Base</th>
+                        <th className="px-2 py-2 text-right">Rate</th>
+                        <th className="px-2 py-2 text-right">Scheduled Interest</th>
+                        <th className="px-2 py-2 text-right">Paid Interest</th>
+                        {runVatiPerDayRate ? <th className="px-2 py-2 text-left">Day Tracking</th> : null}
+                        <th className="px-2 py-2 text-left">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-border">
+                      {sortedInterestPeriods.map((period) => {
+                        const showDayBreakdown =
+                          runVatiPerDayRate &&
+                          (period.status === "PARTIALLY_PAID" || period.status === "OVERDUE");
+                        const breakdown = showDayBreakdown ? runVatiBreakdown(period) : null;
+                        return (
+                          <tr key={period.id} className={period.status === "OVERDUE" ? "bg-rose-50/50 dark:bg-rose-950/10" : undefined}>
+                            <td className="px-2 py-2 text-muted-foreground">#{period.sequence}</td>
+                            <td className="px-2 py-2 text-xs text-muted-foreground">
+                              {formatDateISO(period.fromDate.toISOString().slice(0, 10))} → {formatDateISO(period.dueDate.toISOString().slice(0, 10))}
+                            </td>
+                            <td className="px-2 py-2 font-medium">{formatDateISO(period.dueDate.toISOString().slice(0, 10))}</td>
+                            <td className="num px-2 py-2 text-right">{formatINR(period.principalBase)}</td>
+                            <td className="num px-2 py-2 text-right text-xs">
+                              {period.interestRate?.toString()}%{runVatiPerDayRate ? " / day" : ""}
+                            </td>
+                            <td className="num px-2 py-2 text-right font-medium">{formatINR(period.scheduledAmount)}</td>
+                            <td className="num px-2 py-2 text-right font-medium text-emerald-700 dark:text-emerald-400">
+                              {formatINR(period.paidAmount)}
+                            </td>
+                            {runVatiPerDayRate ? (
+                              <td className="px-2 py-2">
+                                {breakdown ? (
+                                  <span className="inline-flex flex-wrap items-center gap-x-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-xs font-semibold text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                                    {breakdown.paidDays > 0 ? (
+                                      <span className="num">
+                                        {breakdown.paidDays} Days Paid ({formatINR(breakdown.paidAmount)})
+                                      </span>
+                                    ) : null}
+                                    {breakdown.paidDays > 0 && breakdown.pendingDays > 0 ? <span>•</span> : null}
+                                    {breakdown.pendingDays > 0 ? (
+                                      <span className="num">
+                                        {breakdown.pendingDays} Days Pending ({formatINR(breakdown.pendingAmount)})
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                ) : null}
+                              </td>
+                            ) : null}
+                            <td className="px-2 py-2">
+                              <InstallmentStatusBadge status={period.status} />
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </>
+          )}
+        </div>
+      </details>
+
+      {/* 4. Payment history */}
+      <details className="card-surface px-4">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+          <span>
+            Payment history{" "}
+            <span className="num font-normal text-muted-foreground">({payments.length})</span>
+          </span>
+          <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+        </summary>
+        <div className="border-t border-border pb-4 pt-3">
+          <p className="mb-3 text-xs text-muted-foreground">Posted receipts and any audited corrections.</p>
           {payments.length === 0 ? (
             <p className="py-6 text-center text-sm text-muted-foreground">No payments recorded for this loan.</p>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-205 text-sm">
-                <thead className="border-b border-border text-[11px] uppercase tracking-wide text-muted-foreground">
+                <thead className="border-b border-border text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-2 py-2 text-left">Receipt</th>
                     <th className="px-2 py-2 text-left">Date</th>
@@ -647,7 +545,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                         <Link href={`/payments/${payment.id}`} className="num text-xs font-semibold hover:underline">
                           {payment.receiptNumber}
                         </Link>
-                        {payment.notes ? <p className="max-w-40 truncate text-[10px] text-muted-foreground">{payment.notes}</p> : null}
+                        {payment.notes ? <p className="max-w-40 truncate text-xs text-muted-foreground">{payment.notes}</p> : null}
                       </td>
                       <td className="px-2 py-2 text-xs">{formatDateTimeIndia(payment.paidAt)}</td>
                       <td className="px-2 py-2 text-right">
@@ -676,7 +574,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                       <td className="px-2 py-2">
                         <PaymentStatusBadge status={payment.status} />
                         {payment.reversal ? (
-                          <p className="mt-0.5 max-w-45 truncate text-[10px] text-rose-600 dark:text-rose-400">
+                          <p className="mt-0.5 max-w-45 truncate text-xs text-rose-600 dark:text-rose-400">
                             {payment.reversal.reason}
                           </p>
                         ) : null}
@@ -714,10 +612,126 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
               </table>
             </div>
           )}
-        </CardContent>
-      </Card>
+        </div>
+      </details>
 
-      <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
+      {/* 5. Loan terms */}
+      <details className="card-surface px-4">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+          Loan terms
+          <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+        </summary>
+        <div className="grid grid-cols-1 gap-x-6 gap-y-4 border-t border-border pb-4 pt-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Original loan amount</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.loanAmount} />
+            <div className="mt-0.5"><CurrencyDisplay amount={loan.nominalAmount} size="md" /></div>
+          </div>
+          {Number(loan.deductionAmount) > 0 ? (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Deduction / Net given</p>
+              <TamilSubLabel
+                show={tamilHelperLabels}
+                text={`${TAMIL_HELPER_LABELS.deduction} · ${TAMIL_HELPER_LABELS.netDisbursed}`}
+              />
+              <p className="num mt-0.5 font-medium">
+                {formatINR(loan.deductionAmount)} · <CurrencyDisplay amount={loan.netDisbursed} size="sm" />
+              </p>
+            </div>
+          ) : (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Cash disbursed</p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.netDisbursed} />
+              <div className="mt-0.5"><CurrencyDisplay amount={loan.netDisbursed} size="md" /></div>
+            </div>
+          )}
+
+          {isThavanai ? (
+            <>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Installment amount</p>
+                <div className="mt-0.5"><CurrencyDisplay amount={loan.installmentAmount} size="md" /></div>
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Payment frequency</p>
+                <p className="mt-0.5 font-medium">
+                  {FREQUENCY_LABELS[loan.frequency]} · {loan.installmentCount} installments
+                </p>
+              </div>
+              <div>
+                <p className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total repayment</p>
+                <div className="mt-0.5"><CurrencyDisplay amount={loan.totalRepayment} size="md" /></div>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Interest rate</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interest} />
+                <p className="num mt-0.5 font-semibold">
+                  {loan.interestRate?.toString()}%{" "}
+                  {isMonthlyVatti ? "/ month" : runVatiPerDayRate ? "/ day" : runVatiRateUnit}
+                </p>
+                {isRunVati && weeklyVattiAmount ? (
+                  <p className="num mt-0.5 text-xs text-muted-foreground">
+                    {runVatiPerDayRate && runVatiDailyInterest
+                      ? `Daily: ${formatINR(runVatiDailyInterest)} · Weekly (7 Days): ${formatINR(perDayWeeklyTotal ?? "0")} · Monthly (30 Days): ${formatINR(perDayMonthlyTotal ?? "0")}`
+                      : runVatiFrequency === "DAILY" && thirtyDayTotal
+                        ? `Daily Vatti: ${formatINR(weeklyVattiAmount)} · 30-Day Total: ${formatINR(thirtyDayTotal)}`
+                        : runVatiFrequency === "WEEKLY" && fourWeekTotal
+                          ? `Weekly Vatti: ${formatINR(weeklyVattiAmount)} · 4-Week Total: ${formatINR(fourWeekTotal)}`
+                          : `Monthly Vatti: ${formatINR(weeklyVattiAmount)}`}
+                  </p>
+                ) : null}
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Interest method</p>
+                <p className="mt-0.5 font-medium">
+                  {INTEREST_CALCULATION_METHOD_LABELS[loan.interestType ?? "FLAT_SIMPLE"]}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Payment frequency</p>
+                <p className="mt-0.5 font-medium">
+                  {isMonthlyVatti
+                    ? `Monthly (Day ${monthlyCollectionDay})`
+                    : runVatiPerDayRate
+                      ? runVatiDaysLabel
+                      : runVatiFrequencyLabel}
+                </p>
+              </div>
+            </>
+          )}
+
+          <div>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Loan start date</p>
+            <p className="mt-0.5 font-medium">{formatDateISO(loan.startDate.toISOString().slice(0, 10))}</p>
+          </div>
+
+          {!isThavanai && loan.maturityDate ? (
+            <div>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Maturity date</p>
+              <p className="mt-0.5 font-medium">{formatDateISO(loan.maturityDate.toISOString().slice(0, 10))}</p>
+            </div>
+          ) : null}
+        </div>
+      </details>
+
+      {/* 6. Notes */}
+      {loan.terms || loan.notes ? (
+        <details className="card-surface px-4">
+          <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+            Notes
+            <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+          </summary>
+          <div className="space-y-2 border-t border-border pb-4 pt-4 text-sm">
+            {loan.terms ? <p><span className="font-medium">Terms:</span> {loan.terms}</p> : null}
+            {loan.notes ? <p><span className="font-medium">Notes:</span> {loan.notes}</p> : null}
+          </div>
+        </details>
+      ) : null}
+
+      <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
         <Landmark className="h-3.5 w-3.5" /> Manual cash collections only. Other payment modes are recorded for bookkeeping.
       </p>
     </div>

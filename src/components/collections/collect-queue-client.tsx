@@ -260,12 +260,9 @@ export function CollectQueueClient({
       <Card className="border-[#8EB69B]/40 bg-linear-to-r from-[#051F20] via-[#0B2B26] to-[#163832] p-4 text-[#DAF1DE] shadow-sm">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#8EB69B]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#8EB69B]">
               Today · {formatDateISO(data.today)}
             </p>
-            {tamil ? (
-              <p className="text-[11px] text-[#DAF1DE]/80">{TAMIL_HELPER_LABELS.dueToday}</p>
-            ) : null}
           </div>
           <p className="num text-base font-bold text-white sm:text-lg">
             Today {formatINR(data.todayProgress.collected, { decimals: false })}
@@ -282,7 +279,7 @@ export function CollectQueueClient({
           />
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#DAF1DE]/85">
+        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#DAF1DE]/85">
           <span>
             <span className="num font-semibold text-white">{data.todayProgress.percent}%</span> collected
           </span>
@@ -294,7 +291,11 @@ export function CollectQueueClient({
 
       {/* Filter Chips: Today | Overdue | All */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap gap-2" role="tablist" aria-label="Collection queue filter">
+        <div
+          className="grid w-full grid-cols-3 gap-2 sm:flex sm:w-auto sm:flex-wrap"
+          role="tablist"
+          aria-label="Collection queue filter"
+        >
           {(
             [
               {
@@ -330,23 +331,29 @@ export function CollectQueueClient({
                 aria-selected={active}
                 onClick={() => setTab(item.key)}
                 className={cn(
-                  "inline-flex min-h-11 touch-manipulation items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-semibold transition-colors",
+                  "flex min-h-11 w-full min-w-0 touch-manipulation flex-col items-center justify-center gap-0.5 rounded-full border px-2 py-1.5 text-xs font-semibold transition-colors sm:w-auto sm:px-3",
                   active
                     ? "border-primary bg-primary text-primary-foreground shadow-xs"
                     : "border-border bg-card text-foreground hover:bg-muted",
                 )}
               >
-                <Icon className="h-3.5 w-3.5 shrink-0" />
-                <span>{item.label}</span>
-                {tamil ? <span className="text-[10px] opacity-85">({item.tamilLabel})</span> : null}
-                <span
-                  className={cn(
-                    "num ml-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-bold",
-                    active ? "bg-white/20 text-white" : "bg-muted text-muted-foreground",
-                  )}
-                >
-                  {item.count}
+                <span className="flex w-full min-w-0 items-center justify-center gap-1">
+                  <Icon className="hidden h-3.5 w-3.5 shrink-0 sm:inline-block" />
+                  <span className="truncate">{item.label}</span>
+                  <span
+                    className={cn(
+                      "num shrink-0 rounded-full px-1.5 py-0.5 text-xs font-bold",
+                      active ? "bg-white/20 text-white" : "bg-muted text-muted-foreground",
+                    )}
+                  >
+                    {item.count}
+                  </span>
                 </span>
+                <TamilSubLabel
+                  show={tamil}
+                  text={item.tamilLabel}
+                  className={cn("whitespace-nowrap leading-tight", active && "text-primary-foreground/80")}
+                />
               </button>
             );
           })}
@@ -384,7 +391,7 @@ export function CollectQueueClient({
 
         {data.recentCustomers.length > 0 ? (
           <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-            <span className="shrink-0 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <span className="shrink-0 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Recent:
             </span>
             {data.recentCustomers.map((rc) => {
@@ -395,14 +402,14 @@ export function CollectQueueClient({
                   type="button"
                   onClick={() => setQuery(isSelected ? "" : rc.code)}
                   className={cn(
-                    "inline-flex min-h-8 shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                    "inline-flex min-h-10 shrink-0 items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors",
                     isSelected
                       ? "border-primary bg-primary/15 text-primary"
                       : "border-border bg-card text-foreground hover:bg-muted",
                   )}
                 >
                   <span className="max-w-28 truncate">{rc.fullName}</span>
-                  <span className="num text-[10px] text-muted-foreground">·{rc.mobileLast4}</span>
+                  <span className="num text-xs text-muted-foreground">·{rc.mobileLast4}</span>
                 </button>
               );
             })}
@@ -430,7 +437,7 @@ export function CollectQueueClient({
                 type="button"
                 onClick={() => setCategoryFilter(opt.value)}
                 className={cn(
-                  "rounded-md border px-2.5 py-1 text-[11px] font-medium transition-colors",
+                  "min-h-10 rounded-md border px-2.5 py-1 text-xs font-medium transition-colors",
                   categoryFilter === opt.value
                     ? "border-primary bg-primary/10 text-primary"
                     : "border-border bg-background text-muted-foreground hover:bg-muted",
@@ -493,67 +500,53 @@ export function CollectQueueClient({
               >
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex min-w-0 items-baseline gap-1">
                       <Link
                         href={`/loans/${row.loanId}`}
-                        className="truncate text-sm font-bold text-foreground hover:underline"
+                        className="min-w-0 truncate text-sm font-bold text-foreground hover:underline"
                       >
                         {row.customerName}
                       </Link>
-                      <span className="num rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
-                        {row.customerCode}
+                      <span className="num shrink-0 text-xs font-normal text-muted-foreground">
+                        · {row.customerMobile.slice(-4)}
                       </span>
                     </div>
-                    <p className="num mt-0.5 text-xs text-muted-foreground">
-                      {row.customerMobile} · {row.loanReference}
-                    </p>
                   </div>
 
-                  <div className="flex shrink-0 flex-col items-end gap-1">
-                    <LoanCategoryBadge category={row.category} className="text-[10px]" />
-                    {tamil ? (
-                      <span className="text-[10px] text-muted-foreground">
-                        {getTamilCategoryLabel(row.category)}
-                      </span>
-                    ) : null}
-                  </div>
+                  {showCategoryPills ? (
+                    <div className="flex shrink-0 flex-col items-end gap-0.5">
+                      <LoanCategoryBadge category={row.category} />
+                      <TamilSubLabel show={tamil} text={getTamilCategoryLabel(row.category)} />
+                    </div>
+                  ) : null}
                 </div>
 
-                {/* Status, Due Date & Run Vati Flexible Days Breakdown */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-y border-border/60 py-2 text-xs">
-                  <div className="space-y-0.5">
+                {/* Due state + amount collectable now */}
+                <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-1">
+                  <div className="min-w-0">
                     {hasOverdue ? (
-                      <p className="font-semibold text-rose-700 dark:text-rose-400">
+                      <p className="text-xs font-semibold text-rose-700 dark:text-rose-400">
                         {row.overdueDays}d overdue
                         {tamil ? ` · ${TAMIL_HELPER_LABELS.overdue}` : ""}
                       </p>
                     ) : hasToday ? (
-                      <p className="font-semibold text-[#235347] dark:text-[#8EB69B]">
+                      <p className="text-xs font-semibold text-[#235347] dark:text-[#8EB69B]">
                         Due today
                         {tamil ? ` · ${TAMIL_HELPER_LABELS.dueToday}` : ""}
                       </p>
                     ) : (
-                      <p className="text-muted-foreground">
+                      <p className="text-xs text-muted-foreground">
                         Next due {row.nextDueDate ? formatDateISO(row.nextDueDate) : "—"}
                       </p>
                     )}
-                    <p className="num text-[11px] text-muted-foreground">
-                      Total balance: {formatINR(row.totalLoanOutstanding)}
-                      {tamil ? ` (${TAMIL_HELPER_LABELS.balance})` : ""}
-                    </p>
                   </div>
 
-                  <div className="text-right">
-                    <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">
-                      {tab === "overdue" ? "Overdue" : tab === "today" ? "Due today" : "Due"}
-                    </p>
-                    <p className="num text-lg font-bold text-primary">{formatINR(ctaAmount)}</p>
-                  </div>
+                  <p className="num shrink-0 text-xl font-semibold text-primary">{formatINR(ctaAmount)}</p>
                 </div>
 
                 {/* Paid/Pending Days Breakdown ONLY when runVatiFlexibleDays is ON */}
                 {data.runVatiFlexibleDays && row.isPerDayRunVati && row.dayBreakdown ? (
-                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-[11px] text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
+                  <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-1.5 text-xs text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200">
                     <span className="num font-semibold">{row.dayBreakdown.paidDays} Days Paid</span>
                     {" · "}
                     <span className="num font-semibold">{row.dayBreakdown.pendingDays} Days Pending</span>
@@ -565,7 +558,7 @@ export function CollectQueueClient({
                 ) : null}
 
                 {/* Primary 1-Tap Collect CTA + 1-Tap Due Reminder */}
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 border-t border-border/60 pt-3">
                   <Button
                     type="button"
                     onClick={() => openDrawerForRow(row)}
@@ -611,7 +604,7 @@ export function CollectQueueClient({
                 </DialogTitle>
                 <DialogDescription className="flex flex-wrap items-center gap-2 text-xs">
                   <span className="num">{drawerTarget.row.loanReference}</span>
-                  <LoanCategoryBadge category={drawerTarget.row.category} className="text-[10px]" />
+                  <LoanCategoryBadge category={drawerTarget.row.category} />
                   <span className="num">
                     Bal: {formatINR(drawerTarget.row.totalLoanOutstanding)}
                   </span>
@@ -708,11 +701,7 @@ export function CollectQueueClient({
                           )}
                         >
                           <span>{opt.label}</span>
-                          {tamil ? (
-                            <span className="text-[10px] font-normal text-muted-foreground">
-                              {opt.tamilLabel}
-                            </span>
-                          ) : null}
+                          <TamilSubLabel show={tamil} text={opt.tamilLabel} />
                         </button>
                       );
                     })}

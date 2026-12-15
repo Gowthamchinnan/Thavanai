@@ -322,12 +322,17 @@ export async function CollectionsView({
             {result.items.map((item) => (
               <Card key={item.id} className="p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <Link
-                    href={`/customers/${item.customer.id}`}
-                    className="min-w-0 truncate font-semibold hover:underline"
-                  >
-                    {item.customer.fullName}
-                  </Link>
+                  <div className="flex min-w-0 items-baseline gap-1">
+                    <Link
+                      href={`/customers/${item.customer.id}`}
+                      className="min-w-0 truncate font-semibold hover:underline"
+                    >
+                      {item.customer.fullName}
+                    </Link>
+                    <span className="num shrink-0 text-xs font-normal text-muted-foreground">
+                      · {item.customer.mobile.slice(-4)}
+                    </span>
+                  </div>
                   {item.status === "UPCOMING" ? null : <InstallmentStatusBadge status={item.status} />}
                 </div>
                 <p

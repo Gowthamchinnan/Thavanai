@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { CheckCircle2, RotateCcw, Share2 } from "lucide-react";
+import { CheckCircle2, RotateCcw, Share2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { formatINR } from "@/lib/money";
@@ -31,6 +31,14 @@ function PaymentActionToastBody({
 }) {
   const [secondsLeft, setSecondsLeft] = React.useState(60);
   const [undoing, setUndoing] = React.useState(false);
+  const mountedRef = React.useRef(true);
+
+  React.useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
 
   React.useEffect(() => {
     const timer = window.setInterval(() => {
@@ -85,13 +93,21 @@ function PaymentActionToastBody({
       );
       payload.onUndone?.();
     } finally {
-      setUndoing(false);
+      if (mountedRef.current) setUndoing(false);
     }
   }
 
   return (
-    <div className="w-[min(92vw,380px)] rounded-xl border border-emerald-200 bg-card p-3.5 shadow-lg dark:border-emerald-900">
-      <div className="flex items-start gap-2.5 pr-6">
+    <div className="relative w-[min(92vw,380px)] rounded-xl border border-emerald-200 bg-card p-3.5 shadow-lg dark:border-emerald-900">
+      <button
+        type="button"
+        onClick={() => toast.dismiss(toastId)}
+        aria-label="Dismiss"
+        className="absolute right-1 top-1 flex min-h-11 min-w-11 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <X className="h-4 w-4" />
+      </button>
+      <div className="flex items-start gap-2.5 pr-12">
         <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
         <div className="min-w-0 flex-1">
           <p className="text-sm font-semibold text-foreground">
@@ -133,5 +149,7 @@ function PaymentActionToastBody({
 export function showPostPaymentActionToast(payload: PostPaymentToastPayload): void {
   toast.custom((id) => <PaymentActionToastBody toastId={id} payload={payload} />, {
     duration: 60_000,
+    // Renderer-level x is suppressed for custom (jsx) toasts; the body owns the single x.
+    closeButton: false,
   });
 }

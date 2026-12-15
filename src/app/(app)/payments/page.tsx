@@ -47,6 +47,8 @@ export default async function PaymentsPage({
       (sp.status && sp.status !== "ALL") ||
       (sp.mode && sp.mode !== "ALL"),
   );
+  const showCategory =
+    [permissions.enableThavanai, permissions.enableMonthlyVatti, permissions.enableWeeklyRunVati].filter(Boolean).length > 1;
 
   return (
     <div>
@@ -62,26 +64,22 @@ export default async function PaymentsPage({
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <Card className="border-l-[3px] border-l-[#051F20] p-4 dark:border-l-[#DAF1DE]">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Matching entries</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Matching entries</p>
           <p className="num mt-1.5 text-xl font-semibold text-[#051F20] dark:text-[#DAF1DE]">{result.total}</p>
         </Card>
         <Card className="border-l-[3px] border-l-[#235347] p-4 dark:border-l-[#8EB69B]">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Total Posted</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Total Posted</p>
           <div className="mt-1.5"><CurrencyDisplay amount={result.summary.postedAmount} tone="emerald" size="lg" /></div>
-          <p className="num mt-1 text-[10px] text-[#4A6B5D] dark:text-[#8EB69B]">
+          <p className="num mt-1 text-xs text-[#4A6B5D] dark:text-[#8EB69B]">
             Prin: {formatINR(result.summary.principalAmount)} | Int: {formatINR(result.summary.interestAmount)}
           </p>
         </Card>
         <Card className="border-l-[3px] border-l-rose-700 p-4">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Voided entries</p>
+          <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Voided entries</p>
           <p className="num mt-1.5 text-xl font-semibold text-[#BE123C] dark:text-rose-400">{result.summary.voidedCount}</p>
-          <p className="text-[10px] text-[#4A6B5D] dark:text-[#8EB69B]">Excluded from totals</p>
-        </Card>
-        <Card className="border-l-[3px] border-l-[#163832] p-4 dark:border-l-[#8EB69B]">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Scope</p>
-          <p className="mt-1.5 text-sm font-medium">{hasFilters ? "Filtered ledger" : "All recorded payments"}</p>
+          <p className="text-xs text-[#4A6B5D] dark:text-[#8EB69B]">{hasFilters ? "Filtered ledger" : "All recorded payments"}</p>
         </Card>
       </div>
 
@@ -183,11 +181,11 @@ export default async function PaymentsPage({
           <Card className="hidden overflow-hidden lg:block">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wide text-muted-foreground">
+                <thead className="border-b border-border bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 text-left">Customer</th>
                     <th className="px-4 py-3 text-left">Loan / Receipt</th>
-                    <th className="px-4 py-3 text-left">Category</th>
+                    {showCategory ? <th className="px-4 py-3 text-left">Category</th> : null}
                     <th className="px-4 py-3 text-left">Paid at</th>
                     <th className="px-4 py-3 text-right">Amount</th>
                     <th className="px-4 py-3 text-left">Mode</th>
@@ -202,21 +200,23 @@ export default async function PaymentsPage({
                         <Link href={`/customers/${payment.customer.id}`} className="font-semibold text-foreground hover:underline">
                           {payment.customer.fullName}
                         </Link>
-                        <p className="num text-[11px] text-muted-foreground">{payment.customer.mobile}</p>
+                        <p className="num text-xs text-muted-foreground">{payment.customer.mobile}</p>
                       </td>
                       <td className="px-4 py-3">
                         <Link href={`/loans/${payment.loan.id}`} className="text-xs font-medium text-foreground/80 hover:underline">
                           Loan No: {payment.loan.reference}
                         </Link>
                         <p>
-                          <Link href={`/payments/${payment.id}`} className="num text-[11px] text-muted-foreground hover:underline">
+                          <Link href={`/payments/${payment.id}`} className="num text-xs text-muted-foreground hover:underline">
                             Receipt: {payment.receiptNumber}
                           </Link>
                         </p>
                       </td>
-                      <td className="px-4 py-3">
-                        <LoanCategoryBadge category={payment.loan.category} className="text-[10px]" />
-                      </td>
+                      {showCategory ? (
+                        <td className="px-4 py-3">
+                          <LoanCategoryBadge category={payment.loan.category} />
+                        </td>
+                      ) : null}
                       <td className="px-4 py-3 text-xs">{formatDateTimeIndia(payment.paidAt)}</td>
                       <td className="px-4 py-3 text-right">
                         <CurrencyDisplay
@@ -229,7 +229,7 @@ export default async function PaymentsPage({
                       <td className="px-4 py-3">
                         <PaymentStatusBadge status={payment.status} />
                         {payment.reversal && (
-                          <p className="mt-0.5 max-w-45 truncate text-[10px] text-rose-600 dark:text-rose-400">
+                          <p className="mt-0.5 max-w-45 truncate text-xs text-rose-600 dark:text-rose-400">
                             {payment.reversal.reason}
                           </p>
                         )}
@@ -256,27 +256,24 @@ export default async function PaymentsPage({
                       Loan No: {payment.loan.reference} · {payment.customer.mobile}
                     </p>
                     <div className="mt-1 flex items-center gap-2">
-                      <span className="num text-[11px] text-muted-foreground">{payment.receiptNumber}</span>
-                      <LoanCategoryBadge category={payment.loan.category} className="text-[10px]" />
+                      <span className="num text-xs text-muted-foreground">{payment.receiptNumber}</span>
+                      {showCategory ? <LoanCategoryBadge category={payment.loan.category} /> : null}
                     </div>
                   </div>
                   <PaymentStatusBadge status={payment.status} />
                 </div>
                 <div className="mt-3 flex items-end justify-between">
                   <div>
-                    <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Amount</p>
-                    <div className="mt-0.5">
-                      <CurrencyDisplay
-                        amount={payment.amount}
-                        size="lg"
-                        strikethrough={payment.status === "VOIDED"}
-                      />
-                    </div>
-                    <p className="text-[11px] text-muted-foreground">
-                      {payment.loan.reference} · {PAYMENT_MODE_LABELS[payment.mode] ?? payment.mode}
+                    <CurrencyDisplay
+                      amount={payment.amount}
+                      size="lg"
+                      strikethrough={payment.status === "VOIDED"}
+                    />
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      {PAYMENT_MODE_LABELS[payment.mode] ?? payment.mode}
                     </p>
                   </div>
-                  <p className="text-right text-[11px] text-muted-foreground">{formatDateTimeIndia(payment.paidAt)}</p>
+                  <p className="text-right text-xs text-muted-foreground">{formatDateTimeIndia(payment.paidAt)}</p>
                 </div>
               </Link>
             ))}

@@ -82,7 +82,7 @@ export function PaymentDialog(props: PaymentDialogProps) {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button size="sm" className="font-semibold">
+        <Button size="lg" className="font-semibold">
           <ReceiptIndianRupee className="h-4 w-4" /> Pay
         </Button>
       </DialogTrigger>

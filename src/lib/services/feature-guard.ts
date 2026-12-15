@@ -47,7 +47,7 @@ export async function isRunVatiFlexibleDaysEnabled(): Promise<boolean> {
  */
 export async function isTamilHelperLabelsEnabled(): Promise<boolean> {
   const ctx = await resolveEffectiveDbContext();
-  if (ctx?.isDemo) return false;
+  if (ctx?.isDemo) return true;
   const scopeId = ctx?.clientId || PRIMARY_VIRTUAL_CLIENT_ID;
   const control = await getClientControlConfig(scopeId);
   return Boolean(control.tamilHelperLabels);
