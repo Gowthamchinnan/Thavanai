@@ -4,7 +4,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Loader2, Save, Wallet } from "lucide-react";
+import { ChevronDown, Loader2, Save, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
@@ -39,6 +39,9 @@ function newCustomerIdempotencyKey() {
     ? crypto.randomUUID()
     : `cus-${Date.now()}-${Math.random().toString(36).slice(2)}`;
 }
+
+/** Fields tucked inside the Advanced Options group; they auto-open on error. */
+const ADVANCED_FIELD_KEYS: (keyof CustomerInput)[] = ["alternateMobile", "address", "notes"];
 
 function extractCustomerCode(message?: string): string {
   const match = message?.match(/Customer\s+([A-Z0-9-]+)\s+created/i);
@@ -79,6 +82,11 @@ export function CustomerForm({
   const { register, handleSubmit, setError, reset, watch, formState } = form;
   const { errors } = formState;
   const createInitialLoan = watch("createInitialLoan");
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
+  const hasAdvancedError = ADVANCED_FIELD_KEYS.some((key) => Boolean(errors[key]));
+  React.useEffect(() => {
+    if (hasAdvancedError) setAdvancedOpen(true);
+  }, [hasAdvancedError]);
 
   async function onSubmit(values: CustomerInput) {
     if (submittingRef.current) return;
@@ -157,6 +165,7 @@ export function CustomerForm({
   }
 
   const onInvalid = (fieldErrors: Record<string, { message?: string }>) => {
+    if (ADVANCED_FIELD_KEYS.some((key) => key in fieldErrors)) setAdvancedOpen(true);
     const firstKey = Object.keys(fieldErrors)[0];
     const message = fieldErrors[firstKey]?.message || "Please check the highlighted fields.";
     setFormError(message);
@@ -175,7 +184,7 @@ export function CustomerForm({
           {formError}
         </div>
       ) : null}
-      <div className="grid gap-5 sm:grid-cols-2">
+      <div className="grid gap-3 sm:grid-cols-2">
         <FormField label="Full name" htmlFor="fullName" error={errors.fullName?.message} required>
           <Input id="fullName" autoComplete="name" placeholder="e.g. Sivaprabhu" disabled={isBusy} {...register("fullName")} />
         </FormField>
@@ -188,22 +197,37 @@ export function CustomerForm({
         >
           <Input id="mobile" inputMode="tel" autoComplete="tel" placeholder="98765 43210" disabled={isBusy} {...register("mobile")} />
         </FormField>
-        <FormField label="Alternate mobile" htmlFor="alternateMobile" error={errors.alternateMobile?.message}>
-          <Input id="alternateMobile" inputMode="tel" placeholder="Optional" disabled={isBusy} {...register("alternateMobile")} />
-        </FormField>
-        <FormField label="Address" htmlFor="address" error={errors.address?.message} className="sm:col-span-2">
-          <Textarea id="address" rows={2} placeholder="Optional residential or shop address" disabled={isBusy} {...register("address")} />
-        </FormField>
-        <FormField
-          label="Internal notes"
-          htmlFor="notes"
-          error={errors.notes?.message}
-          hint="Visible only to the administrator."
-          className="sm:col-span-2"
-        >
-          <Textarea id="notes" rows={2} placeholder="Optional notes about this customer" disabled={isBusy} {...register("notes")} />
-        </FormField>
       </div>
+
+      <details
+        open={advancedOpen}
+        onToggle={(event) => setAdvancedOpen((event.currentTarget as HTMLDetailsElement).open)}
+        className="card-surface px-4"
+      >
+        <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+          Advanced Options
+          <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+        </summary>
+        <div className="border-t border-border pb-4 pt-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <FormField label="Alternate mobile" htmlFor="alternateMobile" error={errors.alternateMobile?.message}>
+              <Input id="alternateMobile" inputMode="tel" placeholder="Optional" disabled={isBusy} {...register("alternateMobile")} />
+            </FormField>
+            <FormField label="Address" htmlFor="address" error={errors.address?.message} className="sm:col-span-2">
+              <Textarea id="address" rows={2} placeholder="Optional residential or shop address" disabled={isBusy} {...register("address")} />
+            </FormField>
+            <FormField
+              label="Internal notes"
+              htmlFor="notes"
+              error={errors.notes?.message}
+              hint="Visible only to the administrator."
+              className="sm:col-span-2"
+            >
+              <Textarea id="notes" rows={2} placeholder="Optional notes about this customer" disabled={isBusy} {...register("notes")} />
+            </FormField>
+          </div>
+        </div>
+      </details>
 
       {mode === "create" && (
         <div className="rounded-xl border border-border bg-card p-4">

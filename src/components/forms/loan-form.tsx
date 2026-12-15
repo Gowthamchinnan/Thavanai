@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { Controller, useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import {
+  ChevronDown,
   Coins,
   Loader2,
   Percent,
@@ -84,6 +85,7 @@ export function LoanForm({
   const router = useRouter();
   const [submitting, setSubmitting] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
   const submittingRef = React.useRef(false);
   const firstDueSyncedRef = React.useRef(true);
   const interestRateEditedRef = React.useRef(false);
@@ -300,6 +302,20 @@ export function LoanForm({
     today,
   ]);
 
+  // Advanced Options auto-opens whenever a field inside it has a validation error;
+  // the user can still close it again afterwards.
+  const advancedErrorKeys: (keyof LoanInput)[] = React.useMemo(
+    () =>
+      category === "THAVANAI"
+        ? ["startDate", "firstDueDate", "totalRepayment", "installmentCount", "terms", "notes", "activate"]
+        : ["collectionDay", "interestType", "deductionAmount", "notes"],
+    [category],
+  );
+  const hasAdvancedError = advancedErrorKeys.some((key) => Boolean(errors[key]));
+  React.useEffect(() => {
+    if (hasAdvancedError) setAdvancedOpen(true);
+  }, [hasAdvancedError]);
+
   async function onSubmit(values: LoanInput) {
     if (submittingRef.current) return;
     submittingRef.current = true;
@@ -361,6 +377,7 @@ export function LoanForm({
   }
 
   const onInvalid = (fieldErrors: Record<string, { message?: string }>) => {
+    if (advancedErrorKeys.some((key) => key in fieldErrors)) setAdvancedOpen(true);
     const firstKey = Object.keys(fieldErrors)[0];
     const message = fieldErrors[firstKey]?.message || "Please fill in all required fields correctly.";
     setFormError(message);
@@ -475,15 +492,10 @@ export function LoanForm({
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1.7fr)_minmax(0,1fr)]">
         <div className="min-w-0 space-y-5">
-          {/* Card 1: Customer & Basics */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="flex items-center gap-2">
-                <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">1</span>
-                Customer & loan category
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid gap-5 sm:grid-cols-2">
+          {/* Essentials: 4-5 key fields per category */}
+          <section className="card-surface p-4">
+            <h2 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Loan details</h2>
+            <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <FormField label="Customer" htmlFor="customerId" error={errors.customerId?.message} required className="sm:col-span-2">
                 <SelectNative id="customerId" disabled={isBusy} {...register("customerId")}>
                   <option value="">Select a customer…</option>
@@ -529,26 +541,313 @@ export function LoanForm({
                 />
               </FormField>
 
-              <FormField
-                label="Upfront deduction (INR)"
-                tamilLabel={getTamilHelperLabel(tamilHelperLabels, "deduction")}
-                htmlFor="deductionAmount"
-                error={errors.deductionAmount?.message}
-                hint="Deducted upfront. Net cash disbursed = Principal - Deduction."
-                required
-              >
-                <Input id="deductionAmount" inputMode="decimal" placeholder="0.00" disabled={isBusy} {...register("deductionAmount")} />
-              </FormField>
+              {category === "THAVANAI" ? (
+                <FormField
+                  label="Upfront deduction (INR)"
+                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "deduction")}
+                  htmlFor="deductionAmount"
+                  error={errors.deductionAmount?.message}
+                  hint="Deducted upfront. Net cash disbursed = Principal - Deduction."
+                  required
+                >
+                  <Input id="deductionAmount" inputMode="decimal" placeholder="0.00" disabled={isBusy} {...register("deductionAmount")} />
+                </FormField>
+              ) : null}
 
-              <FormField
-                label="Actual cash disbursed"
-                tamilLabel={getTamilHelperLabel(tamilHelperLabels, "netDisbursed")}
-                htmlFor="netDisbursed"
-                hint="Amount handed to customer."
-              >
-                <Input id="netDisbursed" value={net ? formatINR(net) : ""} placeholder="—" readOnly className="bg-muted/50 num" tabIndex={-1} />
-              </FormField>
+              {category === "THAVANAI" ? (
+                <FormField label="Frequency" htmlFor="frequency" error={errors.frequency?.message} required>
+                  <SelectNative
+                    id="frequency"
+                    disabled={isBusy}
+                    {...register("frequency", {
+                      onChange: (event) => {
+                        const nextFrequency = event.target.value as Frequency;
+                        if (firstDueSyncedRef.current && isValidISODate(startDate)) {
+                          setValue("firstDueDate", computeDefaultFirstDueDate(startDate, nextFrequency), {
+                            shouldValidate: formState.isSubmitted,
+                          });
+                        }
+                      },
+                    })}
+                  >
+                    <option value="DAILY">Daily</option>
+                    <option value="WEEKLY">Weekly</option>
+                    <option value="MONTHLY">Monthly</option>
+                  </SelectNative>
+                </FormField>
+              ) : null}
 
+              {category === "MONTHLY_VATTI" ? (
+                <>
+                  <FormField
+                    label="Monthly interest rate (% / ₹ per ₹100)"
+                    tamilLabel={getTamilHelperLabel(tamilHelperLabels, "interest")}
+                    htmlFor="interestRate"
+                    error={errors.interestRate?.message}
+                    hint={VATTI_RATE_HELPER_TEXT}
+                    required
+                    className="sm:col-span-2"
+                  >
+                    <Input
+                      id="interestRate"
+                      inputMode="decimal"
+                      placeholder="e.g. 3.0"
+                      disabled={isBusy}
+                      {...register("interestRate", {
+                        onChange: () => {
+                          interestRateEditedRef.current = true;
+                        },
+                      })}
+                    />
+                  </FormField>
+
+                  <FormField
+                    label="Loan start date"
+                    htmlFor="startDate"
+                    error={errors.startDate?.message}
+                    hint="Date loan was given to client (past dates allowed)."
+                    required
+                  >
+                    <Input
+                      id="startDate"
+                      type="date"
+                      disabled={isBusy}
+                      {...register("startDate", {
+                        onChange: (event) => {
+                          const nextStart = String(event.target.value || "");
+                          if (firstDueSyncedRef.current && isValidISODate(nextStart)) {
+                            setValue("firstDueDate", computeDefaultFirstDueDate(nextStart, (frequency ?? "WEEKLY") as Frequency), {
+                              shouldValidate: formState.isSubmitted,
+                            });
+                          }
+                        },
+                      })}
+                    />
+                  </FormField>
+
+                  <FormField
+                    label="Monthly collection day (1–31)"
+                    htmlFor="collectionDay"
+                    error={errors.collectionDay?.message}
+                    hint="Optional. Auto-defaults to the day of Loan start date if left blank."
+                  >
+                    <Input id="collectionDay" inputMode="numeric" placeholder="e.g. 5" disabled={isBusy} {...register("collectionDay")} />
+                  </FormField>
+
+                  <div className="sm:col-span-2 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-3 dark:border-blue-900 dark:bg-blue-950/30">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="text-xs font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
+                          Live Interest Preview
+                        </p>
+                        <p className="num mt-0.5 text-base font-semibold text-foreground">
+                          Monthly Vatti: {calculatedMonthlyInterest ? `${formatINR(calculatedMonthlyInterest)} / month` : "—"}
+                        </p>
+                      </div>
+                      <p className="num text-xs font-medium text-blue-800 dark:text-blue-200">
+                        {interestRate && Number(interestRate) > 0 ? `₹${interestRate} per ₹100` : "Enter rate %"}
+                      </p>
+                    </div>
+                  </div>
+                </>
+              ) : null}
+
+              {category === "WEEKLY_RUN_VATI" ? (
+                <>
+                  <FormField
+                    label={runVatiPerDayRate ? "Daily Interest Rate (% per day)" : RUN_VATI_RATE_LABELS[runVatiFrequency]}
+                    tamilLabel={getTamilHelperLabel(tamilHelperLabels, "interest")}
+                    htmlFor="interestRate"
+                    error={errors.interestRate?.message}
+                    hint={
+                      runVatiPerDayRate
+                        ? "e.g. 0.3 = ₹300 per day per ₹1,00,000. Interest is charged for each day."
+                        : RUN_VATI_RATE_HELPERS[runVatiFrequency]
+                    }
+                    required
+                    className="sm:col-span-2"
+                  >
+                    <Input
+                      id="interestRate"
+                      inputMode="decimal"
+                      placeholder={`e.g. ${runVatiPerDayRate ? "0.3" : RUN_VATI_DEFAULT_RATES[runVatiFrequency]}`}
+                      disabled={isBusy}
+                      {...register("interestRate", {
+                        onChange: () => {
+                          interestRateEditedRef.current = true;
+                        },
+                      })}
+                    />
+                  </FormField>
+
+                  <FormField
+                    label="Run Vati Collection Frequency"
+                    htmlFor="runVatiFrequency"
+                    error={errors.frequency?.message}
+                    required
+                    className="sm:col-span-2"
+                  >
+                    <SelectNative
+                      id="runVatiFrequency"
+                      disabled={isBusy}
+                      value={runVatiFrequency}
+                      onChange={(e) => {
+                        const nextFreq = e.target.value as "DAILY" | "WEEKLY" | "MONTHLY";
+                        const nextDefault = runVatiPerDayRate ? "0.3" : RUN_VATI_DEFAULT_RATES[nextFreq];
+                        setValue("frequency", nextFreq);
+                        if (
+                          !interestRateEditedRef.current ||
+                          !interestRate ||
+                          runVatiPerDayRate ||
+                          Object.values(RUN_VATI_DEFAULT_RATES).includes(interestRate.trim())
+                        ) {
+                          setValue("interestRate", nextDefault);
+                        }
+                        if (nextFreq !== runVatiFrequency) {
+                          setValue("collectionDay", "");
+                        }
+                      }}
+                    >
+                      <option value="DAILY">
+                        {runVatiPerDayRate ? "Daily (1 Day)" : RUN_VATI_FREQUENCY_OPTIONS.DAILY}
+                      </option>
+                      <option value="WEEKLY">
+                        {runVatiPerDayRate ? "Weekly (7 Days)" : RUN_VATI_FREQUENCY_OPTIONS.WEEKLY}
+                      </option>
+                      <option value="MONTHLY">
+                        {runVatiPerDayRate ? "Monthly (30 Days)" : RUN_VATI_FREQUENCY_OPTIONS.MONTHLY}
+                      </option>
+                    </SelectNative>
+                  </FormField>
+
+                  <FormField
+                    label="Loan start date"
+                    htmlFor="startDate"
+                    error={errors.startDate?.message}
+                    hint="Date loan was given to client (past dates allowed)."
+                    required
+                  >
+                    <Input
+                      id="startDate"
+                      type="date"
+                      disabled={isBusy}
+                      {...register("startDate", {
+                        onChange: (event) => {
+                          const nextStart = String(event.target.value || "");
+                          if (firstDueSyncedRef.current && isValidISODate(nextStart)) {
+                            setValue("firstDueDate", computeDefaultFirstDueDate(nextStart, (frequency ?? "WEEKLY") as Frequency), {
+                              shouldValidate: formState.isSubmitted,
+                            });
+                          }
+                        },
+                      })}
+                    />
+                  </FormField>
+
+                  <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/30">
+                    <p className="text-xs font-medium uppercase tracking-wide text-amber-800 dark:text-amber-300">
+                      Live Interest Preview
+                    </p>
+                    {runVatiPerDayRate ? (
+                      <>
+                        <div className="mt-1 grid gap-2 sm:grid-cols-3">
+                          <p className="num text-sm font-semibold text-foreground">
+                            Daily Interest (1 Day):{" "}
+                            <span className="text-amber-900 dark:text-amber-100">
+                              {perDayDailyInterest ? formatINR(perDayDailyInterest) : "—"}
+                            </span>
+                          </p>
+                          <p className="num text-sm font-semibold text-foreground">
+                            Weekly (7 Days):{" "}
+                            <span className="text-amber-900 dark:text-amber-100">
+                              {perDayWeeklyTotal ? formatINR(perDayWeeklyTotal) : "—"}
+                            </span>
+                          </p>
+                          <p className="num text-sm font-semibold text-foreground">
+                            Monthly (30 Days):{" "}
+                            <span className="text-amber-900 dark:text-amber-100">
+                              {perDayMonthlyTotal ? formatINR(perDayMonthlyTotal) : "—"}
+                            </span>
+                          </p>
+                        </div>
+                        <p className="mt-1.5 text-xs text-amber-800 dark:text-amber-300">
+                          Collection frequency:{" "}
+                          <span className="font-semibold">
+                            {runVatiFrequency === "DAILY"
+                              ? "Daily (1 Day)"
+                              : runVatiFrequency === "MONTHLY"
+                                ? "Monthly (30 Days)"
+                                : "Weekly (7 Days)"}
+                          </span>{" "}
+                          · rate charged per day. Partial payments are tracked as paid/pending days.
+                        </p>
+                      </>
+                    ) : runVatiFrequency === "DAILY" ? (
+                      <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                        <p className="num text-base font-semibold text-foreground">
+                          Daily Vatti: {calculatedWeeklyInterest ? `${formatINR(calculatedWeeklyInterest)} / day` : "—"}
+                        </p>
+                        <p className="num text-base font-semibold text-amber-900 dark:text-amber-200">
+                          30-Day (Monthly) Equivalent: {calculatedThirtyDayInterest ? formatINR(calculatedThirtyDayInterest) : "—"}
+                        </p>
+                      </div>
+                    ) : runVatiFrequency === "WEEKLY" ? (
+                      <div className="mt-1 grid gap-2 sm:grid-cols-2">
+                        <p className="num text-base font-semibold text-foreground">
+                          Weekly Vatti: {calculatedWeeklyInterest ? `${formatINR(calculatedWeeklyInterest)} / week` : "—"}
+                        </p>
+                        <p className="num text-base font-semibold text-amber-900 dark:text-amber-200">
+                          4-Week (Monthly) Equivalent: {calculatedFourWeekInterest ? formatINR(calculatedFourWeekInterest) : "—"}
+                        </p>
+                      </div>
+                    ) : (
+                      <div className="mt-1">
+                        <p className="num text-base font-semibold text-foreground">
+                          Monthly Vatti: {calculatedWeeklyInterest ? `${formatINR(calculatedWeeklyInterest)} / month` : "—"}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                </>
+              ) : null}
+
+              {category === "THAVANAI" ? (
+                <FormField
+                  label="Installment amount (INR)"
+                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "thavanai")}
+                  htmlFor="installmentAmount"
+                  error={errors.installmentAmount?.message}
+                  required
+                >
+                  <Input id="installmentAmount" inputMode="decimal" placeholder="1500.00" disabled={isBusy} {...register("installmentAmount")} />
+                </FormField>
+              ) : null}
+
+              <div className="rounded-lg bg-muted/40 px-3 py-2 sm:col-span-2">
+                <div className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1">
+                  <span className="text-xs font-medium text-muted-foreground">Net in hand</span>
+                  <span className="num text-base font-semibold">{net ? formatINR(net) : "—"}</span>
+                </div>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.netDisbursed} />
+              </div>
+            </div>
+          </section>
+
+          {/* Advanced Options: everything else stays mounted inside one native details */}
+          <details
+            open={advancedOpen}
+            onToggle={(event) => setAdvancedOpen((event.currentTarget as HTMLDetailsElement).open)}
+            className="card-surface px-4"
+          >
+            <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+              Advanced Options
+              <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+            </summary>
+            <div className="space-y-3 border-t border-border pb-4 pt-3">
+
+          {/* Advanced: Thavanai extras */}
+          {category === "THAVANAI" && (
+            <>
               <FormField
                 label="Loan start date"
                 htmlFor="startDate"
@@ -572,39 +871,6 @@ export function LoanForm({
                   })}
                 />
               </FormField>
-            </CardContent>
-          </Card>
-
-          {/* Card 2: Category Specific Terms */}
-          {category === "THAVANAI" && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-teal-600/10 text-xs font-semibold text-teal-700 dark:text-teal-300">2</span>
-                  Thavanai installment terms
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-5 sm:grid-cols-2">
-                <FormField label="Frequency" htmlFor="frequency" error={errors.frequency?.message} required>
-                  <SelectNative
-                    id="frequency"
-                    disabled={isBusy}
-                    {...register("frequency", {
-                      onChange: (event) => {
-                        const nextFrequency = event.target.value as Frequency;
-                        if (firstDueSyncedRef.current && isValidISODate(startDate)) {
-                          setValue("firstDueDate", computeDefaultFirstDueDate(startDate, nextFrequency), {
-                            shouldValidate: formState.isSubmitted,
-                          });
-                        }
-                      },
-                    })}
-                  >
-                    <option value="DAILY">Daily</option>
-                    <option value="WEEKLY">Weekly</option>
-                    <option value="MONTHLY">Monthly</option>
-                  </SelectNative>
-                </FormField>
 
                 <FormField
                   label="First due date"
@@ -644,7 +910,7 @@ export function LoanForm({
                             firstDueSyncedRef.current = false;
                             setValue("firstDueDate", chip.value, { shouldValidate: formState.isSubmitted });
                           }}
-                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          className={`min-h-11 rounded-full border px-2.5 py-1 text-xs font-medium transition-colors ${
                             active
                               ? "border-primary bg-primary/15 text-primary"
                               : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
@@ -678,16 +944,6 @@ export function LoanForm({
                 </FormField>
 
                 <FormField
-                  label="Installment amount (INR)"
-                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "thavanai")}
-                  htmlFor="installmentAmount"
-                  error={errors.installmentAmount?.message}
-                  required
-                >
-                  <Input id="installmentAmount" inputMode="decimal" placeholder="1500.00" disabled={isBusy} {...register("installmentAmount")} />
-                </FormField>
-
-                <FormField
                   label="Total installment count"
                   htmlFor="installmentCount"
                   error={errors.installmentCount?.message}
@@ -705,40 +961,12 @@ export function LoanForm({
                     tabIndex={-1}
                   />
                 </FormField>
-              </CardContent>
-            </Card>
+            </>
           )}
 
+          {/* Advanced: Monthly Vatti extras */}
           {category === "MONTHLY_VATTI" && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-blue-600/10 text-xs font-semibold text-blue-700 dark:text-blue-300">2</span>
-                  Vatti interest configuration
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-5 sm:grid-cols-2">
-                <FormField
-                  label="Monthly interest rate (% / ₹ per ₹100)"
-                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "interest")}
-                  htmlFor="interestRate"
-                  error={errors.interestRate?.message}
-                  hint={VATTI_RATE_HELPER_TEXT}
-                  required
-                  className="sm:col-span-2"
-                >
-                  <Input
-                    id="interestRate"
-                    inputMode="decimal"
-                    placeholder="e.g. 3.0"
-                    disabled={isBusy}
-                    {...register("interestRate", {
-                      onChange: () => {
-                        interestRateEditedRef.current = true;
-                      },
-                    })}
-                  />
-                </FormField>
+            <>
 
                 <FormField
                   label="Calculation method"
@@ -754,108 +982,21 @@ export function LoanForm({
                 </FormField>
 
                 <FormField
-                  label="Monthly collection day (1–31)"
-                  htmlFor="collectionDay"
-                  error={errors.collectionDay?.message}
-                  hint="Optional. Auto-defaults to the day of Loan start date if left blank."
+                  label="Upfront deduction (INR)"
+                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "deduction")}
+                  htmlFor="deductionAmount"
+                  error={errors.deductionAmount?.message}
+                  hint="Deducted upfront. Net cash disbursed = Principal - Deduction."
+                  required
                 >
-                  <Input id="collectionDay" inputMode="numeric" placeholder="e.g. 5" disabled={isBusy} {...register("collectionDay")} />
+                  <Input id="deductionAmount" inputMode="decimal" placeholder="0.00" disabled={isBusy} {...register("deductionAmount")} />
                 </FormField>
-
-                <div className="sm:col-span-2 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-3 dark:border-blue-900 dark:bg-blue-950/30">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div>
-                      <p className="text-[11px] font-medium uppercase tracking-wide text-blue-700 dark:text-blue-300">
-                        Live Interest Preview
-                      </p>
-                      <p className="num mt-0.5 text-base font-semibold text-foreground">
-                        Monthly Vatti: {calculatedMonthlyInterest ? `${formatINR(calculatedMonthlyInterest)} / month` : "—"}
-                      </p>
-                    </div>
-                    <p className="num text-xs font-medium text-blue-800 dark:text-blue-200">
-                      {interestRate && Number(interestRate) > 0 ? `₹${interestRate} per ₹100` : "Enter rate %"}
-                    </p>
-                  </div>
-                </div>
-              </CardContent>
-            </Card>
+            </>
           )}
 
+          {/* Advanced: Run Vati extras */}
           {category === "WEEKLY_RUN_VATI" && (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-amber-600/10 text-xs font-semibold text-amber-700 dark:text-amber-300">2</span>
-                  Run Vati configuration
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="grid gap-5 sm:grid-cols-2">
-                <FormField
-                  label="Run Vati Collection Frequency"
-                  htmlFor="runVatiFrequency"
-                  error={errors.frequency?.message}
-                  required
-                  className="sm:col-span-2"
-                >
-                  <SelectNative
-                    id="runVatiFrequency"
-                    disabled={isBusy}
-                    value={runVatiFrequency}
-                    onChange={(e) => {
-                      const nextFreq = e.target.value as "DAILY" | "WEEKLY" | "MONTHLY";
-                      const nextDefault = runVatiPerDayRate ? "0.3" : RUN_VATI_DEFAULT_RATES[nextFreq];
-                      setValue("frequency", nextFreq);
-                      if (
-                        !interestRateEditedRef.current ||
-                        !interestRate ||
-                        runVatiPerDayRate ||
-                        Object.values(RUN_VATI_DEFAULT_RATES).includes(interestRate.trim())
-                      ) {
-                        setValue("interestRate", nextDefault);
-                      }
-                      if (nextFreq !== runVatiFrequency) {
-                        setValue("collectionDay", "");
-                      }
-                    }}
-                  >
-                    <option value="DAILY">
-                      {runVatiPerDayRate ? "Daily (1 Day)" : RUN_VATI_FREQUENCY_OPTIONS.DAILY}
-                    </option>
-                    <option value="WEEKLY">
-                      {runVatiPerDayRate ? "Weekly (7 Days)" : RUN_VATI_FREQUENCY_OPTIONS.WEEKLY}
-                    </option>
-                    <option value="MONTHLY">
-                      {runVatiPerDayRate ? "Monthly (30 Days)" : RUN_VATI_FREQUENCY_OPTIONS.MONTHLY}
-                    </option>
-                  </SelectNative>
-                </FormField>
-
-                <FormField
-                  label={runVatiPerDayRate ? "Daily Interest Rate (% per day)" : RUN_VATI_RATE_LABELS[runVatiFrequency]}
-                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "interest")}
-                  htmlFor="interestRate"
-                  error={errors.interestRate?.message}
-                  hint={
-                    runVatiPerDayRate
-                      ? "e.g. 0.3 = ₹300 per day per ₹1,00,000. Interest is charged for each day."
-                      : RUN_VATI_RATE_HELPERS[runVatiFrequency]
-                  }
-                  required
-                  className="sm:col-span-2"
-                >
-                  <Input
-                    id="interestRate"
-                    inputMode="decimal"
-                    placeholder={`e.g. ${runVatiPerDayRate ? "0.3" : RUN_VATI_DEFAULT_RATES[runVatiFrequency]}`}
-                    disabled={isBusy}
-                    {...register("interestRate", {
-                      onChange: () => {
-                        interestRateEditedRef.current = true;
-                      },
-                    })}
-                  />
-                </FormField>
-
+            <>
                 <FormField
                   label="Calculation method"
                   htmlFor="interestType"
@@ -909,122 +1050,51 @@ export function LoanForm({
                   </FormField>
                 )}
 
-                <div className="sm:col-span-2 rounded-lg border border-amber-200 bg-amber-50/70 px-4 py-3 dark:border-amber-900 dark:bg-amber-950/30">
-                  <p className="text-[11px] font-medium uppercase tracking-wide text-amber-800 dark:text-amber-300">
-                    Live Interest Preview
-                  </p>
-                  {runVatiPerDayRate ? (
-                    <>
-                      <div className="mt-1 grid gap-2 sm:grid-cols-3">
-                        <p className="num text-sm font-semibold text-foreground">
-                          Daily Interest (1 Day):{" "}
-                          <span className="text-amber-900 dark:text-amber-100">
-                            {perDayDailyInterest ? formatINR(perDayDailyInterest) : "—"}
-                          </span>
-                        </p>
-                        <p className="num text-sm font-semibold text-foreground">
-                          Weekly (7 Days):{" "}
-                          <span className="text-amber-900 dark:text-amber-100">
-                            {perDayWeeklyTotal ? formatINR(perDayWeeklyTotal) : "—"}
-                          </span>
-                        </p>
-                        <p className="num text-sm font-semibold text-foreground">
-                          Monthly (30 Days):{" "}
-                          <span className="text-amber-900 dark:text-amber-100">
-                            {perDayMonthlyTotal ? formatINR(perDayMonthlyTotal) : "—"}
-                          </span>
-                        </p>
-                      </div>
-                      <p className="mt-1.5 text-[11px] text-amber-800 dark:text-amber-300">
-                        Collection frequency:{" "}
-                        <span className="font-semibold">
-                          {runVatiFrequency === "DAILY"
-                            ? "Daily (1 Day)"
-                            : runVatiFrequency === "MONTHLY"
-                              ? "Monthly (30 Days)"
-                              : "Weekly (7 Days)"}
-                        </span>{" "}
-                        · rate charged per day. Partial payments are tracked as paid/pending days.
-                      </p>
-                    </>
-                  ) : runVatiFrequency === "DAILY" ? (
-                    <div className="mt-1 grid gap-2 sm:grid-cols-2">
-                      <p className="num text-base font-semibold text-foreground">
-                        Daily Vatti: {calculatedWeeklyInterest ? `${formatINR(calculatedWeeklyInterest)} / day` : "—"}
-                      </p>
-                      <p className="num text-base font-semibold text-amber-900 dark:text-amber-200">
-                        30-Day (Monthly) Equivalent: {calculatedThirtyDayInterest ? formatINR(calculatedThirtyDayInterest) : "—"}
-                      </p>
-                    </div>
-                  ) : runVatiFrequency === "WEEKLY" ? (
-                    <div className="mt-1 grid gap-2 sm:grid-cols-2">
-                      <p className="num text-base font-semibold text-foreground">
-                        Weekly Vatti: {calculatedWeeklyInterest ? `${formatINR(calculatedWeeklyInterest)} / week` : "—"}
-                      </p>
-                      <p className="num text-base font-semibold text-amber-900 dark:text-amber-200">
-                        4-Week (Monthly) Equivalent: {calculatedFourWeekInterest ? formatINR(calculatedFourWeekInterest) : "—"}
-                      </p>
-                    </div>
-                  ) : (
-                    <div className="mt-1">
-                      <p className="num text-base font-semibold text-foreground">
-                        Monthly Vatti: {calculatedWeeklyInterest ? `${formatINR(calculatedWeeklyInterest)} / month` : "—"}
-                      </p>
-                    </div>
-                  )}
-                </div>
-              </CardContent>
-            </Card>
+                <FormField
+                  label="Upfront deduction (INR)"
+                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "deduction")}
+                  htmlFor="deductionAmount"
+                  error={errors.deductionAmount?.message}
+                  hint="Deducted upfront. Net cash disbursed = Principal - Deduction."
+                  required
+                >
+                  <Input id="deductionAmount" inputMode="decimal" placeholder="0.00" disabled={isBusy} {...register("deductionAmount")} />
+                </FormField>
+            </>
           )}
 
-          {/* Card 3: Notes & Activation */}
+          {/* Advanced: shared notes, terms & activation */}
           {category === "THAVANAI" ? (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">3</span>
-                  Notes, terms & activation
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-5">
-                <FormField label="Contractual terms" htmlFor="terms" error={errors.terms?.message}>
-                  <Textarea id="terms" rows={2} placeholder="Agreed conditions, terms, or disclosures…" disabled={isBusy} {...register("terms")} />
-                </FormField>
-                <FormField label="Internal notes" htmlFor="notes" error={errors.notes?.message}>
-                  <Textarea id="notes" rows={2} placeholder="Optional administrator notes" disabled={isBusy} {...register("notes")} />
-                </FormField>
-                <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
-                  <input type="checkbox" className="mt-0.5 h-4 w-4 accent-teal-600" disabled={isBusy} {...register("activate")} />
-                  <span>
-                    <span className="block text-sm font-medium">Activate immediately</span>
-                    <span className="block text-xs text-muted-foreground">
-                      Generates schedule records immediately. Leave unchecked to save as draft.
-                    </span>
+            <>
+              <FormField label="Contractual terms" htmlFor="terms" error={errors.terms?.message}>
+                <Textarea id="terms" rows={2} placeholder="Agreed conditions, terms, or disclosures…" disabled={isBusy} {...register("terms")} />
+              </FormField>
+              <FormField label="Internal notes" htmlFor="notes" error={errors.notes?.message}>
+                <Textarea id="notes" rows={2} placeholder="Optional administrator notes" disabled={isBusy} {...register("notes")} />
+              </FormField>
+              <label className="flex cursor-pointer items-start gap-3 rounded-lg border border-border bg-muted/30 p-3">
+                <input type="checkbox" className="mt-0.5 h-4 w-4 accent-teal-600" disabled={isBusy} {...register("activate")} />
+                <span>
+                  <span className="block text-sm font-medium">Activate immediately</span>
+                  <span className="block text-xs text-muted-foreground">
+                    Generates schedule records immediately. Leave unchecked to save as draft.
                   </span>
-                </label>
-              </CardContent>
-            </Card>
+                </span>
+              </label>
+            </>
           ) : (
-            <Card>
-              <CardHeader>
-                <CardTitle className="flex items-center gap-2">
-                  <span className="flex h-6 w-6 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">3</span>
-                  Notes
-                </CardTitle>
-              </CardHeader>
-              <CardContent>
-                <FormField label="Notes (Optional)" htmlFor="notes" error={errors.notes?.message}>
-                  <Textarea
-                    id="notes"
-                    rows={2}
-                    placeholder="Optional surety details, document remarks, or notes"
-                    disabled={isBusy}
-                    {...register("notes")}
-                  />
-                </FormField>
-              </CardContent>
-            </Card>
+            <FormField label="Notes (Optional)" htmlFor="notes" error={errors.notes?.message}>
+              <Textarea
+                id="notes"
+                rows={2}
+                placeholder="Optional surety details, document remarks, or notes"
+                disabled={isBusy}
+                {...register("notes")}
+              />
+            </FormField>
           )}
+            </div>
+          </details>
         </div>
 
         {/* Schedule Preview Column */}
@@ -1033,7 +1103,7 @@ export function LoanForm({
             <CardHeader>
               <CardTitle className="flex items-center justify-between text-base">
                 <span>Schedule preview</span>
-                <span className={`text-[11px] font-medium px-2 py-0.5 rounded-full border ${LOAN_CATEGORY_TONES[category ?? "THAVANAI"]}`}>
+                <span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${LOAN_CATEGORY_TONES[category ?? "THAVANAI"]}`}>
                   {LOAN_CATEGORY_LABELS[category ?? "THAVANAI"]}
                 </span>
               </CardTitle>
