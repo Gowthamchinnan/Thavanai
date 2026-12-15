@@ -25,6 +25,7 @@ import { D, formatINR } from "@/lib/money";
 import { Badge } from "@/components/ui/badge";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
 import { getTamilCategoryLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
 
@@ -59,7 +60,7 @@ const SCHEDULE_STATUS_META: Record<PublicScheduleStatus, { label: string; badgeC
 function ScheduleStatusBadge({ status }: { status: PublicScheduleStatus }) {
   const meta = SCHEDULE_STATUS_META[status] ?? SCHEDULE_STATUS_META.PENDING;
   return (
-    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${meta.badgeClass}`}>
+    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-xs font-semibold ${meta.badgeClass}`}>
       {meta.label}
     </span>
   );
@@ -90,17 +91,14 @@ function PaymentScheduleSection({
   }, [expanded, schedule]);
 
   return (
-    <div className="border-t border-border/70 pt-5">
-      <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-        <div>
-          <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Payment Schedule</h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">View your installment due dates and payment status.</p>
-        </div>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">View your installment due dates and payment status.</p>
         {hasMore ? (
           <button
             type="button"
             onClick={() => setExpanded((prev) => !prev)}
-            className="inline-flex items-center gap-1 rounded-lg border border-border bg-card px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:bg-muted"
+            className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-border bg-card px-3 py-2 text-xs font-medium text-foreground transition-colors hover:bg-muted"
           >
             {expanded ? (
               <>
@@ -116,37 +114,37 @@ function PaymentScheduleSection({
       </div>
 
       {/* Compact Schedule Summary */}
-      <div className="mb-3 grid grid-cols-2 gap-2 rounded-xl border border-border bg-muted/30 p-3 text-xs sm:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/30 p-3 text-xs sm:grid-cols-4">
         <div>
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Installments</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Installments</p>
           <p className="num mt-0.5 font-semibold text-foreground">{scheduleSummary.totalInstallments} total</p>
         </div>
         <div>
-          <p className="text-[10px] uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Paid</p>
+          <p className="text-xs uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Paid</p>
           <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
           <p className="num mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">{scheduleSummary.paidInstallments}</p>
         </div>
         <div>
-          <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Pending</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Pending</p>
           <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
           <p className="num mt-0.5 font-semibold text-foreground">{scheduleSummary.pendingInstallments}</p>
         </div>
         <div>
-          <p className="text-[10px] uppercase tracking-wide text-rose-700 dark:text-rose-400">Overdue</p>
+          <p className="text-xs uppercase tracking-wide text-rose-700 dark:text-rose-400">Overdue</p>
           <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.overdue} />
           <p className="num mt-0.5 font-semibold text-rose-700 dark:text-rose-400">{scheduleSummary.overdueInstallments}</p>
         </div>
         <div className="col-span-2 grid grid-cols-1 gap-2 border-t border-border/60 pt-2 sm:col-span-4 sm:grid-cols-3">
           <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Scheduled</p>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Scheduled</p>
             <p className="num mt-0.5 font-semibold">{formatINR(scheduleSummary.totalScheduledAmount)}</p>
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Paid</p>
+            <p className="text-xs uppercase tracking-wide text-emerald-700 dark:text-emerald-400">Paid</p>
             <p className="num mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(scheduleSummary.totalPaid)}</p>
           </div>
           <div className="min-w-0">
-            <p className="text-[10px] uppercase tracking-wide text-primary">Remaining</p>
+            <p className="text-xs uppercase tracking-wide text-primary">Remaining</p>
             <p className="num mt-0.5 font-bold text-primary">{formatINR(scheduleSummary.remainingAmount)}</p>
           </div>
         </div>
@@ -158,7 +156,7 @@ function PaymentScheduleSection({
         </p>
       ) : (
         <div className="overflow-hidden rounded-xl border border-border">
-          <div className="grid grid-cols-[2rem_minmax(0,1fr)_auto_auto] items-center gap-2 border-b border-border bg-muted/40 px-2.5 py-2 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground sm:grid-cols-[3rem_minmax(0,1fr)_7rem_7.5rem] sm:px-3">
+          <div className="grid grid-cols-[2rem_minmax(0,1fr)_auto_auto] items-center gap-2 border-b border-border bg-muted/40 px-2.5 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground sm:grid-cols-[3rem_minmax(0,1fr)_7rem_7.5rem] sm:px-3">
             <span>#</span>
             <span>Due Date</span>
             <span className="text-right">Amount</span>
@@ -176,7 +174,7 @@ function PaymentScheduleSection({
                   <div className="min-w-0">
                     <p className="truncate font-medium text-foreground">{formatDateISO(row.dueDate)}</p>
                     {hasPartialPaid ? (
-                      <p className="num text-[11px] text-amber-700 dark:text-amber-300">
+                      <p className="num text-xs text-amber-700 dark:text-amber-300">
                         Paid {formatINR(row.paidAmount)} · Remaining {formatINR(row.remainingAmount)}
                       </p>
                     ) : null}
@@ -202,18 +200,22 @@ function ThavanaiCard({
   loan: PublicThavanaiLoan;
   tamilHelperLabels?: boolean;
 }) {
+  const nextDueRow = loan.nextDueDate
+    ? loan.schedule.find((row) => row.dueDate === loan.nextDueDate && row.status !== "PAID")
+    : undefined;
+  const nextDueAmount = nextDueRow ? nextDueRow.remainingAmount : loan.installmentAmount;
+  const frequencyUnit = (FREQUENCY_LABELS[loan.frequency] ?? loan.frequency).toLowerCase();
+
   return (
     <Card className="overflow-hidden border-teal-200/80 dark:border-teal-900/60">
-      <CardHeader className="border-b border-border/60 bg-teal-50/40 pb-4 dark:bg-teal-950/20">
+      <CardHeader className="border-b border-border/60 bg-teal-50/40 p-4 dark:bg-teal-950/20">
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${LOAN_CATEGORY_TONES.THAVANAI}`}>
+              <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${LOAN_CATEGORY_TONES.THAVANAI}`}>
                 <ReceiptIndianRupee className="h-3 w-3" /> {LOAN_CATEGORY_LABELS.THAVANAI}
               </span>
-              {tamilHelperLabels ? (
-                <span className="text-[11px] text-muted-foreground">{TAMIL_HELPER_LABELS.thavanai}</span>
-              ) : null}
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.thavanai} className="inline" />
               <span className="num text-xs font-medium text-muted-foreground">{loan.reference}</span>
             </div>
             <CardTitle className="mt-2 text-lg">
@@ -224,53 +226,38 @@ function ThavanaiCard({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-5 pt-5">
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-border bg-muted/25 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Original Loan Amount</p>
-            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.loanAmount} />
-            <p className="num mt-1 text-base font-semibold">{formatINR(loan.originalLoanAmount)}</p>
-          </div>
-          <div className="rounded-xl border border-border bg-muted/25 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Installment</p>
-            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.thavanai} />
-            <p className="num mt-1 text-base font-semibold">
-              {formatINR(loan.installmentAmount)}
-              <span className="ml-1 text-xs font-normal text-muted-foreground">
-                / {(FREQUENCY_LABELS[loan.frequency] ?? loan.frequency).toLowerCase()}
-              </span>
-            </p>
-          </div>
-          <div className="rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3 dark:border-emerald-900/50 dark:bg-emerald-950/20">
-            <p className="text-[11px] uppercase tracking-wide text-emerald-700 dark:text-emerald-300">Total Paid</p>
-            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
-            <p className="num mt-1 text-base font-bold text-emerald-700 dark:text-emerald-300">{formatINR(loan.totalPaid)}</p>
-          </div>
-          <div className="rounded-xl border border-primary/30 bg-accent/60 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Remaining Amount</p>
+      <CardContent className="space-y-3 p-4">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Remaining amount</p>
             <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
-            <p className="num mt-1 text-base font-bold text-primary">{formatINR(loan.remainingAmount)}</p>
+            <div className="mt-1">
+              <CurrencyDisplay amount={loan.remainingAmount} tone="indigo" size="xl" />
+            </div>
           </div>
-          <div className="rounded-xl border border-border bg-muted/25 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Next Due Date</p>
-            <p className="mt-1 flex items-center gap-1 text-sm font-semibold">
-              {loan.nextDueDate ? (
-                <>
+          <div>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Next due</p>
+            {loan.nextDueDate ? (
+              <div className="mt-1">
+                <p className="flex items-center gap-1 text-sm font-semibold text-foreground">
                   <CalendarClock className="h-3.5 w-3.5 text-primary" />
                   {formatDateISO(loan.nextDueDate)}
-                </>
-              ) : loan.status === "COMPLETED" ? (
-                <span className="flex items-center gap-1 text-emerald-700 dark:text-emerald-400">
-                  <CheckCircle2 className="h-3.5 w-3.5" /> Settled
-                </span>
-              ) : (
-                "—"
-              )}
-            </p>
+                </p>
+                <div className="mt-0.5">
+                  <CurrencyDisplay amount={nextDueAmount} size="md" />
+                </div>
+              </div>
+            ) : loan.status === "COMPLETED" ? (
+              <p className="mt-1 flex items-center gap-1 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
+                <CheckCircle2 className="h-3.5 w-3.5" /> Settled
+              </p>
+            ) : (
+              <p className="mt-1 text-sm font-semibold text-muted-foreground">—</p>
+            )}
           </div>
         </div>
 
-        <div className="rounded-xl border border-border bg-card p-3.5">
+        <div className="border-t border-border/70 pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-medium text-foreground">
               Payment progress: <span className="num font-semibold">{loan.progressPercent}%</span>
@@ -284,29 +271,50 @@ function ThavanaiCard({
           <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-muted">
             <div className="h-full rounded-full bg-teal-600 transition-all" style={{ width: `${loan.progressPercent}%` }} />
           </div>
+          <p className="mt-1.5 text-xs text-muted-foreground">
+            Total paid: <span className="num font-semibold text-emerald-700 dark:text-emerald-300">{formatINR(loan.totalPaid)}</span>
+          </p>
         </div>
 
-        <PaymentScheduleSection loan={loan} tamilHelperLabels={tamilHelperLabels} />
-
-        <div>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Payment History ({loan.payments.length})
-          </h3>
-          {loan.payments.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border py-4 text-center text-xs text-muted-foreground">
-              No payments recorded yet.
+        <details open className="border-t border-border">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-foreground">
+            Payment schedule
+            <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+          </summary>
+          <div className="space-y-3 pb-2 pt-2">
+            <p className="text-xs text-muted-foreground">
+              Original loan amount:{" "}
+              <span className="num font-semibold text-foreground">{formatINR(loan.originalLoanAmount)}</span> · Installment:{" "}
+              <span className="num font-semibold text-foreground">{formatINR(loan.installmentAmount)}</span> / {frequencyUnit}
             </p>
-          ) : (
-            <div className="divide-y divide-border rounded-xl border border-border">
-              {loan.payments.map((payment, index) => (
-                <div key={`${payment.paidAtLabel}-${index}`} className="flex items-center justify-between px-3.5 py-2.5 text-sm">
-                  <span className="text-xs text-muted-foreground">{payment.paidAtLabel}</span>
-                  <span className="num font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(payment.amount)}</span>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+            <PaymentScheduleSection loan={loan} tamilHelperLabels={tamilHelperLabels} />
+          </div>
+        </details>
+
+        <details className="border-t border-border">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-foreground">
+            <span>
+              Payment history <span className="num font-normal text-muted-foreground">({loan.payments.length})</span>
+            </span>
+            <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+          </summary>
+          <div className="pb-2 pt-2">
+            {loan.payments.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border py-4 text-center text-xs text-muted-foreground">
+                No payments recorded yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-border rounded-xl border border-border">
+                {loan.payments.map((payment, index) => (
+                  <div key={`${payment.paidAtLabel}-${index}`} className="flex items-center justify-between px-3.5 py-2.5 text-sm">
+                    <span className="text-xs text-muted-foreground">{payment.paidAtLabel}</span>
+                    <span className="num font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(payment.amount)}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </details>
       </CardContent>
     </Card>
   );
@@ -336,17 +344,15 @@ function InterestLoanCard({
 
   return (
     <Card className={`overflow-hidden ${isRunVati ? "border-amber-200/80 dark:border-amber-900/60" : "border-blue-200/80 dark:border-blue-900/60"}`}>
-      <CardHeader className={`border-b border-border/60 pb-4 ${isRunVati ? "bg-amber-50/40 dark:bg-amber-950/20" : "bg-blue-50/40 dark:bg-blue-950/20"}`}>
+      <CardHeader className={`border-b border-border/60 p-4 ${isRunVati ? "bg-amber-50/40 dark:bg-amber-950/20" : "bg-blue-50/40 dark:bg-blue-950/20"}`}>
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${toneClass}`}>
+              <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${toneClass}`}>
                 {isRunVati ? <Coins className="h-3 w-3" /> : <Percent className="h-3 w-3" />}
                 {categoryLabel}
               </span>
-              {tamilHelperLabels ? (
-                <span className="text-[11px] text-muted-foreground">{getTamilCategoryLabel(loan.category)}</span>
-              ) : null}
+              <TamilSubLabel show={tamilHelperLabels} text={getTamilCategoryLabel(loan.category)} className="inline" />
               <span className="num text-xs font-medium text-muted-foreground">{loan.reference}</span>
             </div>
             <CardTitle className="mt-2 text-lg">
@@ -360,46 +366,18 @@ function InterestLoanCard({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-5 pt-5">
-        {/* 1. Per-loan principal summary — isolated, never merged with other loans. */}
-        <div className="grid grid-cols-2 gap-3">
-          <div className="rounded-xl border border-border bg-muted/25 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Original Principal</p>
-            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principal} />
-            <p className="num mt-1 text-base font-semibold">{formatINR(loan.originalPrincipal)}</p>
-          </div>
-          <div className="rounded-xl border border-primary/30 bg-accent/60 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Remaining Principal</p>
+      <CardContent className="space-y-3 p-4">
+        {/* 1. Primary summary: Remaining principal, Next due, and Pending overdue interest (when > 0). */}
+        <div className={`grid grid-cols-1 gap-3 ${hasOverdue ? "sm:grid-cols-3" : "sm:grid-cols-2"}`}>
+          <div>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Remaining Principal</p>
             <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principalBalance} />
-            <p className="num mt-1 text-base font-bold text-primary">{formatINR(loan.remainingPrincipal)}</p>
+            <div className="mt-1">
+              <CurrencyDisplay amount={loan.remainingPrincipal} tone="indigo" size="xl" />
+            </div>
           </div>
-        </div>
-
-        {/* 2. Current cycle interest, next due date, and pending overdue interest. */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-          <div className="rounded-xl border border-border bg-muted/25 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Interest Due</p>
-            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interest} />
-            <p className="num mt-1 text-base font-semibold">
-              {formatINR(loan.currentCycleInterest)}
-              <span className="ml-1 text-xs font-normal text-muted-foreground">/ {loan.cycleUnit}</span>
-            </p>
-            {loan.interestRate ? (
-              <p className="mt-0.5 text-[11px] text-muted-foreground">
-                {loan.isPerDayRate ? (
-                  <>
-                    Daily Rate: <span className="num">{loan.interestRate}%</span> / day · {frequencyLabel}
-                  </>
-                ) : (
-                  <>
-                    Rate: <span className="num">{loan.interestRate}%</span> / {loan.cycleUnit}
-                  </>
-                )}
-              </p>
-            ) : null}
-          </div>
-          <div className="rounded-xl border border-border bg-muted/25 p-3">
-            <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Next Due Date</p>
+          <div>
+            <p className="text-xs uppercase tracking-wide text-muted-foreground">Next Due Date</p>
             <p className="mt-1 flex items-center gap-1 text-sm font-semibold">
               {loan.nextDueDate ? (
                 <>
@@ -415,146 +393,175 @@ function InterestLoanCard({
               )}
             </p>
           </div>
-          <div
-            className={`col-span-2 rounded-xl border p-3 sm:col-span-1 ${
-              hasOverdue
-                ? "border-rose-200/80 bg-rose-50/50 dark:border-rose-900/60 dark:bg-rose-950/20"
-                : "border-emerald-200/80 bg-emerald-50/40 dark:border-emerald-900/50 dark:bg-emerald-950/20"
-            }`}
-          >
-            <p
-              className={`text-[11px] uppercase tracking-wide ${
-                hasOverdue ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"
-              }`}
-            >
-              Pending Overdue Interest
-            </p>
-            <TamilSubLabel
-              show={tamilHelperLabels}
-              text={hasOverdue ? TAMIL_HELPER_LABELS.overdue : TAMIL_HELPER_LABELS.interestBalance}
-            />
-            <p
-              className={`num mt-1 text-base font-bold ${
-                hasOverdue ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"
-              }`}
-            >
-              {formatINR(loan.overdueInterest)}
-            </p>
-            <p className={`mt-0.5 text-[11px] ${hasOverdue ? "text-rose-600 dark:text-rose-300" : "text-emerald-600 dark:text-emerald-300"}`}>
-              {hasOverdue ? (
-                `${loan.overdueCycles} ${unitPlural} Due`
-              ) : (
-                <span className="inline-flex items-center gap-1">
-                  <CheckCircle2 className="h-3 w-3" /> Paid up
-                </span>
-              )}
-            </p>
-          </div>
-        </div>
-
-        {/* 3. Concise cycle overview — no dozens of empty future rows. */}
-        <div className="grid grid-cols-3 gap-2 rounded-xl border border-border bg-muted/30 p-3 text-xs">
-          <div>
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid {unitPlural}</p>
-            <p className="num mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
-              {loan.paidCycles} of {loan.totalCycles}
-            </p>
-          </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Overdue {unitPlural}</p>
-            <p className={`num mt-0.5 font-semibold ${hasOverdue ? "text-rose-700 dark:text-rose-400" : "text-foreground"}`}>
-              {loan.overdueCycles}
-            </p>
-          </div>
-          <div>
-            <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Next Upcoming</p>
-            <p className="num mt-0.5 font-semibold text-foreground">
-              {loan.nextDueDate ? formatDateISO(loan.nextDueDate) : "—"}
-            </p>
-          </div>
-        </div>
-
-        {loan.dayBreakdowns.length > 0 ? (
-          <div className="space-y-2 rounded-xl border border-amber-200/80 bg-amber-50/40 p-3 dark:border-amber-900/60 dark:bg-amber-950/20">
-            <p className="text-[10px] font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">
-              Partial Days Tracking
-            </p>
-            <div className="flex flex-wrap gap-1.5">
-              {loan.dayBreakdowns.map((breakdown) => (
-                <span
-                  key={`${breakdown.sequence}-${breakdown.dueDate}`}
-                  className="inline-flex max-w-full flex-wrap items-center gap-x-1 whitespace-normal rounded-full border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
-                >
-                  <span className="text-muted-foreground dark:text-amber-300/80">
-                    #{breakdown.sequence} · {formatDateISO(breakdown.dueDate)}
-                  </span>
-                  {breakdown.paidDays > 0 ? (
-                    <span className="num">
-                      {breakdown.paidDays} Days Paid ({formatINR(breakdown.paidAmount)})
-                    </span>
-                  ) : null}
-                  {breakdown.paidDays > 0 && breakdown.pendingDays > 0 ? <span>•</span> : null}
-                  {breakdown.pendingDays > 0 ? (
-                    <span className="num">
-                      {breakdown.pendingDays} Days Pending ({formatINR(breakdown.pendingAmount)})
-                    </span>
-                  ) : null}
-                </span>
-              ))}
+          {hasOverdue ? (
+            <div>
+              <p className="text-xs uppercase tracking-wide text-rose-700 dark:text-rose-300">Pending Overdue Interest</p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.overdue} />
+              <div className="mt-1">
+                <CurrencyDisplay amount={loan.overdueInterest} tone="rose" size="xl" />
+              </div>
+              <p className="mt-0.5 text-xs text-rose-600 dark:text-rose-300">
+                {loan.overdueCycles} {unitPlural} Due
+              </p>
             </div>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
 
-        <p className="rounded-lg bg-muted/40 px-3 py-2 text-[11px] text-muted-foreground">
-          {isRunVati
-            ? "Interest payments cover interest charges only and do not reduce the principal balance."
-            : "Interest payments cover interest charges only and do not reduce the principal balance."}
-        </p>
+        {/* 2. Loan & cycle details */}
+        <details open className="border-t border-border">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-foreground">
+            Loan &amp; cycle details
+            <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+          </summary>
+          <div className="space-y-3 pb-2 pt-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Original Principal</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principal} />
+                <p className="num mt-0.5 text-base font-semibold">{formatINR(loan.originalPrincipal)}</p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Current Cycle Interest</p>
+                <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interest} />
+                <p className="num mt-0.5 text-base font-semibold">
+                  {formatINR(loan.currentCycleInterest)}
+                  <span className="ml-1 text-xs font-normal text-muted-foreground">/ {loan.cycleUnit}</span>
+                </p>
+                {loan.interestRate ? (
+                  <p className="mt-0.5 text-xs text-muted-foreground">
+                    {loan.isPerDayRate ? (
+                      <>
+                        Daily Rate: <span className="num">{loan.interestRate}%</span> / day · {frequencyLabel}
+                      </>
+                    ) : (
+                      <>
+                        Rate: <span className="num">{loan.interestRate}%</span> / {loan.cycleUnit}
+                      </>
+                    )}
+                  </p>
+                ) : null}
+              </div>
+            </div>
 
-        {/* 4. Payment history — clearly separates interest from principal reduction. */}
-        <div>
-          <h3 className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Payment History ({loan.payments.length})
-          </h3>
-          {loan.payments.length === 0 ? (
-            <p className="rounded-lg border border-dashed border-border py-4 text-center text-xs text-muted-foreground">
-              No payments recorded yet.
+            <div className="grid grid-cols-2 gap-3 rounded-xl border border-border bg-muted/30 p-3 text-xs sm:grid-cols-4">
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Paid {unitPlural}</p>
+                <p className="num mt-0.5 font-semibold text-emerald-700 dark:text-emerald-400">
+                  {loan.paidCycles} of {loan.totalCycles}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Overdue {unitPlural}</p>
+                <p className={`num mt-0.5 font-semibold ${hasOverdue ? "text-rose-700 dark:text-rose-400" : "text-foreground"}`}>
+                  {loan.overdueCycles}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Interest status</p>
+                <p className={`mt-0.5 font-semibold ${hasOverdue ? "text-rose-700 dark:text-rose-300" : "text-emerald-700 dark:text-emerald-300"}`}>
+                  {hasOverdue ? (
+                    `${loan.overdueCycles} ${unitPlural} Due`
+                  ) : (
+                    <span className="inline-flex items-center gap-1">
+                      <CheckCircle2 className="h-3.5 w-3.5" /> Paid up
+                    </span>
+                  )}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Next Upcoming</p>
+                <p className="num mt-0.5 font-semibold text-foreground">
+                  {loan.nextDueDate ? formatDateISO(loan.nextDueDate) : "—"}
+                </p>
+              </div>
+            </div>
+
+            {loan.dayBreakdowns.length > 0 ? (
+              <div className="space-y-2 rounded-xl border border-amber-200/80 bg-amber-50/40 p-3 dark:border-amber-900/60 dark:bg-amber-950/20">
+                <p className="text-xs font-semibold uppercase tracking-wide text-amber-800 dark:text-amber-300">
+                  Partial Days Tracking
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {loan.dayBreakdowns.map((breakdown) => (
+                    <span
+                      key={`${breakdown.sequence}-${breakdown.dueDate}`}
+                      className="inline-flex max-w-full flex-wrap items-center gap-x-1 whitespace-normal rounded-full border border-amber-300 bg-white px-2.5 py-1 text-xs font-semibold text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200"
+                    >
+                      <span className="text-muted-foreground dark:text-amber-300/80">
+                        #{breakdown.sequence} · {formatDateISO(breakdown.dueDate)}
+                      </span>
+                      {breakdown.paidDays > 0 ? (
+                        <span className="num">
+                          {breakdown.paidDays} Days Paid ({formatINR(breakdown.paidAmount)})
+                        </span>
+                      ) : null}
+                      {breakdown.paidDays > 0 && breakdown.pendingDays > 0 ? <span>•</span> : null}
+                      {breakdown.pendingDays > 0 ? (
+                        <span className="num">
+                          {breakdown.pendingDays} Days Pending ({formatINR(breakdown.pendingAmount)})
+                        </span>
+                      ) : null}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            ) : null}
+
+            <p className="rounded-lg bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
+              Interest payments cover interest charges only and do not reduce the principal balance.
             </p>
-          ) : (
-            <div className="divide-y divide-border rounded-xl border border-border">
-              {loan.payments.map((payment, index) => {
-                const interest = D(payment.interestAmount);
-                const principal = D(payment.principalAmount);
-                return (
-                  <div
-                    key={`${payment.paidAtLabel}-${index}`}
-                    className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs text-muted-foreground">{payment.paidAtLabel}</p>
-                      <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[11px]">
-                        {interest.gt(0) ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
-                            Interest Payment <span className="num">{formatINR(payment.interestAmount)}</span>
-                          </span>
-                        ) : null}
-                        {principal.gt(0) ? (
-                          <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-medium text-primary">
-                            Principal Reduction <span className="num">-{formatINR(payment.principalAmount)}</span>
-                          </span>
-                        ) : null}
-                        {interest.lte(0) && principal.lte(0) ? (
-                          <span className="text-muted-foreground">Payment</span>
-                        ) : null}
+          </div>
+        </details>
+
+        {/* 3. Payment history — clearly separates interest from principal reduction. */}
+        <details className="border-t border-border">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-foreground">
+            <span>
+              Payment history <span className="num font-normal text-muted-foreground">({loan.payments.length})</span>
+            </span>
+            <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+          </summary>
+          <div className="pb-2 pt-2">
+            {loan.payments.length === 0 ? (
+              <p className="rounded-lg border border-dashed border-border py-4 text-center text-xs text-muted-foreground">
+                No payments recorded yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-border rounded-xl border border-border">
+                {loan.payments.map((payment, index) => {
+                  const interest = D(payment.interestAmount);
+                  const principal = D(payment.principalAmount);
+                  return (
+                    <div
+                      key={`${payment.paidAtLabel}-${index}`}
+                      className="flex flex-wrap items-center justify-between gap-2 px-3.5 py-2.5 text-sm"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-xs text-muted-foreground">{payment.paidAtLabel}</p>
+                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-xs">
+                          {interest.gt(0) ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 font-medium text-amber-800 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-300">
+                              Interest Payment <span className="num">{formatINR(payment.interestAmount)}</span>
+                            </span>
+                          ) : null}
+                          {principal.gt(0) ? (
+                            <span className="inline-flex items-center gap-1 rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 font-medium text-primary">
+                              Principal Reduction <span className="num">-{formatINR(payment.principalAmount)}</span>
+                            </span>
+                          ) : null}
+                          {interest.lte(0) && principal.lte(0) ? (
+                            <span className="text-muted-foreground">Payment</span>
+                          ) : null}
+                        </div>
                       </div>
+                      <span className="num font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(payment.amount)}</span>
                     </div>
-                    <span className="num font-semibold text-emerald-700 dark:text-emerald-400">{formatINR(payment.amount)}</span>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </details>
       </CardContent>
     </Card>
   );
@@ -606,13 +613,13 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
 
           <div className="mt-4 flex flex-wrap items-end justify-between gap-3 border-t border-border/70 pt-4">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">Customer</p>
+              <p className="text-xs font-medium uppercase tracking-wider text-muted-foreground">Customer</p>
               <p className="mt-0.5 wrap-break-word text-xl font-bold tracking-tight text-foreground sm:text-3xl">
                 {data.customerName}
               </p>
             </div>
             <div className="shrink-0 text-left sm:text-right">
-              <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Loans</p>
+              <p className="text-xs uppercase tracking-wide text-muted-foreground">Loans</p>
               <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.loans} />
               <p className="num mt-0.5 text-sm font-medium text-foreground">
                 {data.summary.activeLoans} active · {data.summary.totalLoans} total
@@ -632,7 +639,7 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
                     type="button"
                     onClick={() => setSelectedCategory(group.category)}
                     aria-pressed={isActive}
-                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                    className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-semibold transition-colors ${
                       isActive
                         ? "border-primary bg-primary text-primary-foreground"
                         : "border-border bg-card text-muted-foreground hover:bg-muted"
@@ -641,7 +648,7 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
                     {LOAN_CATEGORY_LABELS[group.category] ?? group.category}
                     {tamilHelperLabels ? ` · ${getTamilCategoryLabel(group.category)}` : ""}
                     <span
-                      className={`rounded-full px-1.5 text-[10px] font-bold ${
+                      className={`rounded-full px-1.5 text-xs font-bold ${
                         isActive ? "bg-primary-foreground/20 text-primary-foreground" : "bg-muted text-foreground"
                       }`}
                     >
@@ -662,7 +669,7 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
             <p className="mt-1 text-xs text-muted-foreground">Please check back later or contact your lender for details.</p>
           </Card>
         ) : (
-          <div className="space-y-5">
+          <div className="space-y-3">
             {visibleLoans.map((loan) =>
               loan.category === "THAVANAI" ? (
                 <ThavanaiCard key={loan.reference} loan={loan} tamilHelperLabels={tamilHelperLabels} />
@@ -673,7 +680,7 @@ export function PublicTrackingView({ data }: { data: PublicTrackingData }) {
           </div>
         )}
 
-        <footer className="mt-8 text-center text-[11px] text-muted-foreground">
+        <footer className="mt-8 text-center text-xs text-muted-foreground">
           Refresh this page anytime to see your latest updated balances and payment history.
         </footer>
       </div>

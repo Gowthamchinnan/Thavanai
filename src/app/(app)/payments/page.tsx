@@ -64,24 +64,29 @@ export default async function PaymentsPage({
         }
       />
 
-      <div className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <Card className="border-l-[3px] border-l-[#051F20] p-4 dark:border-l-[#DAF1DE]">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Matching entries</p>
-          <p className="num mt-1.5 text-xl font-semibold text-[#051F20] dark:text-[#DAF1DE]">{result.total}</p>
-        </Card>
-        <Card className="border-l-[3px] border-l-[#235347] p-4 dark:border-l-[#8EB69B]">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Total Posted</p>
-          <div className="mt-1.5"><CurrencyDisplay amount={result.summary.postedAmount} tone="emerald" size="lg" /></div>
-          <p className="num mt-1 text-xs text-[#4A6B5D] dark:text-[#8EB69B]">
-            Prin: {formatINR(result.summary.principalAmount)} | Int: {formatINR(result.summary.interestAmount)}
-          </p>
-        </Card>
-        <Card className="border-l-[3px] border-l-rose-700 p-4">
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Voided entries</p>
-          <p className="num mt-1.5 text-xl font-semibold text-[#BE123C] dark:text-rose-400">{result.summary.voidedCount}</p>
-          <p className="text-xs text-[#4A6B5D] dark:text-[#8EB69B]">{hasFilters ? "Filtered ledger" : "All recorded payments"}</p>
-        </Card>
-      </div>
+      <section aria-label="Payments summary" className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="card-surface divide-y divide-border px-4 sm:contents sm:divide-y-0">
+          <div className="flex min-h-11 items-center justify-between gap-2 py-2.5 sm:flex-col sm:items-stretch sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-[#051F20] sm:bg-card sm:p-4 sm:shadow-sm dark:sm:border-l-[#DAF1DE]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Matching entries</p>
+            <p className="num shrink-0 text-xl font-semibold text-[#051F20] dark:text-[#DAF1DE] sm:mt-1.5">{result.total}</p>
+          </div>
+          <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-[#235347] sm:bg-card sm:p-4 sm:shadow-sm dark:sm:border-l-[#8EB69B]">
+            <div className="flex min-h-11 items-center justify-between gap-2 sm:min-h-0 sm:flex-col sm:items-stretch sm:justify-between">
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Total Posted</p>
+              <div className="shrink-0 sm:mt-1.5">
+                <CurrencyDisplay amount={result.summary.postedAmount} tone="emerald" size="xl" />
+              </div>
+            </div>
+            <p className="num mt-1 text-xs text-[#4A6B5D] dark:text-[#8EB69B]">
+              Prin: {formatINR(result.summary.principalAmount)} | Int: {formatINR(result.summary.interestAmount)}
+            </p>
+          </div>
+          <div className="flex min-h-11 items-center justify-between gap-2 py-2.5 sm:flex-col sm:items-stretch sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-rose-700 sm:bg-card sm:p-4 sm:shadow-sm">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Voided entries</p>
+            <p className="num shrink-0 text-xl font-semibold text-[#BE123C] dark:text-rose-400 sm:mt-1.5">{result.summary.voidedCount}</p>
+          </div>
+        </div>
+      </section>
 
       <Card className="mb-4 p-4">
         <form method="get" className="flex flex-col gap-3 lg:flex-row lg:flex-wrap lg:items-end">
