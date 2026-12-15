@@ -18,6 +18,14 @@ export interface CustomerListParams {
   pageSize?: number;
 }
 
+export interface ActiveLoanSummary {
+  id: string;
+  category: LoanCategory;
+  frequency: LoanFrequency;
+  nominalAmount: string;
+  balance: string;
+}
+
 export interface CustomerListRow {
   id: string;
   code: string;
@@ -31,6 +39,7 @@ export interface CustomerListRow {
   activeLoans: number;
   singleActiveLoanId: string | null;
   outstanding: string;
+  activeLoanSummaries: ActiveLoanSummary[];
 }
 
 export async function listCustomers(params: CustomerListParams) {
@@ -68,6 +77,7 @@ export async function listCustomers(params: CustomerListParams) {
           id: true,
           customerId: true,
           category: true,
+          frequency: true,
           status: true,
           totalRepayment: true,
           nominalAmount: true,
@@ -75,6 +85,7 @@ export async function listCustomers(params: CustomerListParams) {
             select: { dueDate: true, scheduledAmount: true },
           },
         },
+        orderBy: { createdAt: "asc" },
       })
     : [];
 
@@ -85,12 +96,19 @@ export async function listCustomers(params: CustomerListParams) {
     const activeLoans = customerLoans.filter((l) => l.status === "ACTIVE");
 
     let totalCustomerOutstanding = D(0);
+    const activeLoanSummaries: ActiveLoanSummary[] = [];
     for (const loan of activeLoans) {
       const b = breakdowns.get(loan.id) ?? { totalAmount: "0.00", principalAmount: "0.00", interestAmount: "0.00" };
       if (loan.category === "THAVANAI") {
-        totalCustomerOutstanding = totalCustomerOutstanding.plus(
-          D(outstandingFrom(loan.totalRepayment, b.totalAmount)),
-        );
+        const perLoanOutstanding = outstandingFrom(loan.totalRepayment, b.totalAmount);
+        totalCustomerOutstanding = totalCustomerOutstanding.plus(D(perLoanOutstanding));
+        activeLoanSummaries.push({
+          id: loan.id,
+          category: loan.category,
+          frequency: loan.frequency,
+          nominalAmount: money(loan.nominalAmount),
+          balance: perLoanOutstanding,
+        });
       } else {
         const principalRemaining = D(loan.nominalAmount).minus(D(b.principalAmount)).clamp(0, Infinity);
         const accrued = sumMoney(
@@ -98,6 +116,13 @@ export async function listCustomers(params: CustomerListParams) {
         );
         const pendingInterest = accrued.minus(D(b.interestAmount)).clamp(0, Infinity);
         totalCustomerOutstanding = totalCustomerOutstanding.plus(principalRemaining).plus(pendingInterest);
+        activeLoanSummaries.push({
+          id: loan.id,
+          category: loan.category,
+          frequency: loan.frequency,
+          nominalAmount: money(loan.nominalAmount),
+          balance: money(principalRemaining.plus(pendingInterest)),
+        });
       }
     }
 
@@ -114,6 +139,7 @@ export async function listCustomers(params: CustomerListParams) {
       activeLoans: activeLoans.length,
       singleActiveLoanId: activeLoans.length === 1 ? activeLoans[0].id : null,
       outstanding: money(totalCustomerOutstanding),
+      activeLoanSummaries,
     };
   });
 

@@ -7,12 +7,14 @@ import { getActiveLoanCategoryPermissions, isRunVatiFlexibleDaysEnabled, isTamil
 import { getIndiaTodayISO } from "@/lib/dates";
 import { normalizeWhatsAppNumber } from "@/lib/whatsapp";
 import { PageHeader } from "@/components/shared/page-header";
-import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { Button } from "@/components/ui/button";
 import { Input, SelectNative } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { CustomerCreateDialog } from "@/components/forms/customer-create-dialog";
+import { CollectLoanPicker } from "@/components/customers/collect-loan-picker";
+import { activeLoanLabel, formatCompactINR } from "@/lib/customer-card";
+import { LOAN_CATEGORY_LABELS } from "@/lib/constants";
 
 export const metadata: Metadata = { title: "Customers" };
 export const dynamic = "force-dynamic";
@@ -50,6 +52,11 @@ export default async function CustomersPage({
     isTamilHelperLabelsEnabled(),
   ]);
   const hasFilters = Boolean(sp.q || (sp.status && sp.status !== "active"));
+  const enabledModuleCount = [
+    permissions.enableThavanai,
+    permissions.enableMonthlyVatti,
+    permissions.enableWeeklyRunVati,
+  ].filter(Boolean).length;
 
   return (
     <div className="space-y-5">
@@ -135,7 +142,7 @@ export default async function CustomersPage({
                 </thead>
                 <tbody className="divide-y divide-border">
                   {result.items.map((customer) => {
-                    const hasBalance = Number(customer.outstanding) > 0;
+                    const singleSummary = customer.activeLoans === 1 ? customer.activeLoanSummaries[0] : null;
                     return (
                       <tr key={customer.id} className="transition-colors hover:bg-muted/25">
                         <td className="px-4 py-3">
@@ -155,11 +162,15 @@ export default async function CustomersPage({
                         </td>
                         <td className="num px-4 py-3 text-muted-foreground">{customer.mobile}</td>
                         <td className="px-4 py-3 text-right">
-                          <CurrencyDisplay
-                            amount={customer.outstanding}
-                            tone={hasBalance ? "indigo" : "default"}
-                            size="sm"
-                          />
+                          {singleSummary ? (
+                            <span className="num text-sm font-semibold">
+                              Bal {formatCompactINR(singleSummary.balance)}
+                            </span>
+                          ) : customer.activeLoans > 1 ? (
+                            <span className="text-sm text-muted-foreground">{customer.activeLoans} Active Loans</span>
+                          ) : (
+                            <span className="text-sm text-muted-foreground">-</span>
+                          )}
                         </td>
                         <td className="px-4 py-3 text-right">
                           <Button asChild variant="outline" size="sm">
@@ -177,14 +188,15 @@ export default async function CustomersPage({
           {/* Mobile Cards */}
           <div className="grid gap-3 md:hidden">
             {result.items.map((customer) => {
-              const hasBalance = Number(customer.outstanding) > 0;
               const waNumber = normalizeWhatsAppNumber(customer.mobile);
+              const summaries = customer.activeLoanSummaries;
+              const singleSummary = customer.activeLoans === 1 ? summaries[0] : null;
               return (
                 <div key={customer.id} className="card-surface p-4">
-                  <div className="flex items-center gap-3">
+                  <div className="flex items-start gap-3">
                     <span
                       aria-hidden="true"
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DAF1DE] text-base font-semibold text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#DAF1DE] text-sm font-semibold text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]"
                     >
                       {firstGrapheme(customer.fullName)}
                     </span>
@@ -209,39 +221,96 @@ export default async function CustomersPage({
                         {customer.mobile}
                       </a>
                     </div>
-                    <div className="shrink-0">
-                      <CurrencyDisplay
-                        amount={customer.outstanding}
-                        tone={hasBalance ? "indigo" : "default"}
-                        size="xl"
-                      />
+                    <div className="shrink-0 text-right">
+                      {singleSummary ? (
+                        <div className="flex flex-col items-end gap-0.5">
+                          <span className="text-xs text-muted-foreground">
+                            Loan {formatCompactINR(singleSummary.nominalAmount)}
+                          </span>
+                          <span className="num text-xl font-semibold">
+                            Bal {formatCompactINR(singleSummary.balance)}
+                          </span>
+                        </div>
+                      ) : customer.activeLoans > 1 ? (
+                        <span className="inline-flex rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                          {customer.activeLoans} Active Loans
+                        </span>
+                      ) : (
+                        <div className="flex flex-col items-end gap-1.5">
+                          <span className="inline-flex rounded-full bg-muted px-2.5 py-1 text-xs font-medium text-muted-foreground">
+                            No Active Loans
+                          </span>
+                          <Button asChild variant="outline" size="icon" className="h-11 w-11 shrink-0">
+                            <Link href={`/customers/${customer.id}`} aria-label={`View ${customer.fullName}`}>
+                              <Eye className="h-4 w-4" />
+                            </Link>
+                          </Button>
+                        </div>
+                      )}
                     </div>
                   </div>
 
-                  <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
-                    {customer.singleActiveLoanId ? (
-                      <Button asChild size="lg" className="flex-1">
-                        <Link href={`/loans/${customer.singleActiveLoanId}?pay=1`}>Collect</Link>
-                      </Button>
-                    ) : null}
-                    {waNumber ? (
-                      <Button asChild variant="outline" size="icon" className="h-11 w-11 shrink-0">
-                        <a
-                          href={`https://wa.me/${waNumber}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          aria-label={`WhatsApp ${customer.fullName}`}
+                  {customer.activeLoans > 1 ? (
+                    <div className="mt-3 space-y-2 border-t border-border/60 pt-3">
+                      {summaries.slice(0, 3).map((loan) => (
+                        <div
+                          key={loan.id}
+                          className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 text-xs"
                         >
-                          <MessageCircle className="h-4 w-4" />
-                        </a>
-                      </Button>
-                    ) : null}
-                    <Button asChild variant="outline" size="icon" className="h-11 w-11 shrink-0">
-                      <Link href={`/customers/${customer.id}`} aria-label={`View ${customer.fullName}`}>
-                        <Eye className="h-4 w-4" />
-                      </Link>
-                    </Button>
-                  </div>
+                          <span className="text-muted-foreground">{activeLoanLabel(loan.category, loan.frequency)}</span>
+                          <span className="num text-right font-medium">
+                            {formatCompactINR(loan.nominalAmount)}{" "}
+                            <span className="text-muted-foreground">→ Bal</span> {formatCompactINR(loan.balance)}
+                          </span>
+                        </div>
+                      ))}
+                      {summaries.length > 3 ? (
+                        <p className="text-xs text-muted-foreground">+{summaries.length - 3} more</p>
+                      ) : null}
+                    </div>
+                  ) : null}
+
+                  {customer.activeLoans > 0 ? (
+                    <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+                      {singleSummary && enabledModuleCount > 1 ? (
+                        <span className="rounded-full border border-border bg-muted/40 px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                          {LOAN_CATEGORY_LABELS[singleSummary.category] ?? singleSummary.category}
+                        </span>
+                      ) : null}
+                      <div className="ml-auto flex items-center gap-2">
+                        {singleSummary && customer.singleActiveLoanId ? (
+                          <Button asChild size="lg">
+                            <Link href={`/loans/${customer.singleActiveLoanId}?pay=1`}>Collect</Link>
+                          </Button>
+                        ) : (
+                          <CollectLoanPicker
+                            loans={summaries.map((loan) => ({
+                              id: loan.id,
+                              label: activeLoanLabel(loan.category, loan.frequency),
+                              balance: formatCompactINR(loan.balance),
+                            }))}
+                          />
+                        )}
+                        {waNumber ? (
+                          <Button asChild variant="outline" size="icon" className="h-11 w-11 shrink-0">
+                            <a
+                              href={`https://wa.me/${waNumber}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              aria-label={`WhatsApp ${customer.fullName}`}
+                            >
+                              <MessageCircle className="h-4 w-4" />
+                            </a>
+                          </Button>
+                        ) : null}
+                        <Button asChild variant="outline" size="icon" className="h-11 w-11 shrink-0">
+                          <Link href={`/customers/${customer.id}`} aria-label={`View ${customer.fullName}`}>
+                            <Eye className="h-4 w-4" />
+                          </Link>
+                        </Button>
+                      </div>
+                    </div>
+                  ) : null}
                 </div>
               );
             })}
