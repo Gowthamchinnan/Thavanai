@@ -5,13 +5,12 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, type Resolver } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
-import { ArrowLeft, CheckCircle2, ReceiptText, Wallet } from "lucide-react";
+import { ArrowLeft, CheckCircle2, ChevronDown, ReceiptText, Wallet } from "lucide-react";
 import { toast } from "sonner";
 import type Decimal from "decimal.js";
 import { Button } from "@/components/ui/button";
-import { Input, SelectNative } from "@/components/ui/input";
+import { Input } from "@/components/ui/input";
 import { FormField } from "@/components/forms/form-field";
-import { LoanCategoryBadge } from "@/components/shared/status-badge";
 import { RoyalInlineSpinner } from "@/components/shared/royal-loader";
 import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
 import { getTamilHelperLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
@@ -36,6 +35,23 @@ function normalizeMoneyString(value: string | null | undefined): string {
   const trimmed = value.trim();
   return /^\d{1,11}(\.\d{1,2})?$/.test(trimmed) ? trimmed : "0";
 }
+
+/** Fields tucked inside the Advanced Options group; they auto-open it on error. */
+const ADVANCED_FIELD_KEYS: (keyof PaymentInput)[] = ["paidAt", "notes"];
+
+const MODE_OPTIONS = ["CASH", "BANK_TRANSFER", "UPI", "OTHER"] as const;
+const MODE_CHIP_LABELS: Record<(typeof MODE_OPTIONS)[number], string> = {
+  CASH: "Cash",
+  BANK_TRANSFER: "Bank",
+  UPI: "UPI",
+  OTHER: "Other",
+};
+
+const PAYMENT_TYPE_CHIPS = [
+  { value: "INTEREST_ONLY", label: "Interest" },
+  { value: "PRINCIPAL_ONLY", label: "Principal" },
+  { value: "FULL_SETTLEMENT", label: "Full Settlement" },
+] as const;
 
 export function PaymentForm({
   loanId,
@@ -91,6 +107,7 @@ export function PaymentForm({
   const isRunVati = category === "WEEKLY_RUN_VATI";
   const submittingRef = React.useRef(false);
   const [formError, setFormError] = React.useState<string | null>(null);
+  const [advancedOpen, setAdvancedOpen] = React.useState(false);
 
   const form = useForm<PaymentInput>({
     resolver: zodResolver(paymentInputSchema) as Resolver<PaymentInput>,
@@ -112,6 +129,12 @@ export function PaymentForm({
 
   const amountStr = watch("amount") || "";
   const paymentType = watch("paymentType");
+  const mode = watch("mode");
+
+  const hasAdvancedError = ADVANCED_FIELD_KEYS.some((key) => Boolean(errors[key]));
+  React.useEffect(() => {
+    if (hasAdvancedError) setAdvancedOpen(true);
+  }, [hasAdvancedError]);
 
   const amount = safeMoney(amountStr);
   const balance = safeMoney(outstanding) ?? D(0);
@@ -347,6 +370,7 @@ export function PaymentForm({
   }
 
   const onInvalid = (fieldErrors: Record<string, { message?: string }>) => {
+    if (ADVANCED_FIELD_KEYS.some((key) => key in fieldErrors)) setAdvancedOpen(true);
     const firstKey = Object.keys(fieldErrors)[0];
     const message = fieldErrors[firstKey]?.message || "Please enter a valid payment amount.";
     setFormError(message);
@@ -373,7 +397,6 @@ export function PaymentForm({
             {nextDueSequence && nextDueDate ? ` · Due #${nextDueSequence} (${nextDueDate})` : ""}
           </p>
         </div>
-        <LoanCategoryBadge category={category} className="text-[10px]" />
       </div>
 
       {lastReceipt ? (
@@ -425,22 +448,22 @@ export function PaymentForm({
           {isVatti ? (
             <>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Principal Due</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Principal Due</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principalBalance} />
                 <p className="num text-sm font-semibold">{formatINR(principalOutstanding)}</p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Pending Interest</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Pending Interest</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interestBalance} />
                 <p className="num text-sm font-semibold text-amber-700 dark:text-amber-400">{formatINR(interestPending)}</p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Received</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Received</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
                 <p className="num text-sm font-semibold">{amount ? formatINR(amount) : "—"}</p>
               </div>
               <div className="rounded-lg bg-accent/70 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Balance After</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Balance After</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
                 <p className="num text-sm font-semibold text-primary">{after ? formatINR(after) : "—"}</p>
               </div>
@@ -448,17 +471,17 @@ export function PaymentForm({
           ) : (
             <>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Balance before</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Balance before</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
                 <p className="num text-sm font-semibold">{formatINR(outstanding)}</p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Payment</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Payment</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
                 <p className="num text-sm font-semibold">{amount ? formatINR(amount) : "—"}</p>
               </div>
               <div className="col-span-2 rounded-lg bg-accent/70 px-3 py-2 sm:col-span-1">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Balance after</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Balance after</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
                 <p className="num text-sm font-semibold text-primary">{after ? formatINR(after) : "—"}</p>
               </div>
@@ -467,7 +490,7 @@ export function PaymentForm({
         </div>
 
         {isRunVati && runVatiPerDayRate ? (
-          <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+          <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
             <span className="font-semibold">Per-day interest:</span>{" "}
             <span className="num">{interestRate}% / day</span> ·{" "}
             {frequency === "DAILY" ? "Daily (1 Day)" : frequency === "MONTHLY" ? "Monthly (30 Days)" : "Weekly (7 Days)"} ={" "}
@@ -481,48 +504,28 @@ export function PaymentForm({
           <div className="space-y-3">
             <div>
               <p className="mb-1.5 text-xs font-medium text-foreground">Payment type</p>
-              <div className="grid gap-1.5 sm:grid-cols-3">
-                <button
-                  type="button"
-                  onClick={fillInterestOnly}
-                  aria-pressed={paymentType === "INTEREST_ONLY"}
-                  className={`rounded-lg border px-2.5 py-2 text-left transition ${
-                    paymentType === "INTEREST_ONLY"
-                      ? "border-primary bg-primary/10"
-                      : "border-border hover:bg-muted"
-                  }`}
-                >
-                  <span className="block text-xs font-semibold text-foreground">Interest Payment (வட்டி)</span>
-                  <span className="block text-[10px] text-muted-foreground">Principal unchanged</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={fillPrincipalOnly}
-                  aria-pressed={paymentType === "PRINCIPAL_ONLY"}
-                  className={`rounded-lg border px-2.5 py-2 text-left transition ${
-                    paymentType === "PRINCIPAL_ONLY"
-                      ? "border-primary bg-primary/10"
-                      : "border-border hover:bg-muted"
-                  }`}
-                >
-                  <span className="block text-xs font-semibold text-foreground">Principal Reduction (அசல் கழிப்பு)</span>
-                  <span className="block text-[10px] text-muted-foreground">Lowers future interest</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={fillFullSettlement}
-                  aria-pressed={paymentType === "FULL_SETTLEMENT"}
-                  className={`rounded-lg border px-2.5 py-2 text-left transition ${
-                    paymentType === "FULL_SETTLEMENT"
-                      ? "border-primary bg-primary/10"
-                      : "border-border hover:bg-muted"
-                  }`}
-                >
-                  <span className="block text-xs font-semibold text-foreground">
-                    Full Settlement (முழு கணக்கு முடிப்பு)
-                  </span>
-                  <span className="block text-[10px] text-muted-foreground">Principal + accrued interest</span>
-                </button>
+              <div className="flex flex-wrap gap-1.5">
+                {PAYMENT_TYPE_CHIPS.map((chip) => (
+                  <button
+                    key={chip.value}
+                    type="button"
+                    onClick={
+                      chip.value === "INTEREST_ONLY"
+                        ? fillInterestOnly
+                        : chip.value === "PRINCIPAL_ONLY"
+                          ? fillPrincipalOnly
+                          : fillFullSettlement
+                    }
+                    aria-pressed={paymentType === chip.value}
+                    className={`min-h-11 rounded-lg border px-3 text-xs font-semibold transition ${
+                      paymentType === chip.value
+                        ? "border-primary bg-primary/10 text-foreground"
+                        : "border-border text-muted-foreground hover:bg-muted"
+                    }`}
+                  >
+                    {chip.label}
+                  </button>
+                ))}
               </div>
             </div>
 
@@ -547,14 +550,14 @@ export function PaymentForm({
 
             <div className="grid gap-2 sm:grid-cols-2">
               <div className="rounded-lg bg-muted/50 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Interest portion</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Interest portion</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interest} />
                 <p className="num text-sm font-semibold text-amber-700 dark:text-amber-400">
                   {formatINR(allocation.interest)}
                 </p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wide text-muted-foreground">Principal portion</p>
+                <p className="text-xs uppercase tracking-wide text-muted-foreground">Principal portion</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principal} />
                 <p className="num text-sm font-semibold">{formatINR(allocation.principal)}</p>
               </div>
@@ -576,7 +579,7 @@ export function PaymentForm({
             ) : null}
 
             {paymentType === "INTEREST_ONLY" ? (
-              <p className="text-[11px] text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 The full amount is applied to interest periods (oldest first, including upcoming periods). Remaining
                 principal will not change.
               </p>
@@ -691,23 +694,46 @@ export function PaymentForm({
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
-          <FormField label="Payment mode" htmlFor="mode" error={errors.mode?.message}>
-            <SelectNative id="mode" {...register("mode")}>
-              <option value="CASH">Cash</option>
-              <option value="BANK_TRANSFER">Bank transfer (offline)</option>
-              <option value="UPI">UPI (offline)</option>
-              <option value="OTHER">Other</option>
-            </SelectNative>
-          </FormField>
-          <FormField label="Payment date & time" htmlFor="paidAt" error={errors.paidAt?.message} required>
-            <Input id="paidAt" type="datetime-local" {...register("paidAt")} />
-          </FormField>
-        </div>
-
-        <FormField label="Notes (optional)" htmlFor="notes" error={errors.notes?.message}>
-          <Input id="notes" placeholder="Optional note for receipt" {...register("notes")} />
+        <FormField label="Payment mode" htmlFor="mode" error={errors.mode?.message}>
+          <input type="hidden" id="mode" {...register("mode")} />
+          <div className="flex flex-wrap gap-1.5">
+            {MODE_OPTIONS.map((value) => (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={mode === value}
+                onClick={() => setValue("mode", value, { shouldValidate: true })}
+                className={`min-h-11 rounded-lg border px-3 text-xs font-medium transition ${
+                  mode === value
+                    ? "border-primary bg-primary/10 text-foreground"
+                    : "border-border text-muted-foreground hover:bg-muted"
+                }`}
+              >
+                {MODE_CHIP_LABELS[value]}
+              </button>
+            ))}
+          </div>
         </FormField>
+
+        <details
+          open={advancedOpen}
+          onToggle={(event) => setAdvancedOpen((event.currentTarget as HTMLDetailsElement).open)}
+          className="card-surface px-4"
+        >
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+            Advanced Options
+            <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
+          </summary>
+          <div className="space-y-3 border-t border-border pb-4 pt-3">
+            <FormField label="Payment date & time" htmlFor="paidAt" error={errors.paidAt?.message} required>
+              <Input id="paidAt" type="datetime-local" {...register("paidAt")} />
+            </FormField>
+
+            <FormField label="Notes (optional)" htmlFor="notes" error={errors.notes?.message}>
+              <Input id="notes" placeholder="Optional note for receipt" {...register("notes")} />
+            </FormField>
+          </div>
+        </details>
 
         <div className="sticky bottom-0 -mx-1 flex flex-col-reverse gap-2 border-t border-border/60 bg-card/95 px-1 pt-3 backdrop-blur-sm sm:flex-row sm:items-center sm:justify-between">
           {onCancel ? (
