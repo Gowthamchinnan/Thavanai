@@ -123,7 +123,7 @@ export function formatDateTimeIndia(date: Date): string {
 }
 
 export function formatDateTimeISOIndia(date: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
+  const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: INDIA_TZ,
     year: "numeric",
     month: "2-digit",
@@ -131,9 +131,11 @@ export function formatDateTimeISOIndia(date: Date): string {
     hour: "2-digit",
     minute: "2-digit",
     hourCycle: "h23",
-  })
-    .format(date)
-    .replace(", ", "T");
+  }).formatToParts(date);
+  const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
+  const rawHour = get("hour");
+  const hour = rawHour === "24" ? "00" : rawHour;
+  return `${get("year")}-${get("month")}-${get("day")}T${hour}:${get("minute")}`;
 }
 
 /** Parses a `datetime-local` string (YYYY-MM-DDTHH:mm) as Asia/Kolkata wall-clock time. */

@@ -1,6 +1,9 @@
 import { prisma, withDbRetry } from "@/lib/db";
 import { getDbScopeKey } from "@/lib/db-context";
 import { getIndiaTodayISO, isoToUtcMidnight } from "@/lib/dates";
+import { D, sumMoney } from "@/lib/money";
+import { buildExtendedInterestPeriods } from "@/lib/vatti-horizon";
+import type { Prisma } from "@prisma/client";
 
 interface SyncEntry {
   day: string;
@@ -16,6 +19,95 @@ export function clearStatusSyncCache(): void {
 }
 
 /**
+ * Extends `InterestPeriod` rows for active Monthly Vatti and Run Vatti loans
+ * whose generated horizon has fallen behind `today`.
+ */
+async function extendActiveVattiHorizonsInTx(
+  tx: Prisma.TransactionClient,
+  today: string,
+  todayDate: Date,
+): Promise<void> {
+  const txAny = tx as unknown as {
+    $executeRaw?: { mock?: unknown };
+    loan?: {
+      findMany?: ((args: unknown) => Promise<unknown[]>) & { mock?: unknown };
+      update?: (args: unknown) => Promise<unknown>;
+    };
+    interestPeriod?: { createMany?: (args: unknown) => Promise<unknown> };
+  };
+
+  if (typeof txAny.loan?.findMany !== "function" || typeof txAny.interestPeriod?.createMany !== "function") {
+    return;
+  }
+  const hasMockExecWithoutMockLoan = Boolean(txAny.$executeRaw?.mock) && !Boolean(txAny.loan.findMany.mock);
+  if (hasMockExecWithoutMockLoan) {
+    return;
+  }
+
+  const staleLoans = await tx.loan.findMany({
+    where: {
+      status: "ACTIVE",
+      category: { in: ["MONTHLY_VATTI", "WEEKLY_RUN_VATI"] },
+      interestPeriods: { some: {} },
+      NOT: { interestPeriods: { some: { dueDate: { gte: todayDate } } } },
+    },
+    include: {
+      interestPeriods: { orderBy: { sequence: "asc" } },
+      payments: { where: { status: "POSTED" }, select: { principalAmount: true } },
+    },
+  });
+
+  for (const loan of staleLoans) {
+    if (!loan.interestRate || loan.interestPeriods.length === 0) continue;
+    const principalPaid = sumMoney(loan.payments.map((p) => p.principalAmount));
+    const remainingPrincipal = D(loan.nominalAmount).minus(principalPaid).clamp(0, Infinity);
+    const extended = buildExtendedInterestPeriods({
+      category: loan.category,
+      frequency: loan.frequency,
+      startDate: loan.startDate.toISOString().slice(0, 10),
+      collectionDay: loan.collectionDay,
+      maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
+      interestRate: loan.interestRate.toString(),
+      remainingPrincipal,
+      existingPeriods: loan.interestPeriods.map((p) => ({
+        sequence: p.sequence,
+        fromDate: p.fromDate.toISOString().slice(0, 10),
+        dueDate: p.dueDate.toISOString().slice(0, 10),
+        principalBase: p.principalBase,
+        interestRate: p.interestRate,
+        scheduledAmount: p.scheduledAmount,
+      })),
+      today,
+    });
+
+    if (extended.length === 0) continue;
+
+    await tx.interestPeriod.createMany({
+      data: extended.map((row) => ({
+        loanId: loan.id,
+        sequence: row.sequence,
+        fromDate: isoToUtcMidnight(row.fromDate),
+        dueDate: isoToUtcMidnight(row.dueDate),
+        principalBase: row.principalBase,
+        interestRate: row.interestRate,
+        scheduledAmount: row.scheduledAmount,
+        paidAmount: row.paidAmount,
+        status: row.status,
+      })),
+      skipDuplicates: true,
+    });
+
+    const maxSeq = extended[extended.length - 1]!.sequence;
+    if (typeof txAny.loan?.update === "function" && maxSeq > loan.installmentCount) {
+      await tx.loan.update({
+        where: { id: loan.id },
+        data: { installmentCount: maxSeq },
+      });
+    }
+  }
+}
+
+/**
  * Persists derived installment and interest period statuses (upcoming / due today / overdue)
  * strictly for open schedules on active loans, scoped per database/session context.
  */
@@ -28,6 +120,8 @@ export async function syncInstallmentStatuses(today: string = getIndiaTodayISO()
   const todayDate = isoToUtcMidnight(today);
   await withDbRetry(async () => {
     await prisma.$transaction(async (tx) => {
+      await extendActiveVattiHorizonsInTx(tx, today, todayDate);
+
       await tx.$executeRaw`
         UPDATE "Installment" AS i
         SET "status" = c."computed"

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import {
   CalendarDays,
   CalendarClock,
@@ -8,11 +9,12 @@ import {
   Wallet,
 } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
-import { listCollections, type CollectionScope } from "@/lib/services/collections";
+import { getUnifiedCollectQueueData, listCollections, type CollectionScope } from "@/lib/services/collections";
 import { getActiveLoanCategoryPermissions } from "@/lib/services/feature-guard";
 import { formatINR } from "@/lib/money";
 import { formatDateISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
+import { CollectQueueClient } from "@/components/collections/collect-queue-client";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, SelectNative } from "@/components/ui/input";
@@ -53,6 +55,43 @@ export async function CollectionsView({
   searchParams: { q?: string; category?: string; frequency?: string; from?: string; to?: string; page?: string };
 }) {
   await requireAdmin();
+  const meta = META[scope];
+
+  if (scope === "today" || scope === "overdue") {
+    const [queueData, headerStore] = await Promise.all([
+      getUnifiedCollectQueueData(),
+      headers(),
+    ]);
+    const forwardedProto = headerStore.get("x-forwarded-proto");
+    const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host") ?? "";
+    const proto = forwardedProto ?? (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
+    const fallbackAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()?.replace(/\/$/, "") ?? "";
+    const originHint = host ? `${proto}://${host}` : fallbackAppUrl;
+
+    return (
+      <div>
+        <PageHeader
+          title={meta.title}
+          description={meta.description}
+          actions={
+            <Button asChild size="sm">
+              <Link href="/loans/new">
+                <Wallet className="h-4 w-4" /> New loan
+              </Link>
+            </Button>
+          }
+        />
+
+        <CollectQueueClient
+          data={queueData}
+          initialTab={scope}
+          initialQuery={searchParams.q ?? ""}
+          originHint={originHint}
+        />
+      </div>
+    );
+  }
+
   const [result, permissions] = await Promise.all([
     listCollections({
       scope,
@@ -60,12 +99,11 @@ export async function CollectionsView({
       category: searchParams.category ?? "ALL",
       frequency: searchParams.frequency ?? "ALL",
       from: searchParams.from,
-    to: searchParams.to,
+      to: searchParams.to,
       page: Number(searchParams.page ?? 1) || 1,
     }),
     getActiveLoanCategoryPermissions(),
   ]);
-  const meta = META[scope];
   const hasFilters = Boolean(
     searchParams.q ||
       (searchParams.category && searchParams.category !== "ALL") ||

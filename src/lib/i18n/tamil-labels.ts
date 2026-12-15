@@ -22,6 +22,14 @@ export const TAMIL_HELPER_LABELS = {
   loans: "கடன்கள்",
   principalBalance: "அசல் பாக்கி",
   interestBalance: "வட்டி பாக்கி",
+  collect: "வசூல் செய்",
+  allActive: "அனைத்தும்",
+  cash: "ரொக்கம்",
+  upi: "யுபிஐ",
+  confirmCollect: "உறுதி செய்",
+  sendReminder: "நினைவூட்டல் அனுப்பு",
+  shareReceipt: "ரசீது அனுப்பு",
+  undoPayment: "ரத்து செய்",
 } as const;
 
 export type TamilHelperKey = keyof typeof TAMIL_HELPER_LABELS;

@@ -71,7 +71,7 @@ export async function generateReport(
   // Helper to build sheets:
   // 1. Overall Summary Sheet
   async function buildOverallSummarySheet(): Promise<SheetSpec> {
-    const [loans, payments, customersCount] = await Promise.all([
+    const [loans, payments, customersCount, writtenOffArchives] = await Promise.all([
       prisma.loan.findMany({
         include: {
           installments: true,
@@ -81,6 +81,9 @@ export async function generateReport(
       }),
       prisma.payment.aggregate({ where: { status: "POSTED" }, _sum: { amount: true, principalAmount: true, interestAmount: true } }),
       prisma.customer.count({ where: { archivedAt: null } }),
+      typeof prisma.writtenOffLoanArchive?.findMany === "function"
+        ? prisma.writtenOffLoanArchive.findMany({ select: { totalCollected: true } })
+        : Promise.resolve([]),
     ]);
 
     const activeLoans = loans.filter((l) => l.status === "ACTIVE");
@@ -176,7 +179,7 @@ export async function generateReport(
         thavanai: "—",
         monthlyVatti: "—",
         runVati: "—",
-        total: money(payments._sum.amount ?? 0),
+        total: money(D(payments._sum.amount ?? 0).plus(sumMoney(writtenOffArchives.map((a) => a.totalCollected)))),
       },
     ];
 
@@ -698,7 +701,7 @@ export async function generateReport(
         activeLoans: active.length,
         outstanding: money(totalOut),
         status: c.archivedAt ? "Archived" : "Active",
-        createdAt: formatDateISO(c.createdAt.toISOString().slice(0, 10)),
+        createdAt: formatDateISO(getIndiaTodayISO(c.createdAt)),
       };
     });
 

@@ -52,7 +52,7 @@ const ICONS = {
 const GROUPS = [
   { label: "Overview", hrefs: ["/dashboard"] },
   { label: "Portfolio", hrefs: ["/customers", "/loans", "/fund-partners"] },
-  { label: "Collections", hrefs: ["/collections/today", "/collections/overdue", "/collections/upcoming", "/payments"] },
+  { label: "Collections", hrefs: ["/collections", "/collections/today", "/collections/overdue", "/collections/upcoming", "/payments"] },
   { label: "Insights", hrefs: ["/reports", "/settings"] },
 ];
 
@@ -451,9 +451,12 @@ export function AppNav({
             { href: "/dashboard", label: "Home", icon: LayoutDashboard },
             { href: "/customers", label: "Customers", icon: Users },
             { href: "/loans", label: "Loans", icon: Wallet },
-            { href: "/collections/today", label: "Due", icon: CalendarClock },
+            { href: "/collections", label: "Collect", icon: CalendarClock },
           ].map((item) => {
-            const active = isActive(pathname, item.href);
+            const active =
+              item.href === "/collections"
+                ? pathname === "/collections" || pathname.startsWith("/collections/")
+                : isActive(pathname, item.href);
             const Icon = item.icon;
             return (
               <Link

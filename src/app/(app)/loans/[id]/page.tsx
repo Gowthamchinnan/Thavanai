@@ -13,6 +13,8 @@ import {
 import { requireAdmin } from "@/lib/auth-guard";
 import { getLoanDetail } from "@/lib/services/loans";
 import { getSettings } from "@/lib/services/settings";
+import { getCustomerTrackingStatus } from "@/lib/services/tracking";
+import { headers } from "next/headers";
 import { D, formatINR, money, percent } from "@/lib/money";
 import { formatDateISO, formatDateTimeIndia, indiaDateTimeInputNow } from "@/lib/dates";
 import {
@@ -52,7 +54,21 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const detail = await getLoanDetail(id);
   if (!detail) notFound();
-  const [settings, tamilHelperLabels] = await Promise.all([getSettings(), isTamilHelperLabelsEnabled()]);
+  const [settings, tamilHelperLabels, trackingState, headerStore] = await Promise.all([
+    getSettings(),
+    isTamilHelperLabelsEnabled(),
+    getCustomerTrackingStatus(detail.customer.id),
+    headers(),
+  ]);
+  const forwardedProto = headerStore.get("x-forwarded-proto");
+  const host = headerStore.get("x-forwarded-host") ?? headerStore.get("host") ?? "";
+  const proto = forwardedProto ?? (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
+  const fallbackAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()?.replace(/\/$/, "") ?? "";
+  const originHint = host ? `${proto}://${host}` : fallbackAppUrl;
+  const trackingUrl =
+    trackingState.status === "ACTIVE" && trackingState.trackingPath
+      ? `${originHint}${trackingState.trackingPath}`
+      : null;
   const { loan, customer, stats, installments, interestPeriods, payments } = detail;
 
   const isThavanai = loan.category === "THAVANAI";
@@ -197,6 +213,9 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 loanId={loan.id}
                 loanReference={loan.reference}
                 customerName={customer.fullName}
+                customerMobile={customer.mobile}
+                businessName={settings.businessName}
+                trackingUrl={trackingUrl}
                 category={loan.category}
                 frequency={loan.frequency}
                 outstanding={stats.outstanding}

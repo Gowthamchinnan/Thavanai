@@ -13,9 +13,11 @@ import { sanitizeText } from "@/lib/security";
 import { isDatabaseUnavailableError, logServerError } from "@/lib/errors";
 import { resolveEffectiveDbContext } from "@/lib/effective-db-context";
 import {
+  ConcurrentModificationError,
   PRIMARY_VIRTUAL_CLIENT_ID,
   readTenantScopedValue,
-  writeTenantScopedValue,
+  readTenantScopedValueFresh,
+  writeTenantScopedValueCas,
 } from "@/lib/platform-control";
 import { assertFundPartnersEnabled } from "@/lib/services/feature-guard";
 import {
@@ -154,27 +156,51 @@ function createDemoSeedState(): FundPartnersStoreState {
   };
 }
 
-async function readStore(scopeKey: string, isDemo: boolean): Promise<FundPartnersStoreState> {
-  const existing = await readTenantScopedValue<FundPartnersStoreState>(
-    STORE_NAMESPACE,
-    scopeKey,
-    EMPTY_FUND_PARTNERS_STATE,
-  );
+async function readStore(
+  scopeKey: string,
+  isDemo: boolean,
+  options?: { fresh?: boolean },
+): Promise<FundPartnersStoreState> {
+  const existing = options?.fresh
+    ? await readTenantScopedValueFresh<FundPartnersStoreState>(STORE_NAMESPACE, scopeKey, EMPTY_FUND_PARTNERS_STATE)
+    : await readTenantScopedValue<FundPartnersStoreState>(STORE_NAMESPACE, scopeKey, EMPTY_FUND_PARTNERS_STATE);
   if (!existing.initialized && isDemo) {
     const seeded = createDemoSeedState();
-    await writeTenantScopedValue(STORE_NAMESPACE, scopeKey, seeded);
-    return seeded;
+    try {
+      return await writeTenantScopedValueCas(STORE_NAMESPACE, scopeKey, 0, seeded);
+    } catch (err) {
+      if (err instanceof ConcurrentModificationError) {
+        const latest = await readTenantScopedValueFresh<FundPartnersStoreState>(
+          STORE_NAMESPACE,
+          scopeKey,
+          EMPTY_FUND_PARTNERS_STATE,
+        );
+        return {
+          initialized: latest.initialized ?? false,
+          partners: Array.isArray(latest.partners) ? latest.partners : [],
+          transactions: Array.isArray(latest.transactions) ? latest.transactions : [],
+          updatedAt: latest.updatedAt ?? null,
+          version: typeof latest.version === "number" ? latest.version : 0,
+        };
+      }
+      throw err;
+    }
   }
   return {
     initialized: existing.initialized ?? false,
     partners: Array.isArray(existing.partners) ? existing.partners : [],
     transactions: Array.isArray(existing.transactions) ? existing.transactions : [],
     updatedAt: existing.updatedAt ?? null,
+    version: typeof existing.version === "number" ? existing.version : 0,
   };
 }
 
-async function saveStore(scopeKey: string, state: FundPartnersStoreState): Promise<void> {
-  await writeTenantScopedValue(STORE_NAMESPACE, scopeKey, {
+async function saveStore(
+  scopeKey: string,
+  state: FundPartnersStoreState,
+  expectedVersion: number,
+): Promise<FundPartnersStoreState> {
+  return writeTenantScopedValueCas(STORE_NAMESPACE, scopeKey, expectedVersion, {
     ...state,
     initialized: true,
     updatedAt: new Date().toISOString(),
@@ -215,7 +241,7 @@ async function fetchTenantPortfolioMetrics(selectedMonth?: string | null): Promi
   const { selectedMonth: monthKey, monthStart, monthEnd } = resolveMonthWindowIndia(selectedMonth);
 
   try {
-    const [loans, payments] = await Promise.all([
+    const [loans, payments, writtenOffLoans] = await Promise.all([
       prisma.loan.findMany({
         where: { status: { in: ["ACTIVE", "COMPLETED"] } },
         select: {
@@ -241,6 +267,21 @@ async function fetchTenantPortfolioMetrics(selectedMonth?: string | null): Promi
           paidAt: true,
         },
       }),
+      typeof prisma.writtenOffLoanArchive?.findMany === "function"
+        ? prisma.writtenOffLoanArchive.findMany({
+            select: {
+              category: true,
+              nominalAmount: true,
+              netDisbursed: true,
+              totalCollected: true,
+              principalPaid: true,
+              interestPaid: true,
+              remainingAtWriteOff: true,
+              writtenOffAt: true,
+              paymentsArchive: true,
+            },
+          })
+        : Promise.resolve([]),
     ]);
 
     const metrics = computePortfolioFinanceFromRecords({
@@ -248,6 +289,7 @@ async function fetchTenantPortfolioMetrics(selectedMonth?: string | null): Promi
       payments,
       monthStart,
       monthEnd,
+      writtenOffLoans,
     });
 
     return {
@@ -339,7 +381,7 @@ export async function createFundPartner(
 ): Promise<{ partner: FundPartnerRecord; openingTransaction: FundCapitalTransaction | null }> {
   await assertFundPartnersEnabled();
   const { scopeKey, isDemo } = await getCurrentTenantScope();
-  const store = await readStore(scopeKey, isDemo);
+  const store = await readStore(scopeKey, isDemo, { fresh: true });
 
   const cleanName = sanitizeText(input.name).slice(0, 80);
   if (cleanName.length < 2) {
@@ -384,11 +426,15 @@ export async function createFundPartner(
     };
   }
 
-  await saveStore(scopeKey, {
-    ...store,
-    partners: [partner, ...store.partners],
-    transactions: openingTransaction ? [openingTransaction, ...store.transactions] : store.transactions,
-  });
+  await saveStore(
+    scopeKey,
+    {
+      ...store,
+      partners: [partner, ...store.partners],
+      transactions: openingTransaction ? [openingTransaction, ...store.transactions] : store.transactions,
+    },
+    store.version ?? 0,
+  );
 
   return { partner, openingTransaction };
 }
@@ -399,7 +445,7 @@ export async function setFundPartnerStatus(
 ): Promise<FundPartnerRecord> {
   await assertFundPartnersEnabled();
   const { scopeKey, isDemo } = await getCurrentTenantScope();
-  const store = await readStore(scopeKey, isDemo);
+  const store = await readStore(scopeKey, isDemo, { fresh: true });
 
   const target = store.partners.find((p) => p.id === partnerId);
   if (!target) {
@@ -416,10 +462,14 @@ export async function setFundPartnerStatus(
     updatedAt: new Date().toISOString(),
   };
 
-  await saveStore(scopeKey, {
-    ...store,
-    partners: store.partners.map((p) => (p.id === partnerId ? updatedPartner : p)),
-  });
+  await saveStore(
+    scopeKey,
+    {
+      ...store,
+      partners: store.partners.map((p) => (p.id === partnerId ? updatedPartner : p)),
+    },
+    store.version ?? 0,
+  );
 
   return updatedPartner;
 }
@@ -437,7 +487,7 @@ export async function recordFundCapitalTransaction(
 ): Promise<FundCapitalTransaction> {
   await assertFundPartnersEnabled();
   const { scopeKey, isDemo } = await getCurrentTenantScope();
-  const store = await readStore(scopeKey, isDemo);
+  const store = await readStore(scopeKey, isDemo, { fresh: true });
 
   const partner = store.partners.find((p) => p.id === input.partnerId);
   if (!partner) {
@@ -475,10 +525,14 @@ export async function recordFundCapitalTransaction(
     createdBy: sanitizeText(actorEmail).slice(0, 120),
   };
 
-  await saveStore(scopeKey, {
-    ...store,
-    transactions: [tx, ...store.transactions],
-  });
+  await saveStore(
+    scopeKey,
+    {
+      ...store,
+      transactions: [tx, ...store.transactions],
+    },
+    store.version ?? 0,
+  );
 
   return tx;
 }
@@ -486,7 +540,7 @@ export async function recordFundCapitalTransaction(
 export async function deleteFundCapitalTransaction(transactionId: string): Promise<void> {
   await assertFundPartnersEnabled();
   const { scopeKey, isDemo } = await getCurrentTenantScope();
-  const store = await readStore(scopeKey, isDemo);
+  const store = await readStore(scopeKey, isDemo, { fresh: true });
 
   const target = store.transactions.find((t) => t.id === transactionId);
   if (!target) {
@@ -504,8 +558,12 @@ export async function deleteFundCapitalTransaction(transactionId: string): Promi
     }
   }
 
-  await saveStore(scopeKey, {
-    ...store,
-    transactions: remaining,
-  });
+  await saveStore(
+    scopeKey,
+    {
+      ...store,
+      transactions: remaining,
+    },
+    store.version ?? 0,
+  );
 }

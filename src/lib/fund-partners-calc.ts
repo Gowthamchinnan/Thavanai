@@ -35,6 +35,7 @@ export interface FundPartnersStoreState {
   partners: FundPartnerRecord[];
   transactions: FundCapitalTransaction[];
   updatedAt: string | null;
+  version?: number;
 }
 
 export interface PartnerComputedSummary {
@@ -92,11 +93,24 @@ export interface PortfolioPaymentRecord {
   paidAt: Date;
 }
 
+export interface PortfolioWrittenOffRecord {
+  category: string;
+  nominalAmount: string | number | { toString(): string };
+  netDisbursed: string | number | { toString(): string };
+  totalCollected: string | number | { toString(): string };
+  principalPaid: string | number | { toString(): string };
+  interestPaid: string | number | { toString(): string };
+  remainingAtWriteOff?: string | number | { toString(): string } | null;
+  writtenOffAt?: Date | string | null;
+  paymentsArchive?: unknown;
+}
+
 export const EMPTY_FUND_PARTNERS_STATE: FundPartnersStoreState = {
   initialized: false,
   partners: [],
   transactions: [],
   updatedAt: null,
+  version: 0,
 };
 
 /**
@@ -182,6 +196,7 @@ export function computePortfolioFinanceFromRecords(params: {
   payments: PortfolioPaymentRecord[];
   monthStart: Date;
   monthEnd: Date;
+  writtenOffLoans?: PortfolioWrittenOffRecord[];
 }): {
   deployedInMarket: string;
   totalCollectedInterestProfit: string;
@@ -227,6 +242,63 @@ export function computePortfolioFinanceFromRecords(params: {
     totalInterestProfit = totalInterestProfit.plus(profitPortion);
     if (p.paidAt >= params.monthStart && p.paidAt < params.monthEnd) {
       monthInterestProfit = monthInterestProfit.plus(profitPortion);
+    }
+  }
+
+  // Fold archived written-off loans into realized net profit / cash-in-hand so
+  // historical collected cash and unrecovered principal losses are never dropped.
+  for (const w of params.writtenOffLoans ?? []) {
+    const netDisbursed = D(w.netDisbursed);
+    const totalCollected = D(w.totalCollected);
+    const netWriteOffProfitOrLoss = totalCollected.minus(netDisbursed);
+    totalInterestProfit = totalInterestProfit.plus(netWriteOffProfitOrLoss);
+
+    const writtenOffDate = w.writtenOffAt ? new Date(w.writtenOffAt) : null;
+    const writtenOffInMonth =
+      writtenOffDate !== null &&
+      !Number.isNaN(writtenOffDate.getTime()) &&
+      writtenOffDate >= params.monthStart &&
+      writtenOffDate < params.monthEnd;
+
+    if (Array.isArray(w.paymentsArchive)) {
+      const deduction = D(w.nominalAmount).minus(netDisbursed).clamp(0, Infinity);
+      const nominal = D(w.nominalAmount);
+      let archivedProfitTotal = D(0);
+
+      for (const raw of w.paymentsArchive) {
+        if (!raw || typeof raw !== "object") continue;
+        const entry = raw as {
+          status?: unknown;
+          amount?: unknown;
+          interestAmount?: unknown;
+          paidAt?: unknown;
+        };
+        if (entry.status !== "POSTED") continue;
+
+        let profitPart = D(0);
+        if (w.category === "THAVANAI") {
+          const amt = D((entry.amount as string | number) ?? 0);
+          if (deduction.gt(0) && nominal.gt(0)) {
+            profitPart = amt.times(deduction).div(nominal);
+          }
+        } else {
+          profitPart = D((entry.interestAmount as string | number) ?? 0);
+        }
+        archivedProfitTotal = archivedProfitTotal.plus(profitPart);
+
+        if (typeof entry.paidAt === "string") {
+          const dt = new Date(entry.paidAt);
+          if (!Number.isNaN(dt.getTime()) && dt >= params.monthStart && dt < params.monthEnd) {
+            monthInterestProfit = monthInterestProfit.plus(profitPart);
+          }
+        }
+      }
+
+      if (writtenOffInMonth) {
+        monthInterestProfit = monthInterestProfit.plus(netWriteOffProfitOrLoss.minus(archivedProfitTotal));
+      }
+    } else if (writtenOffInMonth) {
+      monthInterestProfit = monthInterestProfit.plus(netWriteOffProfitOrLoss);
     }
   }
 

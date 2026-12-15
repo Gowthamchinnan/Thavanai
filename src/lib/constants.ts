@@ -138,6 +138,7 @@ export const NAV_ITEMS = [
   { href: "/customers", label: "Customers", icon: "Users" },
   { href: "/loans", label: "Loans", icon: "Wallet" },
   { href: "/fund-partners", label: "Fund & Partners", icon: "Landmark" },
+  { href: "/collections", label: "Collect", icon: "CalendarClock" },
   { href: "/collections/today", label: "Due today", icon: "CalendarClock" },
   { href: "/collections/overdue", label: "Overdue", icon: "TriangleAlert" },
   { href: "/collections/upcoming", label: "Upcoming", icon: "CalendarDays" },

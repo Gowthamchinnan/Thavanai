@@ -25,6 +25,94 @@ export function buildTrackingWhatsAppMessage(trackingUrl: string): string {
   return `Hello! You can check your loan repayment status and payment history using this link: ${trackingUrl}`;
 }
 
+export interface InstantReceiptWhatsAppInput {
+  businessName: string;
+  customerName: string;
+  loanReference: string;
+  receiptNumber: string;
+  amountPaid: string;
+  remainingBalance: string;
+  trackingUrl?: string | null;
+  tamil?: boolean;
+}
+
+export function buildInstantReceiptWhatsAppMessage(input: InstantReceiptWhatsAppInput): string {
+  if (input.tamil) {
+    const lines = [
+      `*${input.businessName}* — பணம் பெற்ற ரசீது`,
+      `வணக்கம் ${input.customerName},`,
+      `உங்கள் கடன் (${input.loanReference}) கணக்கில் *${input.amountPaid}* வசூல் செய்யப்பட்டது.`,
+      ``,
+      `ரசீது எண்: ${input.receiptNumber}`,
+      `செலுத்திய தொகை: ${input.amountPaid}`,
+      `மீதமுள்ள பாக்கி: ${input.remainingBalance}`,
+    ];
+    if (input.trackingUrl) {
+      lines.push(``, `உங்கள் கடன் விவரத்தை பார்க்க: ${input.trackingUrl}`);
+    }
+    lines.push(``, `நன்றி.`);
+    return lines.join("\n");
+  }
+
+  const lines = [
+    `*${input.businessName}* — Payment Receipt`,
+    `Dear ${input.customerName},`,
+    `We received your payment of *${input.amountPaid}* for account *${input.loanReference}*.`,
+    ``,
+    `Receipt: ${input.receiptNumber}`,
+    `Paid: ${input.amountPaid}`,
+    `Remaining balance: ${input.remainingBalance}`,
+  ];
+  if (input.trackingUrl) {
+    lines.push(``, `Track your loan status anytime: ${input.trackingUrl}`);
+  }
+  lines.push(``, `Thank you.`);
+  return lines.join("\n");
+}
+
+export interface DueReminderWhatsAppInput {
+  businessName: string;
+  customerName: string;
+  loanReference: string;
+  dueAmount: string;
+  dueDate: string;
+  overdueDays?: number;
+  trackingUrl?: string | null;
+  tamil?: boolean;
+}
+
+export function buildDueReminderWhatsAppMessage(input: DueReminderWhatsAppInput): string {
+  if (input.tamil) {
+    const lines = [
+      `*${input.businessName}* — தவணை நினைவூட்டல்`,
+      `வணக்கம் ${input.customerName},`,
+      input.overdueDays && input.overdueDays > 0
+        ? `உங்கள் கடன் (${input.loanReference}) கணக்கில் ${input.overdueDays} நாள் தாமதமாக *${input.dueAmount}* பாக்கி உள்ளது.`
+        : `உங்கள் கடன் (${input.loanReference}) கணக்கில் ${input.dueDate} அன்று செலுத்த வேண்டிய தொகை *${input.dueAmount}* ஆகும்.`,
+      `தயவுசெய்து விரைவில் செலுத்தவும்.`,
+    ];
+    if (input.trackingUrl) {
+      lines.push(``, `கணக்கு விவரம் பார்க்க: ${input.trackingUrl}`);
+    }
+    lines.push(``, `நன்றி.`);
+    return lines.join("\n");
+  }
+
+  const lines = [
+    `*${input.businessName}* — Payment Reminder`,
+    `Dear ${input.customerName},`,
+    input.overdueDays && input.overdueDays > 0
+      ? `Gentle reminder: *${input.dueAmount}* is overdue by ${input.overdueDays} day(s) for loan *${input.loanReference}*.`
+      : `Gentle reminder: *${input.dueAmount}* is due on ${input.dueDate} for loan *${input.loanReference}*.`,
+    `Please arrange the payment at your convenience.`,
+  ];
+  if (input.trackingUrl) {
+    lines.push(``, `View your loan status: ${input.trackingUrl}`);
+  }
+  lines.push(``, `Thank you.`);
+  return lines.join("\n");
+}
+
 export interface PaymentMessageInput {
   businessName: string;
   customerName: string;

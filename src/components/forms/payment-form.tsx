@@ -18,6 +18,7 @@ import { getTamilHelperLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-label
 import { D, formatINR, formatInstallmentPlaceholder, money } from "@/lib/money";
 import { paymentInputSchema, type PaymentInput } from "@/lib/validation";
 import { recordPaymentAction } from "@/app/actions/payments";
+import { showPostPaymentActionToast } from "@/components/collections/payment-action-toast";
 
 function safeMoney(value: string): Decimal | null {
   if (!/^\d{1,11}(\.\d{1,2})?$/.test(value.trim())) return null;
@@ -40,6 +41,9 @@ export function PaymentForm({
   loanId,
   loanReference,
   customerName,
+  customerMobile = "",
+  businessName = "GS Portal",
+  trackingUrl = null,
   category = "THAVANAI",
   frequency = "WEEKLY",
   outstanding,
@@ -61,6 +65,9 @@ export function PaymentForm({
   loanId: string;
   loanReference: string;
   customerName: string;
+  customerMobile?: string;
+  businessName?: string;
+  trackingUrl?: string | null;
   category?: string;
   frequency?: string;
   outstanding: string;
@@ -262,16 +269,21 @@ export function PaymentForm({
       if (isVatti) {
         if (allocation.principal.gt(pBalance)) {
           setError("principalAmount", {
-            message: `Principal payment cannot exceed remaining principal of ${formatINR(principalOutstanding)}.`,
+            message: `Principal balance is only ${formatINR(pBalance)}; cannot collect ${formatINR(allocation.principal)}.`,
           });
           return;
         }
         if (allocation.principal.eq(0) && allocation.interest.eq(0) && parsed.gt(balance)) {
-          setError("amount", { message: `Amount cannot exceed the remaining balance of ${formatINR(outstanding)}.` });
+          setError("amount", {
+            message: `Balance is only ${formatINR(outstanding)}; cannot collect ${formatINR(parsed)}.`,
+          });
           return;
         }
       } else if (parsed.gt(balance)) {
-        setError("amount", { message: `Amount cannot exceed the remaining balance of ${formatINR(outstanding)}.` });
+        const msg = `Balance is only ${formatINR(outstanding)}; cannot collect ${formatINR(parsed)}.`;
+        setError("amount", {
+          message: tamilHelperLabels ? `${msg} (பாக்கி ${formatINR(outstanding)} மட்டுமே)` : msg,
+        });
         return;
       }
       if (parsed.lte(0)) {
@@ -287,7 +299,23 @@ export function PaymentForm({
         if (result.fieldErrors?.amount) setError("amount", { message: result.fieldErrors.amount });
         return;
       }
-      toast.success(result.message);
+      if (customerMobile) {
+        showPostPaymentActionToast({
+          paymentId: result.paymentId,
+          receiptNumber: result.receiptNumber,
+          amountPaid: money(parsed),
+          remainingBalance: result.outstandingAfter,
+          customerName,
+          customerMobile,
+          loanReference,
+          businessName,
+          trackingUrl,
+          tamilHelperLabels,
+          onUndone: () => router.refresh(),
+        });
+      } else {
+        toast.success(result.message);
+      }
       setLastReceipt({
         paymentId: result.paymentId,
         receiptNumber: result.receiptNumber,

@@ -3,6 +3,7 @@ import {
   DemoUnavailableError,
   TenantUnavailableError,
   isDemoUnavailableError,
+  isRetryableTransactionConflictError,
   isTenantUnavailableError,
   isTransientDbError,
   logServerError,
@@ -84,7 +85,7 @@ if (!resolvedDatabaseUrl && !isBuildPhase) {
 
 export async function withDbRetry<T>(
   operation: () => Promise<T>,
-  options: { attempts?: number; baseDelayMs?: number; context?: string } = {},
+  options: { attempts?: number; baseDelayMs?: number; context?: string; retryOnConflict?: boolean } = {},
 ): Promise<T> {
   const attempts = Math.max(1, options.attempts ?? 4);
   const baseDelayMs = Math.max(1, options.baseDelayMs ?? 300);
@@ -96,7 +97,10 @@ export async function withDbRetry<T>(
       return await operation();
     } catch (error) {
       lastError = error;
-      if (attempt === attempts - 1 || !isTransientDbError(error)) throw error;
+      const shouldRetry =
+        isTransientDbError(error) ||
+        (Boolean(options.retryOnConflict) && isRetryableTransactionConflictError(error));
+      if (attempt === attempts - 1 || !shouldRetry) throw error;
       const delay = baseDelayMs * 2 ** attempt;
       console.warn(
         `[db] transient connection error during ${context}; retrying in ${delay}ms (attempt ${attempt + 2}/${attempts})`,

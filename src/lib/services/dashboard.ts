@@ -10,7 +10,7 @@ import {
   lastNDaysIndia,
 } from "@/lib/dates";
 import { syncInstallmentStatuses } from "@/lib/services/status-sync";
-import { computeLoanProfitBreakdown } from "@/lib/profit";
+import { computeLoanProfitBreakdown, writtenOffArchiveToProfitInput } from "@/lib/profit";
 
 export async function getDashboardData() {
   await syncInstallmentStatuses();
@@ -27,6 +27,7 @@ export async function getDashboardData() {
   const [
     activeLoans,
     completedLoans,
+    writtenOffArchives,
     lifetimePaymentsAgg,
     todayPaymentsAgg,
     weekPaymentsAgg,
@@ -72,6 +73,19 @@ export async function getDashboardData() {
         },
       },
     }),
+    typeof prisma.writtenOffLoanArchive?.findMany === "function"
+      ? prisma.writtenOffLoanArchive.findMany({
+          select: {
+            category: true,
+            nominalAmount: true,
+            netDisbursed: true,
+            totalCollected: true,
+            principalPaid: true,
+            interestPaid: true,
+            paymentsArchive: true,
+          },
+        })
+      : Promise.resolve([]),
     prisma.payment.aggregate({ where: { status: "POSTED" }, _sum: { amount: true } }),
     prisma.payment.aggregate({
       where: { status: "POSTED", paidAt: { gte: todayRange.start, lt: todayRange.end } },
@@ -194,12 +208,36 @@ export async function getDashboardData() {
     .plus(runVatiPrincipalPaid)
     .plus(runVatiInterestCollected);
 
-  // Trend map
+  // Trend map & written-off payment historical inclusion
   const trendMap = new Map<string, number>();
   for (const day of trendDays) trendMap.set(day, 0);
   for (const payment of trendPaymentsRaw) {
     const key = getIndiaTodayISO(payment.paidAt);
     if (trendMap.has(key)) trendMap.set(key, (trendMap.get(key) ?? 0) + Number(payment.amount.toString()));
+  }
+
+  let writtenOffTodayCollected = D(0);
+  let writtenOffWeekCollected = D(0);
+  let writtenOffMonthCollected = D(0);
+  const writtenOffTotalCollected = sumMoney(writtenOffArchives.map((a) => a.totalCollected));
+  for (const archive of writtenOffArchives) {
+    if (!Array.isArray(archive.paymentsArchive)) continue;
+    for (const raw of archive.paymentsArchive) {
+      if (!raw || typeof raw !== "object") continue;
+      const entry = raw as { status?: unknown; amount?: unknown; paidAt?: unknown };
+      if (entry.status !== "POSTED" || typeof entry.paidAt !== "string") continue;
+      const dt = new Date(entry.paidAt);
+      if (Number.isNaN(dt.getTime())) continue;
+      const amt = D((entry.amount as string | number) ?? 0);
+      if (amt.lte(0)) continue;
+      if (dt >= todayRange.start && dt < todayRange.end) writtenOffTodayCollected = writtenOffTodayCollected.plus(amt);
+      if (dt >= weekRange.start && dt < weekRange.end) writtenOffWeekCollected = writtenOffWeekCollected.plus(amt);
+      if (dt >= monthRange.start && dt < monthRange.end) writtenOffMonthCollected = writtenOffMonthCollected.plus(amt);
+      if (dt >= trendStart) {
+        const key = getIndiaTodayISO(dt);
+        if (trendMap.has(key)) trendMap.set(key, (trendMap.get(key) ?? 0) + Number(amt.toString()));
+      }
+    }
   }
 
   const statusCounts: Record<string, number> = {};
@@ -310,7 +348,13 @@ export async function getDashboardData() {
     overdueCount: runVatiOverduePeriods.length,
   };
 
-  const netProfit = computeLoanProfitBreakdown([...activeLoans, ...completedLoans]);
+  const netProfit = computeLoanProfitBreakdown([
+    ...activeLoans,
+    ...completedLoans,
+    ...writtenOffArchives.map(writtenOffArchiveToProfitInput),
+  ]);
+
+  const lifetimeCollectedTotal = D(lifetimePaymentsAgg._sum.amount ?? 0).plus(writtenOffTotalCollected);
 
   return {
     today,
@@ -319,13 +363,13 @@ export async function getDashboardData() {
       totalCustomers: totalUniqueCustomers,
       activeLoans: activeLoans.length,
       cashDisbursed: money(totalCashDisbursed),
-      amountCollected: money(lifetimePaymentsAgg._sum.amount ?? 0),
+      amountCollected: money(lifetimeCollectedTotal),
       activeCollected: money(totalActiveCollected),
       outstandingReceivables: money(totalOutstandingReceivables),
       overdueAmount: money(totalOverdueAmount),
-      todayCollection: money(todayPaymentsAgg._sum.amount ?? 0),
-      weekCollection: money(weekPaymentsAgg._sum.amount ?? 0),
-      monthCollection: money(monthPaymentsAgg._sum.amount ?? 0),
+      todayCollection: money(D(todayPaymentsAgg._sum.amount ?? 0).plus(writtenOffTodayCollected)),
+      weekCollection: money(D(weekPaymentsAgg._sum.amount ?? 0).plus(writtenOffWeekCollected)),
+      monthCollection: money(D(monthPaymentsAgg._sum.amount ?? 0).plus(writtenOffMonthCollected)),
     },
     thavanai: {
       totalLoans: thavanaiLoans.length,
@@ -373,7 +417,7 @@ export async function getDashboardData() {
       activeRepayment: toNumberForChart(totalOutstandingReceivables),
       activeDisbursed: toNumberForChart(totalCashDisbursed),
       activeCollected: toNumberForChart(totalActiveCollected),
-      lifetimeCollected: toNumberForChart(lifetimePaymentsAgg._sum.amount ?? 0),
+      lifetimeCollected: toNumberForChart(lifetimeCollectedTotal),
     },
   };
 }

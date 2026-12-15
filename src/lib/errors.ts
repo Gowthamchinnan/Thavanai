@@ -59,6 +59,9 @@ const TRANSIENT_DB_CODES = new Set([
   "57P02",
   "57P03",
 ]);
+const TRANSACTION_CONFLICT_CODES = new Set(["P2034", "40001", "40P01"]);
+const TRANSACTION_CONFLICT_MESSAGE =
+  /write conflict or a deadlock|could not serialize access|deadlock detected/i;
 const DB_UNAVAILABLE_CODES = new Set([...TRANSIENT_DB_CODES, "P2028"]);
 
 const TRANSIENT_DB_MESSAGE =
@@ -95,6 +98,14 @@ export function isTransientDbError(error: unknown): boolean {
       return true;
     }
     return TRANSIENT_DB_MESSAGE.test(candidate.message ?? "");
+  });
+}
+
+export function isRetryableTransactionConflictError(error: unknown): boolean {
+  return walkErrorChain(error, (candidate) => {
+    const code = typeof candidate.code === "string" ? candidate.code : undefined;
+    if (code && TRANSACTION_CONFLICT_CODES.has(code)) return true;
+    return TRANSACTION_CONFLICT_MESSAGE.test(candidate.message ?? "");
   });
 }
 

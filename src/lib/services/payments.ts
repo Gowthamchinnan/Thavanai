@@ -17,6 +17,7 @@ import {
   recalculateRunVatiPeriodForPrincipal,
   runVatiPeriodDays,
 } from "@/lib/run-vati-engine";
+import { buildExtendedInterestPeriods } from "@/lib/vatti-horizon";
 import { formatReceiptNumber, temporaryReference } from "@/lib/references";
 import {
   getIndiaTodayISO,
@@ -96,6 +97,53 @@ async function postPaymentInTx(
     SELECT "id", "status"::text AS "status", "category"::text AS "category" FROM "Loan" WHERE "id" = ${input.loanId} FOR UPDATE
   `;
   if (!locked[0]) throw new ServiceError("Loan not found.");
+
+  // Check idempotency inside the locked transaction so retries after serialization
+  // conflicts or concurrent duplicate submissions return the committed receipt cleanly.
+  const existingInTx = await tx.payment.findUnique({
+    where: { idempotencyKey },
+    select: { id: true, receiptNumber: true, loanId: true },
+  });
+  if (existingInTx) {
+    const existingLoan = await tx.loan.findUnique({
+      where: { id: existingInTx.loanId },
+      include: {
+        installments: { orderBy: { sequence: "asc" } },
+        interestPeriods: { orderBy: { sequence: "asc" } },
+      },
+    });
+    let outstandingAfter = "0.00";
+    if (existingLoan) {
+      const posted = await tx.payment.findMany({
+        where: { loanId: existingLoan.id, status: "POSTED" },
+        select: { amount: true, principalAmount: true, interestAmount: true },
+      });
+      if (existingLoan.category === "THAVANAI") {
+        outstandingAfter = outstandingFrom(existingLoan.totalRepayment, sumMoney(posted.map((p) => p.amount)));
+      } else {
+        const remPrin = D(existingLoan.nominalAmount)
+          .minus(sumMoney(posted.map((p) => p.principalAmount)))
+          .clamp(0, Infinity);
+        const accrued = sumMoney(
+          existingLoan.interestPeriods
+            .filter((p) => p.dueDate.toISOString().slice(0, 10) <= today)
+            .map((p) => p.scheduledAmount),
+        );
+        const pendInt = accrued.minus(sumMoney(posted.map((p) => p.interestAmount))).clamp(0, Infinity);
+        outstandingAfter = money(remPrin.plus(pendInt));
+      }
+    }
+    return {
+      ok: true as const,
+      paymentId: existingInTx.id,
+      receiptNumber: existingInTx.receiptNumber,
+      duplicate: true,
+      completed: (existingLoan?.status ?? locked[0].status) === "COMPLETED",
+      outstandingAfter,
+      loanReference: existingLoan?.reference ?? "",
+    };
+  }
+
   if (locked[0].status !== "ACTIVE") {
     throw new ServiceError("Payments can only be recorded against an active loan.");
   }
@@ -233,7 +281,52 @@ async function postPaymentInTx(
     select: { principalAmount: true, interestAmount: true },
   });
   const currentPrincipalPaid = sumMoney(postedPayments.map((p) => p.principalAmount));
-  const currentRemainingPrincipal = D(loan.nominalAmount).minus(currentPrincipalPaid);
+  const currentRemainingPrincipal = D(loan.nominalAmount).minus(currentPrincipalPaid).clamp(0, Infinity);
+
+  if (loan.interestRate && loan.interestPeriods.length > 0) {
+    const extendedRows = buildExtendedInterestPeriods({
+      category: loan.category,
+      frequency: loan.frequency,
+      startDate: loan.startDate.toISOString().slice(0, 10),
+      collectionDay: loan.collectionDay,
+      maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
+      interestRate: loan.interestRate.toString(),
+      remainingPrincipal: currentRemainingPrincipal,
+      existingPeriods: loan.interestPeriods.map((p) => ({
+        sequence: p.sequence,
+        fromDate: p.fromDate.toISOString().slice(0, 10),
+        dueDate: p.dueDate.toISOString().slice(0, 10),
+        principalBase: p.principalBase,
+        interestRate: p.interestRate,
+        scheduledAmount: p.scheduledAmount,
+      })),
+      today,
+    });
+    if (extendedRows.length > 0) {
+      await tx.interestPeriod.createMany({
+        data: extendedRows.map((row) => ({
+          loanId: loan.id,
+          sequence: row.sequence,
+          fromDate: isoToUtcMidnight(row.fromDate),
+          dueDate: isoToUtcMidnight(row.dueDate),
+          principalBase: row.principalBase,
+          interestRate: row.interestRate,
+          scheduledAmount: row.scheduledAmount,
+          paidAmount: row.paidAmount,
+          status: row.status,
+        })),
+      });
+      const maxSeq = extendedRows[extendedRows.length - 1]!.sequence;
+      if (maxSeq > loan.installmentCount) {
+        await tx.loan.update({ where: { id: loan.id }, data: { installmentCount: maxSeq } });
+        loan.installmentCount = maxSeq;
+      }
+      loan.interestPeriods = await tx.interestPeriod.findMany({
+        where: { loanId: loan.id },
+        orderBy: { sequence: "asc" },
+      });
+    }
+  }
 
   const openPeriods = loan.interestPeriods
     .filter((p) => D(p.paidAmount).lt(D(p.scheduledAmount)))
@@ -430,6 +523,16 @@ async function voidPaymentInTx(
   adminId: string,
   options: { skipAudit?: boolean; ipAddress?: string | null } = {},
 ) {
+  const preCheck = await tx.payment.findUnique({
+    where: { id: paymentId },
+    select: { id: true, loanId: true },
+  });
+  if (!preCheck) throw new ServiceError("Payment not found.");
+
+  // Lock Loan before Payment so lock acquisition order matches postPaymentInTx (Loan -> Payment).
+  await tx.$queryRaw<{ id: string }[]>`
+    SELECT "id" FROM "Loan" WHERE "id" = ${preCheck.loanId} FOR UPDATE
+  `;
   const locked = await tx.$queryRaw<{ id: string; status: string }[]>`
     SELECT "id", "status"::text AS "status" FROM "Payment" WHERE "id" = ${paymentId} FOR UPDATE
   `;
@@ -685,7 +788,7 @@ export async function recordPayment(
           (tx) => postPaymentInTx(tx, input, paidAt, amount, idempotencyKey, adminId, { ipAddress }),
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 15_000, timeout: 45_000 },
         ),
-      { context: "recordPayment" },
+      { context: "recordPayment", retryOnConflict: true, baseDelayMs: 80 },
     );
 
     return {
@@ -734,7 +837,7 @@ export async function voidPayment(
           },
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 15_000, timeout: 45_000 },
         ),
-      { context: "voidPayment" },
+      { context: "voidPayment", retryOnConflict: true, baseDelayMs: 80 },
     );
     return { ok: true };
   } catch (error) {
@@ -832,7 +935,7 @@ export async function correctPayment(
           },
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 15_000, timeout: 45_000 },
         ),
-      { context: "correctPayment" },
+      { context: "correctPayment", retryOnConflict: true, baseDelayMs: 80 },
     );
   } catch (error) {
     if (error instanceof ServiceError) return { ok: false, message: error.message };

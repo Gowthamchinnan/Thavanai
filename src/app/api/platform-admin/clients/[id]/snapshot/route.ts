@@ -4,6 +4,7 @@ import { checkApiRateLimit, clientIpFromHeaders } from "@/lib/rate-limit";
 import { exportSafeClientSnapshot, DEMO_VIRTUAL_CLIENT_ID } from "@/lib/services/platform-fleet";
 import { recordPlatformAdminActivity, PRIMARY_VIRTUAL_CLIENT_ID } from "@/lib/platform-control";
 import { logServerError } from "@/lib/errors";
+import { getIndiaTodayISO } from "@/lib/dates";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,7 +44,7 @@ export async function GET(request: Request, { params }: { params: Promise<{ id: 
       summary: `Exported safe read-only JSON snapshot (${snapshot.counts.customers} customers, ${snapshot.counts.totalLoans} loans)`,
     });
 
-    const filename = `${snapshot.client.slug}-snapshot-${new Date().toISOString().slice(0, 10)}.json`;
+    const filename = `${snapshot.client.slug}-snapshot-${getIndiaTodayISO()}.json`;
     return new NextResponse(JSON.stringify(snapshot, null, 2), {
       status: 200,
       headers: {

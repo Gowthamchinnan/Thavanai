@@ -16,7 +16,7 @@ import {
 import type { Customer } from "@prisma/client";
 import type { CustomerLoanSummary } from "@/lib/services/customers";
 import { formatINR, percent } from "@/lib/money";
-import { formatDateISO, formatDateTimeIndia } from "@/lib/dates";
+import { formatDateISO, formatDateTimeIndia, getIndiaTodayISO } from "@/lib/dates";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -537,7 +537,7 @@ export function CustomerDetailView({
 
       <div className="flex flex-wrap gap-2 text-xs text-muted-foreground">
         <Badge variant="outline">
-          <CalendarClock className="mr-1 h-3 w-3" /> Customer registered {formatDateISO(customer.createdAt.toISOString().slice(0, 10))}
+          <CalendarClock className="mr-1 h-3 w-3" /> Customer registered {formatDateISO(getIndiaTodayISO(customer.createdAt))}
         </Badge>
         <Badge variant="outline">All amounts in INR (₹)</Badge>
         <Badge variant="outline">Multi-loan accounts maintained separately</Badge>

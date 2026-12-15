@@ -26,7 +26,7 @@ import { buildSchedule } from "@/lib/schedule";
 import { calculateMonthlyInterest, buildMonthlyInterestSchedule } from "@/lib/vatti-engine";
 import { calculateWeeklyInterest, buildWeeklyInterestSchedule } from "@/lib/run-vati-engine";
 import { D, formatINR, money } from "@/lib/money";
-import { computeDefaultFirstDueDate, formatDateISO, isValidISODate, type Frequency } from "@/lib/dates";
+import { addDaysISO, computeDefaultFirstDueDate, formatDateISO, isValidISODate, type Frequency } from "@/lib/dates";
 import { createLoanAction } from "@/app/actions/loans";
 import {
   INTEREST_METHOD_EXPLANATIONS,
@@ -258,6 +258,47 @@ export function LoanForm({
   const perDayDailyInterest = runVatiPerDayRate ? calculatedWeeklyInterest : null;
   const perDayWeeklyTotal = perDayDailyInterest ? money(D(perDayDailyInterest).times(7)) : null;
   const perDayMonthlyTotal = perDayDailyInterest ? money(D(perDayDailyInterest).times(30)) : null;
+
+  const liveSummaryLine = React.useMemo(() => {
+    if (!net) return null;
+    const handoverLabel = `Handover ${formatINR(net, { decimals: !net.mod(1).eq(0) })}`;
+    const shortDate = (iso: string) => {
+      if (!isValidISODate(iso)) return "";
+      const full = formatDateISO(iso);
+      const startYear = (startDate || today).slice(0, 4);
+      return iso.slice(0, 4) === startYear ? full.slice(0, 6) : full;
+    };
+
+    if (category === "THAVANAI" && thavanaiSchedule?.ok && thavanaiSchedule.rows.length > 0 && installment) {
+      const lastDue = thavanaiSchedule.rows[thavanaiSchedule.rows.length - 1]!.dueDate;
+      const instLabel = formatINR(installment, { decimals: !installment.mod(1).eq(0) });
+      return `${handoverLabel} · ${thavanaiSchedule.installmentCount} × ${instLabel} · Ends ${shortDate(lastDue)}`;
+    }
+    if (category === "MONTHLY_VATTI" && calculatedMonthlyInterest) {
+      const mVal = D(calculatedMonthlyInterest);
+      const intLabel = formatINR(mVal, { decimals: !mVal.mod(1).eq(0) });
+      const firstRow = monthlyVattiSchedule?.rows[0]?.dueDate;
+      return `${handoverLabel} · ${intLabel} / mo${firstRow ? ` · First due ${shortDate(firstRow)}` : ""}`;
+    }
+    if (category === "WEEKLY_RUN_VATI" && runVatiSchedule?.ok && runVatiSchedule.rows.length > 0) {
+      const periodAmt = D(runVatiSchedule.rows[0]!.scheduledAmount);
+      const intLabel = formatINR(periodAmt, { decimals: !periodAmt.mod(1).eq(0) });
+      const unit = runVatiFrequency === "DAILY" ? "/ day" : runVatiFrequency === "MONTHLY" ? "/ mo" : "/ wk";
+      return `${handoverLabel} · ${intLabel} ${unit} · First due ${shortDate(runVatiSchedule.rows[0]!.dueDate)}`;
+    }
+    return handoverLabel;
+  }, [
+    net,
+    category,
+    thavanaiSchedule,
+    installment,
+    calculatedMonthlyInterest,
+    monthlyVattiSchedule,
+    runVatiSchedule,
+    runVatiFrequency,
+    startDate,
+    today,
+  ]);
 
   async function onSubmit(values: LoanInput) {
     if (submittingRef.current) return;
@@ -585,6 +626,35 @@ export function LoanForm({
                       },
                     })}
                   />
+                  <div className="mt-1.5 flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { label: "Today", value: today },
+                        { label: "Tomorrow", value: addDaysISO(today, 1) },
+                        { label: "Next Week", value: addDaysISO(today, 7) },
+                      ] as const
+                    ).map((chip) => {
+                      const active = firstDueDate === chip.value;
+                      return (
+                        <button
+                          key={chip.label}
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() => {
+                            firstDueSyncedRef.current = false;
+                            setValue("firstDueDate", chip.value, { shouldValidate: formState.isSubmitted });
+                          }}
+                          className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                            active
+                              ? "border-primary bg-primary/15 text-primary"
+                              : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                          }`}
+                        >
+                          {chip.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </FormField>
 
                 <FormField
@@ -1073,7 +1143,14 @@ export function LoanForm({
                 </div>
               )}
 
-              <div className="sticky bottom-0 -mx-1 mt-5 flex flex-col-reverse gap-2 border-t border-border/60 bg-card/95 px-1 pt-3 backdrop-blur-sm sm:flex-row">
+              {liveSummaryLine ? (
+                <div className="mt-4 rounded-lg border border-primary/25 bg-primary/5 px-3 py-2.5 text-xs font-semibold text-foreground">
+                  <span className="num">{liveSummaryLine}</span>
+                  <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.netDisbursed} />
+                </div>
+              ) : null}
+
+              <div className="sticky bottom-0 -mx-1 mt-4 flex flex-col-reverse gap-2 border-t border-border/60 bg-card/95 px-1 pt-3 backdrop-blur-sm sm:flex-row">
                 {isDialog && (
                   <Button
                     type="button"

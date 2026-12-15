@@ -319,7 +319,7 @@ async function ensureControlConfigTable(): Promise<void> {
   globalForPlatformControl.platformControlTableEnsured = true;
 }
 
-async function readControlValue<T>(key: string, fallback: T): Promise<T> {
+async function readControlValue<T>(key: string, fallback: T, options?: { bypassCache?: boolean }): Promise<T> {
   const mem = getMemoryStore();
   const cache = getCacheStore();
 
@@ -327,9 +327,11 @@ async function readControlValue<T>(key: string, fallback: T): Promise<T> {
     return (mem.get(key) as T | undefined) ?? fallback;
   }
 
-  const cached = cache.get(key);
-  if (cached && Date.now() - cached.cachedAt < STORE_TTL_MS) {
-    return cached.value as T;
+  if (!options?.bypassCache) {
+    const cached = cache.get(key);
+    if (cached && Date.now() - cached.cachedAt < STORE_TTL_MS) {
+      return cached.value as T;
+    }
   }
 
   try {
@@ -344,6 +346,13 @@ async function readControlValue<T>(key: string, fallback: T): Promise<T> {
     return val;
   } catch {
     return (mem.get(key) as T | undefined) ?? fallback;
+  }
+}
+
+export class ConcurrentModificationError extends Error {
+  constructor(message = "Another update was saved at the same time. Please refresh and try again.") {
+    super(message);
+    this.name = "ServiceError";
   }
 }
 
@@ -397,12 +406,88 @@ export async function readTenantScopedValue<T>(namespace: string, tenantScopeKey
   return readControlValue<T>(`${namespace}:${safeScope}`, fallback);
 }
 
+export async function readTenantScopedValueFresh<T>(namespace: string, tenantScopeKey: string, fallback: T): Promise<T> {
+  const safeScope = sanitizeText(tenantScopeKey).slice(0, 120);
+  if (!safeScope) return fallback;
+  return readControlValue<T>(`${namespace}:${safeScope}`, fallback, { bypassCache: true });
+}
+
 export async function writeTenantScopedValue<T>(namespace: string, tenantScopeKey: string, value: T): Promise<void> {
   const safeScope = sanitizeText(tenantScopeKey).slice(0, 120);
   if (!safeScope) {
     throw new Error("Missing tenant scope key.");
   }
   await writeControlValue<T>(`${namespace}:${safeScope}`, value);
+}
+
+/**
+ * Atomically writes a versioned JSON payload using compare-and-swap on `version`.
+ * Throws `ConcurrentModificationError` if another writer updated the key first.
+ */
+export async function writeTenantScopedValueCas<T extends { version?: number }>(
+  namespace: string,
+  tenantScopeKey: string,
+  expectedVersion: number,
+  value: T,
+): Promise<T & { version: number }> {
+  const safeScope = sanitizeText(tenantScopeKey).slice(0, 120);
+  if (!safeScope) {
+    throw new Error("Missing tenant scope key.");
+  }
+  const key = `${namespace}:${safeScope}`;
+  const nextValue: T & { version: number } = {
+    ...value,
+    version: expectedVersion + 1,
+  };
+  const mem = getMemoryStore();
+  const cache = getCacheStore();
+
+  if (!canUseControlDbPersistence()) {
+    const current = mem.get(key) as { version?: number } | undefined;
+    const currentVersion = typeof current?.version === "number" ? current.version : 0;
+    if (currentVersion !== expectedVersion) {
+      throw new ConcurrentModificationError();
+    }
+    mem.set(key, nextValue);
+    cache.set(key, { value: nextValue, cachedAt: Date.now() });
+    return nextValue;
+  }
+
+  await ensureControlConfigTable();
+  const control = getControlPrisma();
+  const jsonPayload = JSON.stringify(nextValue);
+  let affected = 0;
+
+  if (expectedVersion === 0) {
+    affected = await control.$executeRawUnsafe(
+      `INSERT INTO "_platform_control_config" ("key", "value_json", "updated_at")
+       VALUES ($1, $2::jsonb, now())
+       ON CONFLICT ("key") DO UPDATE
+       SET "value_json" = EXCLUDED."value_json", "updated_at" = now()
+       WHERE COALESCE(("value_json"->>'version')::int, 0) = $3`,
+      key,
+      jsonPayload,
+      expectedVersion,
+    );
+  } else {
+    affected = await control.$executeRawUnsafe(
+      `UPDATE "_platform_control_config"
+       SET "value_json" = $2::jsonb, "updated_at" = now()
+       WHERE "key" = $1 AND COALESCE(("value_json"->>'version')::int, 0) = $3`,
+      key,
+      jsonPayload,
+      expectedVersion,
+    );
+  }
+
+  if (Number(affected) === 0) {
+    cache.delete(key);
+    throw new ConcurrentModificationError();
+  }
+
+  mem.set(key, nextValue);
+  cache.set(key, { value: nextValue, cachedAt: Date.now() });
+  return nextValue;
 }
 
 // --- High-Level Control Readers & Writers ---

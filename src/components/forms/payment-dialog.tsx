@@ -18,6 +18,9 @@ export interface PaymentDialogProps {
   loanId: string;
   loanReference: string;
   customerName: string;
+  customerMobile?: string;
+  businessName?: string;
+  trackingUrl?: string | null;
   category: string;
   frequency?: string;
   outstanding: string;
