@@ -2,6 +2,7 @@ import { PrismaClient } from "@prisma/client";
 import {
   DemoUnavailableError,
   TenantUnavailableError,
+  isDemoSchemaMissingError,
   isDemoUnavailableError,
   isRetryableTransactionConflictError,
   isTenantUnavailableError,
@@ -159,7 +160,7 @@ import {
   registerPrismaClientSchema,
   runWithDbContext,
 } from "@/lib/db-context";
-import { getDemoPrisma, getCachedDemoPrisma, isDemoSessionActive, isValidDemoSessionId } from "@/lib/demo/demo-engine";
+import { getDemoPrisma, getCachedDemoPrisma, evictDemoPrisma, isDemoSessionActive, isValidDemoSessionId } from "@/lib/demo/demo-engine";
 import { getClientPrisma } from "@/lib/client-db-manager";
 
 const globalForPrisma = globalThis as unknown as { productionPrisma?: PrismaClient; prisma?: PrismaClient };
@@ -176,13 +177,18 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
   const context = getDbContext();
   if (context) {
     if (context.isDemo) {
-      if (!context.demoSessionId || !isValidDemoSessionId(context.demoSessionId)) {
+      const demoSessionId = context.demoSessionId;
+      if (!demoSessionId || !isValidDemoSessionId(demoSessionId)) {
         throw new DemoUnavailableError("Demo session context is invalid.");
       }
       try {
-        return await getDemoPrisma(context.demoSessionId);
+        return await getDemoPrisma(demoSessionId);
       } catch (err) {
         logServerError("db.resolveActivePrisma.demoContext", err);
+        if (isDemoSchemaMissingError(err)) {
+          await evictDemoPrisma(demoSessionId);
+          throw new DemoUnavailableError("Demo session has expired. Start a new demo.", err);
+        }
         throw new DemoUnavailableError("Demo database is unavailable.", err);
       }
     }
@@ -218,12 +224,17 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
           throw new DemoUnavailableError("Could not verify demo session status.", err);
         }
         if (!active) {
+          await evictDemoPrisma(sessionId);
           throw new DemoUnavailableError("Demo session has expired.");
         }
         try {
           return await getDemoPrisma(sessionId);
         } catch (err) {
           logServerError("db.resolveActivePrisma.demoSession", err);
+          if (isDemoSchemaMissingError(err)) {
+            await evictDemoPrisma(sessionId);
+            throw new DemoUnavailableError("Demo session has expired. Start a new demo.", err);
+          }
           throw new DemoUnavailableError("Demo database is unavailable.", err);
         }
       }

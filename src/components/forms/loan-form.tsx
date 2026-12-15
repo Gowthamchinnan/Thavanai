@@ -86,6 +86,7 @@ export function LoanForm({
   const [submitting, setSubmitting] = React.useState(false);
   const [formError, setFormError] = React.useState<string | null>(null);
   const [advancedOpen, setAdvancedOpen] = React.useState(false);
+  const [dayPreset, setDayPreset] = React.useState<"100-day" | "custom">("100-day");
   const submittingRef = React.useRef(false);
   const firstDueSyncedRef = React.useRef(true);
   const interestRateEditedRef = React.useRef(false);
@@ -178,6 +179,18 @@ export function LoanForm({
       });
     }
   }, [category, nominalAmount, setValue, formState.isSubmitted]);
+
+  // Thavanai 100-day standard preset: 100 daily / 14 weekly / 3 monthly installments.
+  // It only prefills values; every input stays editable and a manual edit switches to Custom.
+  React.useEffect(() => {
+    if (category !== "THAVANAI" || dayPreset !== "100-day") return;
+    const count = frequency === "DAILY" ? 100 : frequency === "MONTHLY" ? 3 : 14;
+    setValue("installmentCount", String(count), { shouldValidate: formState.isSubmitted });
+    const total = safeMoney(nominalAmount ?? "");
+    if (total && total.gt(0)) {
+      setValue("installmentAmount", money(total.dividedBy(count)), { shouldValidate: formState.isSubmitted });
+    }
+  }, [category, frequency, nominalAmount, dayPreset, setValue, formState.isSubmitted]);
 
   // Thavanai schedule preview
   const parsedCount = React.useMemo(() => {
@@ -414,7 +427,6 @@ export function LoanForm({
               onClick={() => {
                 setValue("category", "THAVANAI");
                 setValue("totalRepayment", nominalAmount ?? "");
-                if (!installmentAmount && nominalAmount) setValue("installmentAmount", money(D(nominalAmount).dividedBy(20)));
               }}
             >
               <div className="flex items-center gap-2 mb-1">
@@ -541,7 +553,7 @@ export function LoanForm({
                 />
               </FormField>
 
-              {category === "THAVANAI" ? (
+              {category === "THAVANAI" || category === "MONTHLY_VATTI" ? (
                 <FormField
                   label="Upfront deduction (INR)"
                   tamilLabel={getTamilHelperLabel(tamilHelperLabels, "deduction")}
@@ -623,15 +635,6 @@ export function LoanForm({
                         },
                       })}
                     />
-                  </FormField>
-
-                  <FormField
-                    label="Monthly collection day (1–31)"
-                    htmlFor="collectionDay"
-                    error={errors.collectionDay?.message}
-                    hint="Optional. Auto-defaults to the day of Loan start date if left blank."
-                  >
-                    <Input id="collectionDay" inputMode="numeric" placeholder="e.g. 5" disabled={isBusy} {...register("collectionDay")} />
                   </FormField>
 
                   <div className="sm:col-span-2 rounded-lg border border-blue-200 bg-blue-50/70 px-4 py-3 dark:border-blue-900 dark:bg-blue-950/30">
@@ -819,8 +822,55 @@ export function LoanForm({
                   error={errors.installmentAmount?.message}
                   required
                 >
-                  <Input id="installmentAmount" inputMode="decimal" placeholder="1500.00" disabled={isBusy} {...register("installmentAmount")} />
+                  <Input
+                    id="installmentAmount"
+                    inputMode="decimal"
+                    placeholder="1500.00"
+                    disabled={isBusy}
+                    {...register("installmentAmount", {
+                      onChange: () => {
+                        setDayPreset("custom");
+                        setValue("installmentCount", "");
+                      },
+                    })}
+                  />
                 </FormField>
+              ) : null}
+
+              {category === "THAVANAI" ? (
+                <div className="space-y-1.5 sm:col-span-2">
+                  <div className="flex flex-wrap gap-1.5">
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      aria-pressed={dayPreset === "100-day"}
+                      onClick={() => setDayPreset("100-day")}
+                      className={`min-h-11 rounded-full border px-3 text-xs font-medium transition-colors ${
+                        dayPreset === "100-day"
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                      }`}
+                    >
+                      100-day standard
+                    </button>
+                    <button
+                      type="button"
+                      disabled={isBusy}
+                      aria-pressed={dayPreset === "custom"}
+                      onClick={() => setDayPreset("custom")}
+                      className={`min-h-11 rounded-full border px-3 text-xs font-medium transition-colors ${
+                        dayPreset === "custom"
+                          ? "border-primary bg-primary/15 text-primary"
+                          : "border-border bg-card text-muted-foreground hover:bg-muted hover:text-foreground"
+                      }`}
+                    >
+                      Custom
+                    </button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    100-day standard is a preset (100 daily / 14 weekly / 3 monthly installments). Counts stay editable up to 1000.
+                  </p>
+                </div>
               ) : null}
 
               <div className="rounded-lg bg-muted/40 px-3 py-2 sm:col-span-2">
@@ -949,7 +999,15 @@ export function LoanForm({
                   error={errors.installmentCount?.message}
                   hint="Leave blank to derive from repayment ÷ installment amount."
                 >
-                  <Input id="installmentCount" inputMode="numeric" placeholder="e.g. 20" disabled={isBusy} {...register("installmentCount")} />
+                  <Input
+                    id="installmentCount"
+                    inputMode="numeric"
+                    placeholder="e.g. 20"
+                    disabled={isBusy}
+                    {...register("installmentCount", {
+                      onChange: () => setDayPreset("custom"),
+                    })}
+                  />
                 </FormField>
 
                 <FormField label="Expected gross margin" hint="Repayment total minus net disbursed.">
@@ -967,6 +1025,14 @@ export function LoanForm({
           {/* Advanced: Monthly Vatti extras */}
           {category === "MONTHLY_VATTI" && (
             <>
+                <FormField
+                  label="Monthly collection day (1–31)"
+                  htmlFor="collectionDay"
+                  error={errors.collectionDay?.message}
+                  hint="Optional. Auto-defaults to the day of Loan start date if left blank."
+                >
+                  <Input id="collectionDay" inputMode="numeric" placeholder="e.g. 5" disabled={isBusy} {...register("collectionDay")} />
+                </FormField>
 
                 <FormField
                   label="Calculation method"
@@ -979,17 +1045,6 @@ export function LoanForm({
                     <option value="FLAT_SIMPLE">{INTEREST_METHOD_FORM_OPTIONS.FLAT_SIMPLE}</option>
                     <option value="REDUCING_BALANCE">{INTEREST_METHOD_FORM_OPTIONS.REDUCING_BALANCE}</option>
                   </SelectNative>
-                </FormField>
-
-                <FormField
-                  label="Upfront deduction (INR)"
-                  tamilLabel={getTamilHelperLabel(tamilHelperLabels, "deduction")}
-                  htmlFor="deductionAmount"
-                  error={errors.deductionAmount?.message}
-                  hint="Deducted upfront. Net cash disbursed = Principal - Deduction."
-                  required
-                >
-                  <Input id="deductionAmount" inputMode="decimal" placeholder="0.00" disabled={isBusy} {...register("deductionAmount")} />
                 </FormField>
             </>
           )}

@@ -219,6 +219,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 installmentAmount={loan.installmentAmount ? loan.installmentAmount.toString() : "0"}
                 principalOutstanding={stats.outstandingPrincipal}
                 interestPending={stats.interestPending}
+                openInterest={stats.openInterest}
                 nextDueDate={stats.nextDueDate ? formatDateISO(stats.nextDueDate) : null}
                 nextDueAmount={stats.nextDueAmount}
                 nextDueSequence={stats.nextDueSequence}
@@ -295,7 +296,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 </>
               ) : (
                 <>
-                  <span>Principal + accrued</span>
+                  <span>Principal + Pending Interest</span>
                   <span className="num font-medium text-foreground">{formatINR(totalToCollect)}</span>
                 </>
               )}
@@ -438,7 +439,9 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
               </p>
               {sortedInterestPeriods.length === 0 ? (
                 <p className="py-6 text-center text-sm text-muted-foreground">
-                  This loan is a draft. Activate it to generate the interest schedule.
+                  {loan.status === "DRAFT"
+                    ? "This loan is a draft. Activate it to generate the interest schedule."
+                    : "No interest periods."}
                 </p>
               ) : (
                 <div className="overflow-x-auto">

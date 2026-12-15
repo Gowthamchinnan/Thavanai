@@ -18,6 +18,8 @@ import type { LoanInput, LoanUpdateInput } from "@/lib/validation";
 import { paymentBreakdownByLoan, outstandingFrom } from "@/lib/services/balances";
 import { syncInstallmentStatuses } from "@/lib/services/status-sync";
 import { assertLoanCategoryEnabled, isRunVatiFlexibleDaysEnabled } from "@/lib/services/feature-guard";
+import { buildExtendedInterestPeriods } from "@/lib/vatti-horizon";
+import { logServerError } from "@/lib/errors";
 
 export class ServiceError extends Error {
   constructor(message: string) {
@@ -1609,6 +1611,63 @@ export async function getLoanDetail(id: string) {
   }
 
   // MONTHLY_VATTI or WEEKLY_RUN_VATI
+  // 0. Keep the rolling buffer of unpaid future periods current on view so the
+  // schedule table, next due and payment form always have open periods ahead.
+  if (loan.status === "ACTIVE" && loan.interestRate && loan.interestPeriods.length > 0) {
+    try {
+      const remainingPrincipal = D(loan.nominalAmount).minus(D(principalPaid)).clamp(0, Infinity);
+      const extendedRows = buildExtendedInterestPeriods({
+        category: loan.category,
+        frequency: loan.frequency,
+        startDate: loan.startDate.toISOString().slice(0, 10),
+        collectionDay: loan.collectionDay,
+        maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
+        interestRate: loan.interestRate.toString(),
+        remainingPrincipal,
+        interestType: loan.interestType,
+        originalPrincipal: loan.nominalAmount,
+        minUnpaidPeriodsAhead: 6,
+        existingPeriods: loan.interestPeriods.map((p) => ({
+          sequence: p.sequence,
+          fromDate: p.fromDate.toISOString().slice(0, 10),
+          dueDate: p.dueDate.toISOString().slice(0, 10),
+          principalBase: p.principalBase,
+          interestRate: p.interestRate,
+          scheduledAmount: p.scheduledAmount,
+          paidAmount: p.paidAmount,
+        })),
+        today,
+      });
+      if (extendedRows.length > 0) {
+        await prisma.interestPeriod.createMany({
+          skipDuplicates: true,
+          data: extendedRows.map((row) => ({
+            loanId: loan.id,
+            sequence: row.sequence,
+            fromDate: isoToUtcMidnight(row.fromDate),
+            dueDate: isoToUtcMidnight(row.dueDate),
+            principalBase: row.principalBase,
+            interestRate: row.interestRate,
+            scheduledAmount: row.scheduledAmount,
+            paidAmount: row.paidAmount,
+            status: row.status,
+          })),
+        });
+        const maxSeq = extendedRows[extendedRows.length - 1]!.sequence;
+        if (maxSeq > loan.installmentCount) {
+          await prisma.loan.update({ where: { id: loan.id }, data: { installmentCount: maxSeq } });
+          loan.installmentCount = maxSeq;
+        }
+        loan.interestPeriods = await prisma.interestPeriod.findMany({
+          where: { loanId: loan.id },
+          orderBy: { sequence: "asc" },
+        });
+      }
+    } catch (error) {
+      logServerError("getLoanDetail.ensureInterestHorizon", error);
+    }
+  }
+
   // 1. Original Principal: loan.nominalAmount
   const originalPrincipal = money(loan.nominalAmount);
   // 2. Upfront Deduction: loan.deductionAmount
@@ -1626,6 +1685,15 @@ export async function getLoanDetail(id: string) {
   const interestAccrued = money(sumMoney(accruedPeriods.map((p) => p.scheduledAmount)));
   // 6. Pending Interest: Accrued interest minus interest collected
   const interestPending = money(D(interestAccrued).minus(D(interestPaid)).clamp(0, Infinity));
+  // Interest still open across ALL generated periods (due or not): the maximum a
+  // regular interest payment can allocate right now.
+  const openInterest = money(
+    sumMoney(
+      loan.interestPeriods
+        .filter((p) => D(p.paidAmount).lt(D(p.scheduledAmount)))
+        .map((p) => D(p.scheduledAmount).minus(D(p.paidAmount))),
+    ),
+  );
   // Total Outstanding exposure = remaining principal + pending interest
   const totalOutstanding = money(D(outstandingPrincipal).plus(D(interestPending)));
 
@@ -1652,6 +1720,7 @@ export async function getLoanDetail(id: string) {
       outstandingPrincipal,
       interestAccrued,
       interestPending,
+      openInterest,
       expectedGrossMargin: interestAccrued,
       overdueAmount,
       overdueCount: overduePeriods.length,

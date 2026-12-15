@@ -31,8 +31,8 @@ export const INTEREST_CALCULATION_METHOD_LABELS: Record<string, string> = {
 };
 
 export const INTEREST_METHOD_FORM_OPTIONS: Record<"FLAT_SIMPLE" | "REDUCING_BALANCE", string> = {
-  FLAT_SIMPLE: "Fixed Vatti (Interest stays same on original loan amount)",
-  REDUCING_BALANCE: "Reducing Vatti (Interest reduces when principal is repaid)",
+  FLAT_SIMPLE: "Interest on original amount",
+  REDUCING_BALANCE: "Interest on remaining amount",
 };
 
 export const INTEREST_METHOD_EXPLANATIONS: Record<"FLAT_SIMPLE" | "REDUCING_BALANCE", string> = {
@@ -125,8 +125,8 @@ export const INSTALLMENT_STATUS_TONES: Record<string, string> = {
 export const REPORT_TYPE_OPTIONS = [
   { value: "full-workbook", label: "Complete 6-Sheet Workbook", description: "Comprehensive Excel workbook with Overall Summary, Thavanai, Vatti, Run Vati, Collections, and Balances." },
   { value: "thavanai", label: "Thavanai report", description: "All installment loans with repayment schedules, margins, and collection status." },
-  { value: "monthly-vatti", label: "Vatti report", description: "Monthly interest loans with principal, rate, accrued & collected interest, and pending interest." },
-  { value: "run-vati", label: "Run Vati report", description: "Weekly interest loans with principal, weekly rate, accrued & collected interest, and pending interest." },
+  { value: "monthly-vatti", label: "Vatti report", description: "Monthly interest loans with principal, rate, pending & collected interest, and pending interest." },
+  { value: "run-vati", label: "Run Vati report", description: "Weekly interest loans with principal, weekly rate, pending & collected interest, and pending interest." },
   { value: "collections", label: "Collection report", description: "Payments received across all categories with breakdowns and daily summaries." },
   { value: "ledger", label: "Combined customer ledger", description: "Chronological transaction ledger across all 3 loan categories." },
   { value: "outstanding", label: "Outstanding balances", description: "Customer-wise exposure across Thavanai, Vatti, and Run Vati." },

@@ -16,7 +16,7 @@ import {
   recalculateRunVatiPeriodForPrincipal,
   runVatiPeriodDays,
 } from "@/lib/run-vati-engine";
-import type { InstallmentStatus, LoanCategory } from "@prisma/client";
+import type { InstallmentStatus, InterestCalculationMethod, LoanCategory } from "@prisma/client";
 
 const MAX_EXTENSION_PERIODS = 730;
 
@@ -27,6 +27,8 @@ export interface ExistingInterestPeriodForExtension {
   principalBase: MoneyInput;
   interestRate: MoneyInput;
   scheduledAmount: MoneyInput;
+  /** Collected so far on this period (missing = nothing collected yet). */
+  paidAmount?: MoneyInput;
 }
 
 export interface ExtendedInterestPeriodRow {
@@ -48,6 +50,12 @@ export interface ExtendInterestPeriodsInput {
   maturityDate: ISODate | null;
   interestRate: MoneyInput;
   remainingPrincipal: MoneyInput;
+  /** Pricing method for Monthly Vatti (FLAT keeps the original principal). */
+  interestType?: InterestCalculationMethod | null;
+  /** Original nominal principal, used to price FLAT_SIMPLE extensions. */
+  originalPrincipal?: MoneyInput;
+  /** Minimum unpaid periods kept ahead of the latest period (rolling buffer). */
+  minUnpaidPeriodsAhead?: number;
   existingPeriods: ExistingInterestPeriodForExtension[];
   today: ISODate;
 }
@@ -71,8 +79,9 @@ function resolveHorizonEnd(category: LoanCategory, frequency: Frequency, today: 
  * or Run Vatti loan exceeds its initially generated horizon (e.g. 90 days for Daily
  * Run Vatti, 26 weeks for Weekly Run Vatti, 12 months for Monthly Vatti).
  *
- * New periods are priced using `remainingPrincipal` so any prior principal
- * reductions are automatically carried forward.
+ * New periods are priced using `remainingPrincipal` so prior principal reductions
+ * are carried forward (REDUCING_BALANCE). Monthly Vatti FLAT_SIMPLE keeps pricing
+ * on the original principal instead.
  */
 export function buildExtendedInterestPeriods(input: ExtendInterestPeriodsInput): ExtendedInterestPeriodRow[] {
   if (input.category !== "MONTHLY_VATTI" && input.category !== "WEEKLY_RUN_VATI") {
@@ -80,7 +89,11 @@ export function buildExtendedInterestPeriods(input: ExtendInterestPeriodsInput):
   }
   const remainingPrincipal = safeD(input.remainingPrincipal);
   const rate = safeD(input.interestRate);
-  if (remainingPrincipal.lte(0) || rate.lte(0)) {
+  const isFlatMonthly =
+    input.category === "MONTHLY_VATTI" && (input.interestType ?? "FLAT_SIMPLE") === "FLAT_SIMPLE";
+  // FLAT_SIMPLE keeps charging on the original principal even after it is repaid.
+  const pricingPrincipal = isFlatMonthly ? safeD(input.originalPrincipal ?? remainingPrincipal) : remainingPrincipal;
+  if (pricingPrincipal.lte(0) || rate.lte(0)) {
     return [];
   }
   if (input.existingPeriods.length === 0) {
@@ -90,8 +103,12 @@ export function buildExtendedInterestPeriods(input: ExtendInterestPeriodsInput):
   const sorted = [...input.existingPeriods].sort((a, b) => a.sequence - b.sequence);
   const last = sorted[sorted.length - 1]!;
 
-  // Only extend once the existing generated horizon has been exceeded (< today).
-  if (last.dueDate >= input.today) {
+  // Rolling buffer: keep at least N unpaid periods ahead of the latest period so
+  // interest payments never run out of open periods when the schedule is prepaid.
+  const minUnpaidAhead = Math.max(1, input.minUnpaidPeriodsAhead ?? 6);
+  const unpaidAhead = sorted.filter((p) => safeD(p.paidAmount ?? 0).lt(safeD(p.scheduledAmount))).length;
+  const horizonExceeded = last.dueDate < input.today;
+  if (!horizonExceeded && unpaidAhead >= minUnpaidAhead) {
     return [];
   }
 
@@ -100,10 +117,12 @@ export function buildExtendedInterestPeriods(input: ExtendInterestPeriodsInput):
   }
 
   const rawHorizonEnd = resolveHorizonEnd(input.category, input.frequency, input.today);
-  const targetEnd =
-    input.maturityDate && input.maturityDate < rawHorizonEnd ? input.maturityDate : rawHorizonEnd;
-
   const periodDays = runVatiPeriodDays(input.frequency);
+  const bufferEnd = addDaysISO(last.dueDate, periodDays * minUnpaidAhead);
+  const horizonEnd = bufferEnd > rawHorizonEnd ? bufferEnd : rawHorizonEnd;
+  const targetEnd =
+    input.maturityDate && input.maturityDate < horizonEnd ? input.maturityDate : horizonEnd;
+
   const perDayRate =
     input.category === "WEEKLY_RUN_VATI" &&
     sorted.some((p) =>
@@ -119,7 +138,10 @@ export function buildExtendedInterestPeriods(input: ExtendInterestPeriodsInput):
 
   const recalc =
     input.category === "MONTHLY_VATTI"
-      ? recalculateMonthlyPeriodForPrincipal(remainingPrincipal, rate)
+      ? recalculateMonthlyPeriodForPrincipal(remainingPrincipal, rate, {
+          method: input.interestType ?? "FLAT_SIMPLE",
+          originalPrincipal: input.originalPrincipal,
+        })
       : recalculateRunVatiPeriodForPrincipal(remainingPrincipal, rate, { perDayRate, periodDays });
 
   if (D(recalc.scheduledAmount).lte(0)) {

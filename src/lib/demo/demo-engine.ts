@@ -5,15 +5,41 @@ import { PrismaClient } from "@prisma/client";
 import { generateDemoSeedSQL } from "@/lib/demo/demo-seed";
 import { getCompiledMigrationDDL } from "@/lib/demo/compiled-ddl";
 import { registerPrismaClientSchema } from "@/lib/db-context";
-import { logServerError, sanitizeLogMessage } from "@/lib/errors";
+import { logServerError, sanitizeLogMessage, isDemoSchemaMissingError, isTransientDbError, DemoUnavailableError } from "@/lib/errors";
 import { checkSlidingWindowRateLimit } from "@/lib/security";
 
 if (typeof WebSocket === "undefined") {
   neonConfig.webSocketConstructor = ws;
 }
 
-export const DEMO_SESSION_TTL_MS = 60 * 60 * 1000; // 1 hour
+export const DEMO_SESSION_TTL_MS = 60 * 60 * 1000; // 1 hour sliding window
+export const DEMO_MAX_SESSION_MS = 8 * 60 * 60 * 1000; // absolute cap per demo session
 export const DEMO_ADMIN_ID = "demo_admin_singleton";
+
+const READ_OPERATIONS = new Set([
+  "findUnique",
+  "findUniqueOrThrow",
+  "findFirst",
+  "findFirstOrThrow",
+  "findMany",
+  "count",
+  "aggregate",
+  "groupBy",
+]);
+
+async function retryTransient<T>(operation: () => Promise<T>, attempts = 3, baseDelayMs = 150): Promise<T> {
+  let lastError: unknown;
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    try {
+      return await operation();
+    } catch (error) {
+      lastError = error;
+      if (attempt === attempts - 1 || !isTransientDbError(error)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, baseDelayMs * 2 ** attempt));
+    }
+  }
+  throw lastError;
+}
 
 let demoPool: Pool | null = null;
 const demoPrismaCache = new Map<string, PrismaClient>();
@@ -129,7 +155,13 @@ export function validateDemoDatabaseUrl(): string {
 export function getDemoPool(): Pool {
   if (!demoPool) {
     const url = validateDemoDatabaseUrl();
-    demoPool = new Pool({ connectionString: url });
+    demoPool = new Pool({
+      connectionString: url,
+      max: 10,
+      idleTimeoutMillis: 30_000,
+      connectionTimeoutMillis: 20_000,
+      allowExitOnIdle: true,
+    });
   }
   return demoPool;
 }
@@ -176,8 +208,38 @@ export async function getDemoPrisma(sessionId: string): Promise<PrismaClient> {
   });
 
   registerPrismaClientSchema(client, url);
-  demoPrismaCache.set(sessionId, client);
-  return client;
+
+  // Same read-retry parity as the production client, plus a clear demo-expired
+  // error when the schema was dropped after the session expired.
+  const extended = client.$extends({
+    query: {
+      $allModels: {
+        async $allOperations({ operation, args, query }) {
+          try {
+            if (!READ_OPERATIONS.has(operation)) return await query(args);
+            return await retryTransient(() => query(args));
+          } catch (error) {
+            if (isDemoSchemaMissingError(error)) {
+              void evictDemoPrisma(sessionId);
+              throw new DemoUnavailableError("Demo session has expired. Start a new demo.", error);
+            }
+            throw error;
+          }
+        },
+      },
+    },
+  });
+
+  demoPrismaCache.set(sessionId, extended as unknown as PrismaClient);
+  return extended as unknown as PrismaClient;
+}
+
+/** Drops a cached demo Prisma client (e.g. after its schema was cleaned up). */
+export async function evictDemoPrisma(sessionId: string): Promise<void> {
+  const cached = demoPrismaCache.get(sessionId);
+  if (!cached) return;
+  demoPrismaCache.delete(sessionId);
+  await cached.$disconnect().catch(() => {});
 }
 
 export function getCachedDemoPrisma(sessionId: string): PrismaClient | undefined {
@@ -188,9 +250,17 @@ export async function isDemoSessionActive(sessionId: string): Promise<boolean> {
   if (!isValidDemoSessionId(sessionId)) return false;
   try {
     const pool = getDemoPool();
+    // Sliding expiry: every active check renews the TTL (capped by an absolute
+    // maximum lifetime), so an actively used demo never expires mid-session.
     const res = await pool.query(
-      "SELECT 1 FROM public._demo_session_registry WHERE session_id = $1 AND expires_at > NOW()",
-      [sessionId],
+      `UPDATE public._demo_session_registry
+       SET expires_at = LEAST(
+         NOW() + ($2::int * INTERVAL '1 millisecond'),
+         created_at + ($3::int * INTERVAL '1 millisecond')
+       )
+       WHERE session_id = $1 AND expires_at > NOW()
+       RETURNING session_id`,
+      [sessionId, DEMO_SESSION_TTL_MS, DEMO_MAX_SESSION_MS],
     );
     return res.rowCount !== null && res.rowCount > 0;
   } catch (error) {
@@ -258,11 +328,7 @@ export async function cleanupDemoSession(sessionId: string): Promise<void> {
     await pool.query(`DROP SCHEMA IF EXISTS "${sessionId}" CASCADE`);
     await pool.query("DELETE FROM public._demo_session_registry WHERE session_id = $1", [sessionId]);
 
-    const cachedPrisma = demoPrismaCache.get(sessionId);
-    if (cachedPrisma) {
-      await cachedPrisma.$disconnect().catch(() => {});
-      demoPrismaCache.delete(sessionId);
-    }
+    await evictDemoPrisma(sessionId);
   } catch (error) {
     logServerError(`demo-engine.cleanupDemoSession.${sessionId}`, error);
   }
@@ -289,11 +355,7 @@ export async function cleanupExpiredSessions(): Promise<number> {
         !sessionId.startsWith("information_schema")
       ) {
         await pool.query(`DROP SCHEMA IF EXISTS "${sessionId}" CASCADE`).catch(() => {});
-        const cached = demoPrismaCache.get(sessionId);
-        if (cached) {
-          cached.$disconnect().catch(() => {});
-          demoPrismaCache.delete(sessionId);
-        }
+        void evictDemoPrisma(sessionId);
         count++;
       }
     }

@@ -66,6 +66,7 @@ export function PaymentForm({
   installmentAmount,
   principalOutstanding = "0.00",
   interestPending = "0.00",
+  openInterest = null,
   nextDueDate,
   nextDueAmount = null,
   nextDueSequence = null,
@@ -90,6 +91,7 @@ export function PaymentForm({
   installmentAmount: string;
   principalOutstanding?: string;
   interestPending?: string;
+  openInterest?: string | null;
   nextDueDate: string | null;
   nextDueAmount?: string | null;
   nextDueSequence?: number | null;
@@ -140,6 +142,9 @@ export function PaymentForm({
   const balance = safeMoney(outstanding) ?? D(0);
   const pBalance = safeMoney(principalOutstanding) ?? D(0);
   const iBalance = safeMoney(interestPending) ?? D(0);
+  // Interest across all open periods (due or not) is what a regular interest
+  // payment can allocate to; pending (accrued) interest is only the due portion.
+  const openInterestValue = openInterest ?? interestPending;
   const rateValue = safeMoney(interestRate ?? "") ?? D(0);
 
   const allocation = React.useMemo(() => {
@@ -176,11 +181,11 @@ export function PaymentForm({
     if (!isVatti && installmentAmount && safeMoney(installmentAmount)?.gt(0)) {
       return installmentAmount;
     }
-    if (isVatti && interestPending && safeMoney(interestPending)?.gt(0)) {
-      return interestPending;
+    if (isVatti && openInterestValue && safeMoney(openInterestValue)?.gt(0)) {
+      return openInterestValue;
     }
     return null;
-  }, [nextDueAmount, isVatti, installmentAmount, interestPending]);
+  }, [nextDueAmount, isVatti, installmentAmount, openInterestValue]);
 
   const amountPlaceholder = formatInstallmentPlaceholder(applicableInstallment) || "Enter amount";
   const vattiAmountPlaceholder =
@@ -592,7 +597,7 @@ export function PaymentForm({
                 className="rounded-md border border-border px-2 py-1 text-xs hover:bg-muted"
                 onClick={fillInterestOnly}
               >
-                Interest ({formatINR(interestPending)})
+                Interest ({formatINR(openInterestValue)})
               </button>
               <button
                 type="button"

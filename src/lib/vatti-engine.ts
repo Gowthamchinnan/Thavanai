@@ -25,16 +25,23 @@ export function calculateMonthlyInterest({ principal, rate }: MonthlyInterestInp
 
 /**
  * Recalculated base + amount for a future Vatti period after a principal repayment.
- * Vatti interest is always simple `principal × rate / 100`, so a lower remaining
- * principal always produces a lower scheduled amount for unpaid future cycles.
+ * Vatti interest is always simple `principal × rate / 100`.
+ * - REDUCING_BALANCE: priced on the reduced remaining principal.
+ * - FLAT_SIMPLE: stays priced on the original principal, so the monthly interest
+ *   does not change when principal is partially repaid.
  */
 export function recalculateMonthlyPeriodForPrincipal(
   principal: MoneyInput,
   rate: MoneyInput,
+  options: { method?: InterestCalculationMethod; originalPrincipal?: MoneyInput } = {},
 ): { principalBase: string; scheduledAmount: string } {
+  const base =
+    (options.method ?? "FLAT_SIMPLE") === "REDUCING_BALANCE"
+      ? safeD(principal)
+      : safeD(options.originalPrincipal ?? principal);
   return {
-    principalBase: money(safeD(principal)),
-    scheduledAmount: calculateMonthlyInterest({ principal, rate }),
+    principalBase: money(base),
+    scheduledAmount: calculateMonthlyInterest({ principal: base, rate }),
   };
 }
 

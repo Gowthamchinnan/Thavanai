@@ -5,6 +5,7 @@ import {
   cleanupDemoSession,
   validateDemoDatabaseUrl,
 } from "@/lib/demo/demo-engine";
+import { isDemoSchemaMissingError, isTransientDbError } from "@/lib/errors";
 
 describe("Demo Security and Session ID Validation", () => {
   it("validates session ID format strictly", () => {
@@ -48,6 +49,23 @@ describe("Demo Security and Session ID Validation", () => {
       if (prevNextPublic === undefined) delete process.env.NEXT_PUBLIC_DEMO_DATABASE_URL;
       else process.env.NEXT_PUBLIC_DEMO_DATABASE_URL = prevNextPublic;
     }
+  });
+});
+
+describe("Demo session expiry classification", () => {
+  it("classifies a dropped demo schema as an expired demo, not a generic DB outage", () => {
+    const prismaMissingTable = Object.assign(
+      new Error("The table `public.Loan` does not exist in the current database."),
+      { code: "P2021" },
+    );
+    expect(isDemoSchemaMissingError(prismaMissingTable)).toBe(true);
+
+    const pgInvalidSchema = Object.assign(new Error("invalid schema name: demo_abc"), { code: "3F000" });
+    expect(isDemoSchemaMissingError(pgInvalidSchema)).toBe(true);
+
+    const connectionReset = Object.assign(new Error("Connection terminated unexpectedly"), { code: "P1017" });
+    expect(isDemoSchemaMissingError(connectionReset)).toBe(false);
+    expect(isTransientDbError(connectionReset)).toBe(true);
   });
 });
 

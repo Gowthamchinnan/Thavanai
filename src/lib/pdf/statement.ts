@@ -230,7 +230,7 @@ export async function buildStatementPdf(data: StatementPdfData, settings: AppSet
             { label: "Net cash disbursed", value: formatINR(data.loan.netDisbursed) },
             { label: "Principal repaid to date", value: formatINR(data.stats.principalPaid ?? "0.00") },
             { label: "Outstanding principal", value: formatINR(data.stats.outstandingPrincipal ?? data.stats.outstanding), emphasize: true },
-            { label: "Accrued interest to date", value: formatINR(data.stats.interestAccrued ?? "0.00") },
+            { label: "Pending interest to date", value: formatINR(data.stats.interestAccrued ?? "0.00") },
             { label: "Interest collected to date", value: formatINR(data.stats.interestPaid ?? "0.00") },
             { label: "Pending unpaid interest", value: formatINR(data.stats.interestPending ?? "0.00"), emphasize: true },
             { label: "Total collected", value: formatINR(data.stats.collected), emphasize: true },

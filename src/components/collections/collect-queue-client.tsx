@@ -602,12 +602,14 @@ export function CollectQueueClient({
                 <DialogTitle className="flex items-center gap-2 text-base">
                   <span className="truncate">{drawerTarget.row.customerName}</span>
                 </DialogTitle>
-                <DialogDescription className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="num">{drawerTarget.row.loanReference}</span>
-                  <LoanCategoryBadge category={drawerTarget.row.category} />
-                  <span className="num">
-                    Bal: {formatINR(drawerTarget.row.totalLoanOutstanding)}
-                  </span>
+                <DialogDescription asChild>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="num">{drawerTarget.row.loanReference}</span>
+                    <LoanCategoryBadge category={drawerTarget.row.category} />
+                    <span className="num">
+                      Bal: {formatINR(drawerTarget.row.totalLoanOutstanding)}
+                    </span>
+                  </div>
                 </DialogDescription>
               </DialogHeader>
 

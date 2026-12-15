@@ -27,6 +27,7 @@ export interface PaymentDialogProps {
   installmentAmount: string;
   principalOutstanding: string;
   interestPending: string;
+  openInterest?: string;
   nextDueDate: string | null;
   nextDueAmount: string | null;
   nextDueSequence: number | null;

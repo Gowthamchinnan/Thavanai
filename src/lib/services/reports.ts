@@ -44,7 +44,7 @@ function resolveRange(from?: string | null, to?: string | null) {
 const moneyNotes = [
   "All amounts are in Indian Rupees (INR) and recorded with two decimal places.",
   "Thavanai outstanding represents contractual remaining repayment.",
-  "Vatti & Run Vati outstanding represents remaining principal plus accrued unpaid interest.",
+  "Vatti & Run Vati outstanding represents remaining principal plus pending unpaid interest.",
   "Never capitalizes unpaid interest silently; simple interest and explicit configuration.",
 ];
 
@@ -161,7 +161,7 @@ export async function generateReport(
         total: money(thavanaiOutstanding.plus(vattiPrincipalOutstanding).plus(runVatiPrincipalOutstanding)),
       },
       {
-        metric: "Pending Accrued Interest (INR)",
+        metric: "Pending Interest (INR)",
         thavanai: "0.00",
         monthlyVatti: money(vattiInterestPending),
         runVati: money(runVatiInterestPending),
@@ -335,7 +335,7 @@ export async function generateReport(
         { header: "Interest Paid", key: "interestPaid", width: 14, money: true },
         { header: "Total Collected", key: "totalCollected", width: 15, money: true },
         { header: "Outstanding Principal", key: "outstandingPrincipal", width: 18, money: true },
-        { header: "Accrued Interest", key: "interestAccrued", width: 16, money: true },
+        { header: "Pending Interest", key: "interestAccrued", width: 16, money: true },
         { header: "Pending Interest", key: "pendingInterest", width: 16, money: true },
         { header: "Total Outstanding", key: "totalOutstanding", width: 18, money: true },
         { header: "Overdue Interest", key: "overdueInterest", width: 16, money: true },
@@ -421,7 +421,7 @@ export async function generateReport(
         { header: "Interest Paid", key: "interestPaid", width: 14, money: true },
         { header: "Total Collected", key: "totalCollected", width: 15, money: true },
         { header: "Outstanding Principal", key: "outstandingPrincipal", width: 18, money: true },
-        { header: "Accrued Interest", key: "interestAccrued", width: 16, money: true },
+        { header: "Pending Interest", key: "interestAccrued", width: 16, money: true },
         { header: "Pending Interest", key: "pendingInterest", width: 16, money: true },
         { header: "Total Outstanding", key: "totalOutstanding", width: 18, money: true },
         { header: "Overdue Interest", key: "overdueInterest", width: 16, money: true },

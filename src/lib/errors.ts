@@ -136,6 +136,19 @@ export function isControlDatabaseUnavailableError(error: unknown): boolean {
   return walkErrorChain(error, (candidate) => candidate.name === "ControlDatabaseUnavailableError");
 }
 
+/**
+ * True when the error indicates the demo schema/table no longer exists, which
+ * happens when the demo session expired and its schema was cleaned up.
+ */
+export function isDemoSchemaMissingError(error: unknown): boolean {
+  const code = getErrorCode(error);
+  if (code === "P2021" || code === "P2022") return true;
+  return walkErrorChain(error, (candidate) => {
+    const message = typeof candidate.message === "string" ? candidate.message : "";
+    return /invalid schema|3F000|42P01|does not exist in the current database/i.test(message);
+  });
+}
+
 export function isLoginRateLimitError(error: unknown): boolean {
   if (error instanceof LoginRateLimitError) return true;
   return walkErrorChain(error, (candidate) => candidate.name === "LoginRateLimitError");

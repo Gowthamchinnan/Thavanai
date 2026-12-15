@@ -208,6 +208,8 @@ vi.mock("@/lib/db", async () => {
       },
     },
     interestPeriod: {
+      findMany: async () =>
+        [...state.periods].sort((a, b) => a.sequence - b.sequence).map((p) => ({ ...p })),
       createMany: async ({ data }: { data: Omit<MockPeriod, "id">[] }) => {
         for (const row of data) {
           state.periodSeq += 1;
@@ -373,7 +375,7 @@ describe("Vatti / Run Vati closure fix, 4-week advance allocation, and listLoans
     expect(res.completed).toBe(false);
     expect(res.outstandingAfter).toBe("10000.00");
     expect(state.loan.status).toBe("ACTIVE");
-    expect(state.periods.every((p) => p.paidAmount === "200.00" && p.status === "PAID")).toBe(true);
+    expect(state.periods.slice(0, 4).every((p) => p.paidAmount === "200.00" && p.status === "PAID")).toBe(true);
   });
 
   it("closes loan as COMPLETED when principal + accrued interest (dueDate <= today) are paid, removes future placeholder periods, and restores them if voided", async () => {
@@ -406,7 +408,8 @@ describe("Vatti / Run Vati closure fix, 4-week advance allocation, and listLoans
     expect(voidRes.ok).toBe(true);
     expect(state.loan.status).toBe("ACTIVE");
     expect(state.loan.closedAt).toBeNull();
-    expect(state.periods.map((p) => p.sequence)).toEqual([1, 2, 3, 4]);
+    // The original 4 periods are restored (the rolling buffer may add more ahead).
+    expect(state.periods.slice(0, 4).map((p) => p.sequence)).toEqual([1, 2, 3, 4]);
     expect(state.periods[0]?.paidAmount).toBe("0.00");
     expect(state.periods[1]?.paidAmount).toBe("0.00");
   });
@@ -481,7 +484,7 @@ describe("Vatti / Run Vati closure fix, 4-week advance allocation, and listLoans
     const voidRes = await voidPayment(closeRes.paymentId, "Wrong customer selected", "admin_1");
     expect(voidRes.ok).toBe(true);
     expect(state.loan.status).toBe("ACTIVE");
-    expect(state.periods.map((p) => p.sequence)).toEqual([1, 2, 3, 4]);
+    expect(state.periods.slice(0, 4).map((p) => p.sequence)).toEqual([1, 2, 3, 4]);
     expect(state.periods[2]?.dueDate.toISOString().slice(0, 10)).toBe(addDaysISO(startIso, 2));
     expect(state.periods[3]?.dueDate.toISOString().slice(0, 10)).toBe(addDaysISO(startIso, 3));
   });
@@ -658,13 +661,14 @@ describe("Vatti / Run Vati interest-only default and principal reduction", () =>
     expect(state.payments[0]?.principalAmount).toBe("0.00");
     expect(state.payments[0]?.interestAmount).toBe("9000.00");
     expect(state.payments[0]?.newPrincipal).toBe("100000.00");
-    expect(state.periods.map((p) => p.paidAmount)).toEqual(["3000.00", "3000.00", "3000.00"]);
-    expect(state.periods.every((p) => p.status === "PAID")).toBe(true);
+    expect(state.periods.slice(0, 3).map((p) => p.paidAmount)).toEqual(["3000.00", "3000.00", "3000.00"]);
+    expect(state.periods.slice(0, 3).every((p) => p.status === "PAID")).toBe(true);
     expect(state.loan.status).toBe("ACTIVE");
   });
 
-  it("reduces principal and re-bases future monthly interest to ₹2,100 on PRINCIPAL_ONLY", async () => {
+  it("reduces principal and re-bases future monthly interest to ₹2,100 on PRINCIPAL_ONLY (REDUCING_BALANCE)", async () => {
     configureMonthlyVatti();
+    state.loan.interestType = "REDUCING_BALANCE";
 
     const res = await recordPayment(
       {
@@ -692,8 +696,37 @@ describe("Vatti / Run Vati interest-only default and principal reduction", () =>
     expect(state.periods.find((p) => p.sequence === 1)?.scheduledAmount).toBe("3000.00");
   });
 
+  it("keeps the original monthly interest on FLAT_SIMPLE after a principal reduction", async () => {
+    configureMonthlyVatti();
+    state.loan.interestType = "FLAT_SIMPLE";
+
+    const res = await recordPayment(
+      {
+        loanId: state.loan.id,
+        amount: "30000.00",
+        paymentType: "PRINCIPAL_ONLY",
+        paidAt: indiaDateTimeInputNow(),
+        mode: "CASH",
+        idempotencyKey: "mv-principal-flat-001",
+      },
+      "admin_1",
+    );
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(res.completed).toBe(false);
+    expect(state.payments[0]?.principalAmount).toBe("30000.00");
+    expect(state.payments[0]?.newPrincipal).toBe("70000.00");
+
+    // FLAT_SIMPLE is priced on the original principal, so future cycles are unchanged.
+    const future = state.periods.find((p) => p.sequence === 3);
+    expect(future?.principalBase).toBe("100000.00");
+    expect(future?.scheduledAmount).toBe("3000.00");
+  });
+
   it("restores principal and future interest when the PRINCIPAL_ONLY payment is voided", async () => {
     configureMonthlyVatti();
+    state.loan.interestType = "REDUCING_BALANCE";
 
     const res = await recordPayment(
       {
@@ -755,7 +788,57 @@ describe("Vatti / Run Vati interest-only default and principal reduction", () =>
     expect(state.payments[0]?.newPrincipal).toBe("70000.00");
 
     const future = state.periods.filter((p) => p.sequence >= 3);
-    expect(future.map((p) => p.principalBase)).toEqual(["70000.00", "70000.00"]);
-    expect(future.map((p) => p.scheduledAmount)).toEqual(["700.00", "700.00"]);
+    expect(future.length).toBeGreaterThanOrEqual(2);
+    expect(future.every((p) => p.principalBase === "70000.00" && p.scheduledAmount === "700.00")).toBe(true);
+  });
+
+  it("keeps Monthly Vatti open-ended when every initial period is prepaid (13th payment)", async () => {
+    configureMonthlyVatti();
+    // The whole initial horizon is paid while `today` has not moved forward.
+    state.periods.forEach((p) => {
+      p.paidAmount = p.scheduledAmount;
+      p.status = "PAID";
+    });
+
+    const res = await recordPayment(
+      {
+        loanId: state.loan.id,
+        amount: "3000.00",
+        paidAt: indiaDateTimeInputNow(),
+        mode: "CASH",
+        idempotencyKey: "mv-prepaid-001",
+      },
+      "admin_1",
+    );
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    // The rolling buffer generated new unpaid periods that absorbed the payment.
+    expect(state.periods.length).toBeGreaterThan(3);
+    expect(state.periods.some((p) => p.sequence > 3 && p.paidAmount === "3000.00")).toBe(true);
+  });
+
+  it("keeps Run Vati open-ended when every initial period is prepaid", async () => {
+    configureWeeklyRunVati();
+    state.periods.forEach((p) => {
+      p.paidAmount = p.scheduledAmount;
+      p.status = "PAID";
+    });
+
+    const res = await recordPayment(
+      {
+        loanId: state.loan.id,
+        amount: "200.00",
+        paidAt: indiaDateTimeInputNow(),
+        mode: "CASH",
+        idempotencyKey: "rv-prepaid-001",
+      },
+      "admin_1",
+    );
+
+    expect(res.ok).toBe(true);
+    if (!res.ok) return;
+    expect(state.periods.length).toBeGreaterThan(4);
+    expect(state.periods.some((p) => p.sequence > 4 && Number(p.paidAmount) > 0)).toBe(true);
   });
 });

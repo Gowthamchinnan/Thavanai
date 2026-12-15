@@ -292,6 +292,9 @@ async function postPaymentInTx(
       maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
       interestRate: loan.interestRate.toString(),
       remainingPrincipal: currentRemainingPrincipal,
+      interestType: loan.interestType,
+      originalPrincipal: loan.nominalAmount,
+      minUnpaidPeriodsAhead: 6,
       existingPeriods: loan.interestPeriods.map((p) => ({
         sequence: p.sequence,
         fromDate: p.fromDate.toISOString().slice(0, 10),
@@ -299,11 +302,13 @@ async function postPaymentInTx(
         principalBase: p.principalBase,
         interestRate: p.interestRate,
         scheduledAmount: p.scheduledAmount,
+        paidAmount: p.paidAmount,
       })),
       today,
     });
     if (extendedRows.length > 0) {
       await tx.interestPeriod.createMany({
+        skipDuplicates: true,
         data: extendedRows.map((row) => ({
           loanId: loan.id,
           sequence: row.sequence,
@@ -443,8 +448,8 @@ async function postPaymentInTx(
   }
 
   if (principalPortion.gt(0)) {
-    // Whenever principal is repaid (any interest method), unpaid future cycles
-    // must be re-based on the reduced remaining principal.
+    // Principal was repaid: REDUCING_BALANCE loans re-base unpaid future cycles on
+    // the reduced principal; FLAT_SIMPLE Monthly Vatti keeps the original principal.
     const paymentDateISO = getIndiaTodayISO(paidAt);
     const futurePeriods = loan.interestPeriods.filter(
       (p) => p.dueDate.toISOString().slice(0, 10) > paymentDateISO && D(p.paidAmount).eq(0),
@@ -458,7 +463,10 @@ async function postPaymentInTx(
     for (const fp of futurePeriods) {
       const recalculated =
         loan.category === "MONTHLY_VATTI"
-          ? recalculateMonthlyPeriodForPrincipal(newRemainingPrincipal, rate)
+          ? recalculateMonthlyPeriodForPrincipal(newRemainingPrincipal, rate, {
+              method: loan.interestType ?? "FLAT_SIMPLE",
+              originalPrincipal: loan.nominalAmount,
+            })
           : recalculateRunVatiPeriodForPrincipal(newRemainingPrincipal, rate, runVatiContext);
 
       await tx.interestPeriod.update({
@@ -647,7 +655,10 @@ async function voidPaymentInTx(
       for (const fp of futurePeriods) {
         const restored =
           payment.loan.category === "MONTHLY_VATTI"
-            ? recalculateMonthlyPeriodForPrincipal(restoredRemainingPrincipal, rate)
+            ? recalculateMonthlyPeriodForPrincipal(restoredRemainingPrincipal, rate, {
+                method: payment.loan.interestType ?? "FLAT_SIMPLE",
+                originalPrincipal: payment.loan.nominalAmount,
+              })
             : recalculateRunVatiPeriodForPrincipal(restoredRemainingPrincipal, rate, runVatiContext);
 
         await tx.interestPeriod.update({
@@ -671,9 +682,12 @@ async function voidPaymentInTx(
       const restoredPaidPrincipal = sumMoney(remainingPayments.map((p) => p.principalAmount));
       const restoredRemainingPrincipal = D(payment.loan.nominalAmount).minus(restoredPaidPrincipal).clamp(0, Infinity);
       const rate = payment.loan.interestRate?.toString() || "0";
-      // Future cycles are always based on the restored remaining principal,
-      // because principal repayments re-base every unpaid future period.
-      const basePrincipalForFuture = restoredRemainingPrincipal;
+      // Future cycles are based on the restored remaining principal; Monthly Vatti
+      // FLAT_SIMPLE always stays priced on the original principal.
+      const basePrincipalForFuture =
+        payment.loan.category === "MONTHLY_VATTI" && (payment.loan.interestType ?? "FLAT_SIMPLE") === "FLAT_SIMPLE"
+          ? D(payment.loan.nominalAmount)
+          : restoredRemainingPrincipal;
       const runVatiRestoreContext =
         payment.loan.category === "WEEKLY_RUN_VATI"
           ? resolveRunVatiRateContext(payment.loan)

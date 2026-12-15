@@ -69,6 +69,8 @@ async function extendActiveVattiHorizonsInTx(
       maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
       interestRate: loan.interestRate.toString(),
       remainingPrincipal,
+      interestType: loan.interestType,
+      originalPrincipal: loan.nominalAmount,
       existingPeriods: loan.interestPeriods.map((p) => ({
         sequence: p.sequence,
         fromDate: p.fromDate.toISOString().slice(0, 10),
@@ -76,6 +78,7 @@ async function extendActiveVattiHorizonsInTx(
         principalBase: p.principalBase,
         interestRate: p.interestRate,
         scheduledAmount: p.scheduledAmount,
+        paidAmount: p.paidAmount,
       })),
       today,
     });
