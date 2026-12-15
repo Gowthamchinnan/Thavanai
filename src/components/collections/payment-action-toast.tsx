@@ -100,17 +100,12 @@ function PaymentActionToastBody({
           <p className="text-xs text-muted-foreground">
             {payload.customerName} · Balance {formatINR(payload.remainingBalance)}
           </p>
-          {payload.tamilHelperLabels ? (
-            <p className="text-[11px] text-muted-foreground">
-              வசூல் பதிவானது · பாக்கி {formatINR(payload.remainingBalance)}
-            </p>
-          ) : null}
         </div>
       </div>
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {waUrl ? (
-          <Button asChild size="sm" className="min-h-10 flex-1 bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]">
+          <Button asChild size="sm" className="min-h-11 flex-1 bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]">
             <a href={waUrl} target="_blank" rel="noopener noreferrer">
               <Share2 className="h-3.5 w-3.5" />
               {payload.tamilHelperLabels ? "WhatsApp ரசீது" : "Share Receipt"}
@@ -124,7 +119,7 @@ function PaymentActionToastBody({
             variant="outline"
             disabled={undoing}
             onClick={handleUndo}
-            className="min-h-10 border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
+            className="min-h-11 border-rose-200 text-xs font-semibold text-rose-700 hover:bg-rose-50 dark:border-rose-900 dark:text-rose-300 dark:hover:bg-rose-950/40"
           >
             <RotateCcw className="h-3.5 w-3.5" />
             {undoing ? "Undoing…" : `Undo (${secondsLeft}s)`}

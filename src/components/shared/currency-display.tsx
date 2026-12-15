@@ -17,12 +17,12 @@ const SIZE_CLASSES: Record<CurrencySize, string> = {
   sm: "text-sm font-semibold tracking-tight",
   md: "text-base font-semibold tracking-tight",
   lg: "text-xl font-semibold tracking-tight",
-  xl: "text-xl font-bold tracking-tight sm:text-2xl",
+  xl: "text-xl font-semibold tracking-tight sm:text-2xl",
 };
 
 const DECIMAL_SIZE_CLASSES: Record<CurrencySize, string> = {
-  xs: "text-[10px]",
-  sm: "text-[11px]",
+  xs: "text-xs",
+  sm: "text-xs",
   md: "text-xs",
   lg: "text-xs",
   xl: "text-xs sm:text-sm",

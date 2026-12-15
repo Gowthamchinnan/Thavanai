@@ -172,7 +172,7 @@ All monetary math uses `decimal.js` (`D()`, `safeD()`, `money()`, `precision: 40
 | Route Group | Paths | Responsibility |
 |---|---|---|
 | **Public / Auth** | `/login`, `/post-login`, `/track/[token]` | Login + Demo launch, role-based redirect (`/platform-admin` vs `/dashboard`), public borrower tracking |
-| **Tenant App (`(app)/`)** | `/dashboard` | KPI overview, category breakdown, 14-day collection chart, recent payments |
+| **Tenant App (`(app)/`)** | `/dashboard` | 4 KPI cards (today's collection, balance to collect, overdue, given on active loans) + due-today queue; category breakdown, recent payments and net profit inside one collapsed "View details" group |
 | | `/customers`, `/customers/new`, `/customers/[id]`, `/customers/[id]/edit` | Borrower CRUD, archive/restore, tracking link management, unified post-create loan dialog |
 | | `/loans`, `/loans/new`, `/loans/[id]` | Loan listing, creation (`THAVANAI`/`MONTHLY_VATTI`/`WEEKLY_RUN_VATI`), detail schedule, payment dialog, edit/write-off |
 | | `/collections`, `/collections/today`, `/collections/overdue`, `/collections/upcoming` | Collection queues across installments & interest periods |

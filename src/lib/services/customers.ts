@@ -29,6 +29,7 @@ export interface CustomerListRow {
   createdAt: Date;
   totalLoans: number;
   activeLoans: number;
+  singleActiveLoanId: string | null;
   outstanding: string;
 }
 
@@ -111,6 +112,7 @@ export async function listCustomers(params: CustomerListParams) {
       createdAt: customer.createdAt,
       totalLoans: customerLoans.length,
       activeLoans: activeLoans.length,
+      singleActiveLoanId: activeLoans.length === 1 ? activeLoans[0].id : null,
       outstanding: money(totalCustomerOutstanding),
     };
   });

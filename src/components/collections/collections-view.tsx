@@ -20,7 +20,8 @@ import { Card } from "@/components/ui/card";
 import { Input, SelectNative } from "@/components/ui/input";
 import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
-import { InstallmentStatusBadge, LoanCategoryBadge } from "@/components/shared/status-badge";
+import { InstallmentStatusBadge } from "@/components/shared/status-badge";
+import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { cn } from "@/lib/utils";
 
 const SCOPES: { key: CollectionScope; label: string; href: string; icon: typeof CalendarDays }[] = [
@@ -47,6 +48,12 @@ const META: Record<Exclude<CollectionScope, "all">, { title: string; description
   },
 };
 
+function dueStateLabel(status: string, overdueDays: number, dueDate: string) {
+  if (overdueDays > 0) return `${overdueDays} ${overdueDays === 1 ? "day" : "days"} overdue`;
+  if (status === "DUE_TODAY") return "Due today";
+  return formatDateISO(dueDate);
+}
+
 export async function CollectionsView({
   scope,
   searchParams,
@@ -67,6 +74,10 @@ export async function CollectionsView({
     const proto = forwardedProto ?? (host.startsWith("localhost") || host.startsWith("127.0.0.1") ? "http" : "https");
     const fallbackAppUrl = process.env.NEXT_PUBLIC_APP_URL?.trim()?.replace(/\/$/, "") ?? "";
     const originHint = host ? `${proto}://${host}` : fallbackAppUrl;
+    const canCreateLoan =
+      queueData.permissions.enableThavanai ||
+      queueData.permissions.enableMonthlyVatti ||
+      queueData.permissions.enableWeeklyRunVati;
 
     return (
       <div>
@@ -74,11 +85,13 @@ export async function CollectionsView({
           title={meta.title}
           description={meta.description}
           actions={
-            <Button asChild size="sm">
-              <Link href="/loans/new">
-                <Wallet className="h-4 w-4" /> New loan
-              </Link>
-            </Button>
+            canCreateLoan ? (
+              <Button asChild size="sm">
+                <Link href="/loans/new">
+                  <Wallet className="h-4 w-4" /> New loan
+                </Link>
+              </Button>
+            ) : null
           }
         />
 
@@ -104,6 +117,8 @@ export async function CollectionsView({
     }),
     getActiveLoanCategoryPermissions(),
   ]);
+  const canCreateLoan =
+    permissions.enableThavanai || permissions.enableMonthlyVatti || permissions.enableWeeklyRunVati;
   const hasFilters = Boolean(
     searchParams.q ||
       (searchParams.category && searchParams.category !== "ALL") ||
@@ -118,11 +133,13 @@ export async function CollectionsView({
         title={meta.title}
         description={meta.description}
         actions={
-          <Button asChild size="sm">
-            <Link href="/loans/new">
-              <Wallet className="h-4 w-4" /> New loan
-            </Link>
-          </Button>
+          canCreateLoan ? (
+            <Button asChild size="sm">
+              <Link href="/loans/new">
+                <Wallet className="h-4 w-4" /> New loan
+              </Link>
+            </Button>
+          ) : null
         }
       />
 
@@ -147,22 +164,18 @@ export async function CollectionsView({
         })}
       </div>
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
         <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Due items</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Due items</p>
           <p className="num mt-1 text-xl font-semibold">{result.summary.count}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Scheduled amount</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Scheduled amount</p>
           <p className="num mt-1 text-lg font-semibold">{formatINR(result.summary.scheduledTotal)}</p>
         </Card>
         <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">Still to collect</p>
-          <p className="num mt-1 text-lg font-bold text-primary">{formatINR(result.summary.outstanding)}</p>
-        </Card>
-        <Card className="p-4">
-          <p className="text-[11px] uppercase tracking-wide text-muted-foreground">India date</p>
-          <p className="mt-1 text-sm font-semibold">{formatDateISO(result.today)}</p>
+          <p className="text-xs uppercase tracking-wide text-muted-foreground">Still to collect</p>
+          <p className="num mt-1 text-lg font-semibold text-primary">{formatINR(result.summary.outstanding)}</p>
         </Card>
       </div>
 
@@ -249,15 +262,10 @@ export async function CollectionsView({
           <Card className="hidden overflow-hidden lg:block">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="border-b border-border bg-muted/40 text-[11px] uppercase tracking-wide text-muted-foreground">
+                <thead className="border-b border-border bg-muted/40 text-xs uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 text-left">Customer</th>
-                    <th className="px-4 py-3 text-left">Loan</th>
-                    <th className="px-4 py-3 text-left">Category</th>
-                    <th className="px-4 py-3 text-left">Interest / Installment</th>
                     <th className="px-4 py-3 text-left">Due</th>
-                    <th className="px-4 py-3 text-right">Scheduled</th>
-                    <th className="px-4 py-3 text-right">Paid</th>
                     <th className="px-4 py-3 text-right">To collect</th>
                     <th className="px-4 py-3 text-left">Status</th>
                     <th className="px-4 py-3 text-right">Action</th>
@@ -270,31 +278,28 @@ export async function CollectionsView({
                         <Link href={`/customers/${item.customer.id}`} className="font-semibold text-foreground hover:underline">
                           {item.customer.fullName}
                         </Link>
-                        <p className="num text-[11px] text-muted-foreground">{item.customer.mobile}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <Link href={`/loans/${item.loan.id}`} className="text-xs font-medium text-muted-foreground hover:text-foreground hover:underline">
-                          Loan No: {item.loan.reference}
-                        </Link>
-                        <p className="num text-[11px] text-muted-foreground">Balance {formatINR(item.loanBalance)}</p>
-                      </td>
-                      <td className="px-4 py-3">
-                        <LoanCategoryBadge category={item.category} className="text-[10px]" />
                       </td>
                       <td className="px-4 py-3 text-xs">
-                        #{item.sequence} {item.loan.installmentCount > 0 ? `of ${item.loan.installmentCount}` : ""}
+                        <span
+                          className={cn(
+                            "font-medium",
+                            item.overdueDays > 0
+                              ? "text-rose-600 dark:text-rose-400"
+                              : "text-muted-foreground",
+                          )}
+                        >
+                          {dueStateLabel(item.status, item.overdueDays, item.dueDate)}
+                        </span>
                       </td>
-                      <td className="px-4 py-3 text-xs">
-                        {formatDateISO(item.dueDate)}
-                        {item.overdueDays > 0 && (
-                          <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">{item.overdueDays} day(s) late</p>
+                      <td className="px-4 py-3 text-right">
+                        <CurrencyDisplay amount={item.outstandingAmount} tone="indigo" size="sm" />
+                      </td>
+                      <td className="px-4 py-3">
+                        {item.status === "UPCOMING" ? (
+                          <span className="text-xs text-muted-foreground">—</span>
+                        ) : (
+                          <InstallmentStatusBadge status={item.status} />
                         )}
-                      </td>
-                      <td className="num px-4 py-3 text-right">{formatINR(item.scheduledAmount)}</td>
-                      <td className="num px-4 py-3 text-right text-emerald-700 dark:text-emerald-400 font-medium">{formatINR(item.paidAmount)}</td>
-                      <td className="num px-4 py-3 text-right font-bold text-primary">{formatINR(item.outstandingAmount)}</td>
-                      <td className="px-4 py-3">
-                        <InstallmentStatusBadge status={item.status} />
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-2">
@@ -317,36 +322,32 @@ export async function CollectionsView({
             {result.items.map((item) => (
               <Card key={item.id} className="p-4">
                 <div className="flex items-start justify-between gap-2">
-                  <div>
-                    <Link href={`/customers/${item.customer.id}`} className="font-semibold hover:underline">
-                      {item.customer.fullName}
-                    </Link>
-                    <p className="num text-xs text-muted-foreground">{item.customer.mobile}</p>
-                  </div>
-                  <InstallmentStatusBadge status={item.status} />
-                </div>
-                <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
-                  <Link href={`/loans/${item.loan.id}`} className="num text-xs text-muted-foreground hover:underline">
-                    Loan No: {item.loan.reference}
+                  <Link
+                    href={`/customers/${item.customer.id}`}
+                    className="min-w-0 truncate font-semibold hover:underline"
+                  >
+                    {item.customer.fullName}
                   </Link>
-                  <LoanCategoryBadge category={item.category} className="text-[10px]" />
-                  <span>
-                    #{item.sequence}
-                  </span>
-                  <span>Due {formatDateISO(item.dueDate)}</span>
-                  {item.overdueDays > 0 && (
-                    <span className="font-medium text-rose-600 dark:text-rose-400">{item.overdueDays} day(s) late</span>
-                  )}
+                  {item.status === "UPCOMING" ? null : <InstallmentStatusBadge status={item.status} />}
                 </div>
-                <div className="mt-3 flex items-end justify-between gap-2">
-                  <div>
-                    <p className="text-[10px] uppercase tracking-wide text-muted-foreground">To collect</p>
-                    <p className="num text-base font-bold text-primary">{formatINR(item.outstandingAmount)}</p>
-                    <p className="num text-[10px] text-muted-foreground">
-                      {formatINR(item.paidAmount)} paid of {formatINR(item.scheduledAmount)}
-                    </p>
+                <p
+                  className={cn(
+                    "mt-1 text-xs",
+                    item.overdueDays > 0
+                      ? "font-medium text-rose-600 dark:text-rose-400"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  {dueStateLabel(item.status, item.overdueDays, item.dueDate)}
+                </p>
+                <div className="mt-3 flex items-end justify-between gap-3 border-t border-border/60 pt-3">
+                  <div className="min-w-0">
+                    <p className="text-xs text-muted-foreground">To collect</p>
+                    <div className="mt-0.5">
+                      <CurrencyDisplay amount={item.outstandingAmount} tone="indigo" size="md" />
+                    </div>
                   </div>
-                  <Button asChild size="sm">
+                  <Button asChild size="lg" className="shrink-0">
                     <Link href={`/loans/${item.loan.id}?pay=1`}>Collect</Link>
                   </Button>
                 </div>

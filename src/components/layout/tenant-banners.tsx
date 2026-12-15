@@ -41,9 +41,7 @@ export function TenantBillingHoldBanner() {
       >
         <Lock className="mt-0.5 h-4 w-4 shrink-0 text-rose-600 dark:text-rose-300" />
         <div className="min-w-0 flex-1">
-          <span className="font-semibold">Billing Hold (Read-Only Mode):</span> You can view all existing records and
-          download statements, while creating or editing customers, loans, and payments is temporarily paused until
-          subscription renewal.
+          <span className="font-semibold">Billing Hold (Read-Only Mode):</span> Read-only until subscription renewal.
         </div>
       </div>
     </div>
@@ -65,7 +63,7 @@ export function TenantMaintenanceScreen({
         <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-[#F6FBF7] p-2 shadow-sm">
           <BrandLogo src={logoUrl} size="md" className="h-10 w-10 rounded-lg" alt={`${businessName} logo`} />
         </div>
-        <div className="mx-auto mt-5 inline-flex items-center gap-1.5 rounded-full border border-[#8EB69B]/30 bg-[#163832] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-[#8EB69B]">
+        <div className="mx-auto mt-5 inline-flex items-center gap-1.5 rounded-full border border-[#8EB69B]/30 bg-[#163832] px-3 py-1 text-xs font-semibold uppercase tracking-wider text-[#8EB69B]">
           <Wrench className="h-3.5 w-3.5" /> Maintenance Mode
         </div>
         <h1 className="mt-4 text-xl font-bold tracking-tight text-white">{businessName}</h1>

@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Search, Users } from "lucide-react";
+import { Eye, MessageCircle, Search, Users } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listCustomers } from "@/lib/services/customers";
 import { getActiveLoanCategoryPermissions, isRunVatiFlexibleDaysEnabled, isTamilHelperLabelsEnabled } from "@/lib/services/feature-guard";
 import { getIndiaTodayISO } from "@/lib/dates";
+import { normalizeWhatsAppNumber } from "@/lib/whatsapp";
 import { PageHeader } from "@/components/shared/page-header";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { Button } from "@/components/ui/button";
@@ -15,6 +16,19 @@ import { CustomerCreateDialog } from "@/components/forms/customer-create-dialog"
 
 export const metadata: Metadata = { title: "Customers" };
 export const dynamic = "force-dynamic";
+
+function firstGrapheme(name: string): string {
+  const trimmed = name.trim();
+  if (!trimmed) return "?";
+  try {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+    const first = segmenter.segment(trimmed)[Symbol.iterator]().next().value;
+    if (first?.segment) return first.segment;
+  } catch {
+    // Older runtimes without Intl.Segmenter fall through to code-point slicing.
+  }
+  return Array.from(trimmed)[0] ?? "?";
+}
 
 export default async function CustomersPage({
   searchParams,
@@ -111,14 +125,12 @@ export default async function CustomersPage({
           <div className="hidden overflow-hidden rounded-xl border border-border bg-card md:block">
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="border-b border-border bg-muted/35 text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                <thead className="border-b border-border bg-muted/35 text-xs font-medium uppercase tracking-wide text-muted-foreground">
                   <tr>
                     <th className="px-4 py-3 text-left">Customer</th>
                     <th className="px-4 py-3 text-left">Mobile</th>
-                    <th className="px-4 py-3 text-right">Loans</th>
-                    <th className="px-4 py-3 text-right">Amount Left</th>
-                    <th className="px-4 py-3 text-left">Status</th>
-                    <th className="px-4 py-3 text-right">Action</th>
+                    <th className="px-4 py-3 text-right">Balance</th>
+                    <th className="px-4 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -127,33 +139,27 @@ export default async function CustomersPage({
                     return (
                       <tr key={customer.id} className="transition-colors hover:bg-muted/25">
                         <td className="px-4 py-3">
-                          <Link href={`/customers/${customer.id}`} className="font-semibold text-foreground hover:underline">
-                            {customer.fullName}
-                          </Link>
-                          <p className="num text-[11px] text-muted-foreground">{customer.code}</p>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              href={`/customers/${customer.id}`}
+                              className="font-semibold text-foreground hover:underline"
+                            >
+                              {customer.fullName}
+                            </Link>
+                            {customer.archivedAt ? (
+                              <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                                Archived
+                              </span>
+                            ) : null}
+                          </div>
                         </td>
                         <td className="num px-4 py-3 text-muted-foreground">{customer.mobile}</td>
-                        <td className="num px-4 py-3 text-right">
-                          <span className="font-medium text-foreground">{customer.activeLoans}</span>
-                          <span className="text-muted-foreground"> / {customer.totalLoans}</span>
-                        </td>
                         <td className="px-4 py-3 text-right">
                           <CurrencyDisplay
                             amount={customer.outstanding}
                             tone={hasBalance ? "indigo" : "default"}
                             size="sm"
                           />
-                        </td>
-                        <td className="px-4 py-3">
-                          <span
-                            className={`inline-flex items-center rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                              customer.archivedAt
-                                ? "bg-muted text-muted-foreground"
-                                : "bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]"
-                            }`}
-                          >
-                            {customer.archivedAt ? "Archived" : "Active"}
-                          </span>
                         </td>
                         <td className="px-4 py-3 text-right">
                           <Button asChild variant="outline" size="sm">
@@ -172,50 +178,69 @@ export default async function CustomersPage({
           <div className="grid gap-3 md:hidden">
             {result.items.map((customer) => {
               const hasBalance = Number(customer.outstanding) > 0;
+              const waNumber = normalizeWhatsAppNumber(customer.mobile);
               return (
-                <div key={customer.id} className="card-surface p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:hover:border-[#235347]">
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <Link href={`/customers/${customer.id}`} className="block truncate font-semibold text-foreground hover:underline">
-                        {customer.fullName}
-                      </Link>
-                      <p className="num text-xs text-muted-foreground">
-                        {customer.code} · {customer.mobile}
-                      </p>
-                    </div>
+                <div key={customer.id} className="card-surface p-4">
+                  <div className="flex items-center gap-3">
                     <span
-                      className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                        customer.archivedAt
-                          ? "bg-muted text-muted-foreground"
-                          : "bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]"
-                      }`}
+                      aria-hidden="true"
+                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[#DAF1DE] text-base font-semibold text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]"
                     >
-                      {customer.archivedAt ? "Archived" : "Active"}
+                      {firstGrapheme(customer.fullName)}
                     </span>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Link
+                          href={`/customers/${customer.id}`}
+                          className="min-w-0 truncate font-semibold text-foreground hover:underline"
+                        >
+                          {customer.fullName}
+                        </Link>
+                        {customer.archivedAt ? (
+                          <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
+                            Archived
+                          </span>
+                        ) : null}
+                      </div>
+                      <a
+                        href={`tel:${customer.mobile}`}
+                        className="num mt-0.5 block text-xs text-muted-foreground hover:text-foreground hover:underline"
+                      >
+                        {customer.mobile}
+                      </a>
+                    </div>
+                    <div className="shrink-0">
+                      <CurrencyDisplay
+                        amount={customer.outstanding}
+                        tone={hasBalance ? "indigo" : "default"}
+                        size="xl"
+                      />
+                    </div>
                   </div>
 
-                  <div className="mt-3 flex items-end justify-between gap-3 border-t border-[#D3E6D8]/60 pt-3 dark:border-[#163832]">
-                    <div>
-                      <p className="text-[10px] font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Amount Left</p>
-                      <div className="mt-0.5">
-                        <CurrencyDisplay
-                          amount={customer.outstanding}
-                          tone={hasBalance ? "indigo" : "default"}
-                          size="md"
-                        />
-                      </div>
-                    </div>
-                    <div className="flex items-center gap-3">
-                      <div className="text-right">
-                        <p className="text-[11px] text-muted-foreground">Loans</p>
-                        <p className="num text-xs font-medium text-foreground">
-                          {customer.activeLoans} / {customer.totalLoans}
-                        </p>
-                      </div>
-                      <Button asChild variant="outline" size="sm">
-                        <Link href={`/customers/${customer.id}`}>View</Link>
+                  <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+                    {customer.singleActiveLoanId ? (
+                      <Button asChild size="lg" className="flex-1">
+                        <Link href={`/loans/${customer.singleActiveLoanId}?pay=1`}>Collect</Link>
                       </Button>
-                    </div>
+                    ) : null}
+                    {waNumber ? (
+                      <Button asChild variant="outline" size="icon" className="h-11 w-11 shrink-0">
+                        <a
+                          href={`https://wa.me/${waNumber}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`WhatsApp ${customer.fullName}`}
+                        >
+                          <MessageCircle className="h-4 w-4" />
+                        </a>
+                      </Button>
+                    ) : null}
+                    <Button asChild variant="outline" size="icon" className="h-11 w-11 shrink-0">
+                      <Link href={`/customers/${customer.id}`} aria-label={`View ${customer.fullName}`}>
+                        <Eye className="h-4 w-4" />
+                      </Link>
+                    </Button>
                   </div>
                 </div>
               );

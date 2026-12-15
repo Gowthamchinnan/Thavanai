@@ -82,7 +82,7 @@ function RailLinks({ collapsed, enableFundPartners }: { collapsed: boolean; enab
         return (
           <div key={group.label}>
             {!collapsed ? (
-              <p className="px-5 pb-1.5 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#8EB69B]/80">
+              <p className="px-5 pb-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#8EB69B]/80">
                 {group.label}
               </p>
             ) : (
@@ -161,7 +161,7 @@ function DrawerLinks({
         if (!items.length) return null;
         return (
           <div key={group.label}>
-            <p className="px-3 pb-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-[#4A6B5D] dark:text-[#8EB69B]">
+            <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#4A6B5D] dark:text-[#8EB69B]">
               {group.label}
             </p>
             <div className="space-y-1">
@@ -245,17 +245,10 @@ export function AppNav({
             </div>
             {!collapsed ? (
               <div className="min-w-0">
-                <div className="flex items-center gap-1.5">
-                  <p className="truncate text-xs font-semibold tracking-tight text-white">
-                    ThaiNova Technologies
-                  </p>
-                  {admin.isDemo ? (
-                    <span className="rounded border border-amber-400/40 bg-amber-500/20 px-1 py-0.5 text-[9px] font-bold text-amber-200">
-                      DEMO
-                    </span>
-                  ) : null}
-                </div>
-                <p className="truncate text-[10px] text-[#8EB69B]">{businessName}</p>
+                <p className="truncate text-xs font-semibold tracking-tight text-white">
+                  ThaiNova Technologies
+                </p>
+                <p className="truncate text-xs text-[#8EB69B]">{businessName}</p>
               </div>
             ) : null}
           </div>
@@ -306,7 +299,7 @@ export function AppNav({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-white">{admin.name}</p>
-                  <p className="truncate text-[10px] text-[#8EB69B]">{admin.email}</p>
+                  <p className="truncate text-xs text-[#8EB69B]">{admin.email}</p>
                 </div>
                 <form action={logoutAction}>
                   <Button
@@ -320,7 +313,6 @@ export function AppNav({
                   </Button>
                 </form>
               </div>
-              <p className="px-2 pt-1.5 text-[10px] text-[#8EB69B]/80">INR · Asia/Kolkata · Manual collections</p>
             </>
           )}
         </div>
@@ -353,7 +345,7 @@ export function AppNav({
                   <div className="flex items-center gap-1.5">
                     <p className="truncate text-sm font-semibold">{businessName}</p>
                     {admin.isDemo ? (
-                      <span className="rounded border border-amber-500/30 bg-amber-500/20 px-1.5 py-0.5 text-[10px] font-bold text-amber-800 dark:text-amber-300">
+                      <span className="rounded border border-amber-500/30 bg-amber-500/20 px-1.5 py-0.5 text-xs font-bold text-amber-800 dark:text-amber-300">
                         DEMO
                       </span>
                     ) : null}
@@ -384,7 +376,7 @@ export function AppNav({
                 <DropdownMenuContent align="end" className="w-56">
                   <DropdownMenuLabel>
                     <span className="block truncate text-sm font-semibold text-foreground">{admin.name}</span>
-                    <span className="block truncate text-[11px] font-normal">{admin.email}</span>
+                    <span className="block truncate text-xs font-normal">{admin.email}</span>
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem asChild>
@@ -429,7 +421,7 @@ export function AppNav({
               </div>
               <div className="min-w-0">
                 <p className="truncate text-sm font-semibold">{businessName}</p>
-                <p className="truncate text-[11px] text-muted-foreground">ThaiNova Technologies</p>
+                <p className="truncate text-xs text-muted-foreground">ThaiNova Technologies</p>
               </div>
             </div>
           </div>
@@ -463,24 +455,24 @@ export function AppNav({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex touch-manipulation select-none flex-col items-center gap-1 py-2.5 text-[10px] font-medium transition-transform duration-75 active:scale-95 active:bg-muted/60",
+                  "flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-1 px-1 py-2.5 text-xs font-medium transition-transform duration-75 active:scale-95 active:bg-muted/60",
                   active
                     ? "font-semibold text-[#235347] dark:text-[#DAF1DE]"
                     : "text-[#4A6B5D] dark:text-[#8EB69B]",
                 )}
               >
                 <Icon className="h-5 w-5" />
-                {item.label}
+                <span className="truncate">{item.label}</span>
               </Link>
             );
           })}
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            className="flex touch-manipulation select-none flex-col items-center gap-1 py-2.5 text-[10px] font-medium text-[#4A6B5D] transition-transform duration-75 active:scale-95 active:bg-muted/60 dark:text-[#8EB69B]"
+            className="flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-1 px-1 py-2.5 text-xs font-medium text-[#4A6B5D] transition-transform duration-75 active:scale-95 active:bg-muted/60 dark:text-[#8EB69B]"
           >
             <MoreHorizontal className="h-5 w-5" />
-            More
+            <span className="truncate">More</span>
           </button>
         </div>
       </nav>

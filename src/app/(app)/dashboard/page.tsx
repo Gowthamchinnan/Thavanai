@@ -18,12 +18,14 @@ export default async function DashboardPage() {
     getActiveLoanCategoryPermissions(),
     isTamilHelperLabelsEnabled(),
   ]);
+  const anyLoanModuleEnabled =
+    permissions.enableThavanai || permissions.enableMonthlyVatti || permissions.enableWeeklyRunVati;
 
   return (
     <div className="space-y-6">
       <PageHeader
         title="Finance Dashboard"
-        description="Daily collections, pending balances, and loan overview."
+        description="Daily collections and balances."
         actions={
           <>
             <Button asChild variant="outline" size="sm">
@@ -31,11 +33,13 @@ export default async function DashboardPage() {
                 <UserPlus className="h-4 w-4" /> Add customer
               </Link>
             </Button>
-            <Button asChild size="sm">
-              <Link href="/loans/new">
-                <Wallet className="h-4 w-4" /> Create loan
-              </Link>
-            </Button>
+            {anyLoanModuleEnabled ? (
+              <Button asChild size="sm">
+                <Link href="/loans/new">
+                  <Wallet className="h-4 w-4" /> Create loan
+                </Link>
+              </Button>
+            ) : null}
             <Button asChild variant="outline" size="sm">
               <Link href="/loans?status=ACTIVE">
                 <ReceiptIndianRupee className="h-4 w-4" /> Record collection

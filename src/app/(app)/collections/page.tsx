@@ -37,6 +37,10 @@ export default async function CollectionsIndexPage({
         : data.todayProgress.overdueCount > 0
           ? "overdue"
           : "all";
+  const canCreateLoan =
+    data.permissions.enableThavanai ||
+    data.permissions.enableMonthlyVatti ||
+    data.permissions.enableWeeklyRunVati;
 
   return (
     <div>
@@ -44,11 +48,13 @@ export default async function CollectionsIndexPage({
         title="Collect"
         description="Tap a borrower to record today's or overdue manual collections in 2 taps."
         actions={
-          <Button asChild size="sm">
-            <Link href="/loans/new">
-              <Wallet className="h-4 w-4" /> New loan
-            </Link>
-          </Button>
+          canCreateLoan ? (
+            <Button asChild size="sm">
+              <Link href="/loans/new">
+                <Wallet className="h-4 w-4" /> New loan
+              </Link>
+            </Button>
+          ) : null
         }
       />
 
