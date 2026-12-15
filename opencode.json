@@ -1,0 +1,13 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "permission": {
+    "bash": {
+      "*": "allow",
+      "npm run build*": "deny",
+      "npx next build*": "deny",
+      "next build*": "deny",
+      "npx prisma migrate*": "deny",
+      "npx prisma db push*": "deny"
+    }
+  }
+}

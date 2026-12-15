@@ -377,6 +377,28 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   will-change: transform, opacity;
 }
 
+/* Native expandable sections (<details>/<summary>) for collapsed detail groups */
+summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+summary::marker,
+summary::-webkit-details-marker {
+  content: "";
+  display: none;
+}
+
+summary:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+details[open] > summary .details-chevron {
+  transform: rotate(180deg);
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;

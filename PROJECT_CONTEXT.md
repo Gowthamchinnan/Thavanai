@@ -254,7 +254,7 @@ All monetary math uses `decimal.js` (`D()`, `safeD()`, `money()`, `precision: 40
   - `CustomerForm` includes a **"Create first loan immediately"** checkbox (`createInitialLoan`). When checked, the customer is saved first (`createCustomerAction` with `createInitialLoan: false`), and `CustomerCreateDialog` / `NewCustomerFlow` immediately opens the full `LoanCreateDialog` (`LoanForm`) pre-selected to the newly created customer—giving access to all categories (`THAVANAI`, `MONTHLY_VATTI`, `WEEKLY_RUN_VATI`), schedules, rates, and flexible day options without duplicating loan form fields.
 - **Spoken Tamil Helper Labels (`src/lib/i18n/tamil-labels.ts`, `src/components/shared/tamil-sub-label.tsx`):**
   - Gated by `tamilHelperLabels` (`false` by default).
-  - `<TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.<key>} />` renders everyday spoken Tamil sub-labels beneath English UI terms (e.g., `thavanai` → `வாரத் தவணை`, `monthlyVatti` → `மாத வட்டி`, `runVati` → `நாள் வட்டி`, `netDisbursed` → `கையில் கொடுத்த காசு`, `principal` → `அசல்`, `interest` → `வட்டி`, `collected` → `வசூல் ஆனது`, `balance` → `பாக்கி`, `dueToday` → `இன்னைக்கு வர வேண்டியது`, `overdue` → `தாமதம்`, `netProfit` → `மொத்த லாபம்`).
+  - `<TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.<key>} />` renders everyday spoken Tamil sub-labels beneath English UI terms (e.g., `thavanai` → `வாரத் தவணை`, `monthlyVatti` → `மாத வட்டி`, `runVati` → `நாள் வட்டி`, `netDisbursed` → `கையில் கொடுத்தது`, `principal` → `அசல்`, `interest` → `வட்டி`, `collected` → `வசூல் ஆனது`, `balance` → `பாக்கி`, `dueToday` → `இன்று வசூல்`, `overdue` → `தாமதம்`, `netProfit` → `மொத்த லாபம்`).
 
 ---
 

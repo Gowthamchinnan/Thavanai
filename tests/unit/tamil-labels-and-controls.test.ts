@@ -106,12 +106,12 @@ describe("Spoken Tamil Helper Labels & Per-Client Toggle", () => {
     expect(TAMIL_HELPER_LABELS.runVati).toBe("நாள் வட்டி");
     expect(TAMIL_HELPER_LABELS.loanAmount).toBe("கடன் தொகை");
     expect(TAMIL_HELPER_LABELS.deduction).toBe("முன் கழிவு");
-    expect(TAMIL_HELPER_LABELS.netDisbursed).toBe("கையில் கொடுத்த காசு");
+    expect(TAMIL_HELPER_LABELS.netDisbursed).toBe("கையில் கொடுத்தது");
     expect(TAMIL_HELPER_LABELS.principal).toBe("அசல்");
     expect(TAMIL_HELPER_LABELS.interest).toBe("வட்டி");
     expect(TAMIL_HELPER_LABELS.collected).toBe("வசூல் ஆனது");
     expect(TAMIL_HELPER_LABELS.balance).toBe("பாக்கி");
-    expect(TAMIL_HELPER_LABELS.dueToday).toBe("இன்னைக்கு வர வேண்டியது");
+    expect(TAMIL_HELPER_LABELS.dueToday).toBe("இன்று வசூல்");
     expect(TAMIL_HELPER_LABELS.overdue).toBe("தாமதம்");
     expect(TAMIL_HELPER_LABELS.netProfit).toBe("மொத்த லாபம்");
     expect(TAMIL_HELPER_LABELS.customers).toBe("வாடிக்கையாளர்கள்");
@@ -122,7 +122,7 @@ describe("Spoken Tamil Helper Labels & Per-Client Toggle", () => {
     expect(getTamilCategoryLabel("WEEKLY_RUN_VATI")).toBe("நாள் வட்டி");
 
     expect(getTamilHelperLabel(false, "dueToday")).toBeNull();
-    expect(getTamilHelperLabel(true, "dueToday")).toBe("இன்னைக்கு வர வேண்டியது");
+    expect(getTamilHelperLabel(true, "dueToday")).toBe("இன்று வசூல்");
   });
 
   it("persists per-client tamilHelperLabels isolation without affecting other clients", async () => {

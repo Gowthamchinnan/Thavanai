@@ -13,7 +13,7 @@ export function TamilSubLabel({
   return (
     <span
       className={cn(
-        "block text-[11px] font-normal leading-snug text-muted-foreground break-words",
+        "block line-clamp-2 text-xs font-normal leading-tight text-muted-foreground",
         className,
       )}
     >
