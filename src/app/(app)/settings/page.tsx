@@ -51,7 +51,7 @@ export default async function SettingsPage() {
       ) : null}
 
       <Card className="mb-4">
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3">
+        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 p-4">
           <div>
             <CardTitle className="flex items-center gap-2 text-base">
               <FileEdit className="h-4 w-4 text-primary" /> Entry Management (Fix Wrong Entries)
@@ -72,7 +72,7 @@ export default async function SettingsPage() {
         <>
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
-              <CardHeader>
+              <CardHeader className="p-4 pb-2">
                 <CardTitle className="flex items-center gap-2">
                   <Settings2 className="h-4 w-4 text-primary" /> Business &amp; receipt identity
                 </CardTitle>
@@ -82,7 +82,7 @@ export default async function SettingsPage() {
                     : "The business name appears on receipts, statements and Excel exports. Receipt header and footer are printed on PDFs."}
                 </p>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-4 pt-0">
                 {admin.role === "CLIENT_OWNER" ? (
                   <div className="space-y-3 text-xs">
                     <div className="flex items-center gap-3 rounded-lg border border-border bg-muted/30 p-3">
@@ -118,25 +118,25 @@ export default async function SettingsPage() {
 
             <div className="space-y-4">
               <Card>
-                <CardHeader>
+                <CardHeader className="p-4 pb-2">
                   <CardTitle className="flex items-center gap-2">
                     <UserRound className="h-4 w-4 text-primary" /> Administrator profile
                   </CardTitle>
                   <p className="text-xs text-muted-foreground">Contact identity for this installation. Email changes apply on next sign-in.</p>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="p-4 pt-0">
                   <ProfileForm name={admin.name} email={admin.email} />
                 </CardContent>
               </Card>
 
               <Card>
-                <CardHeader>
+                <CardHeader className="p-4 pb-2">
                   <CardTitle className="flex items-center gap-2">
                     <KeyRound className="h-4 w-4 text-primary" /> Change password
                   </CardTitle>
                   <p className="text-xs text-muted-foreground">Passwords are hashed with Argon2id. Use a long, unique passphrase.</p>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="p-4 pt-0">
                   <PasswordForm />
                 </CardContent>
               </Card>
@@ -145,7 +145,7 @@ export default async function SettingsPage() {
 
           <div className="mt-4">
             <Card>
-              <CardHeader className="flex-row items-center justify-between">
+              <CardHeader className="flex-row items-center justify-between p-4">
                 <div>
                   <CardTitle className="flex items-center gap-2">
                     <History className="h-4 w-4 text-primary" /> Recent audit history
@@ -154,7 +154,7 @@ export default async function SettingsPage() {
                 </div>
                 <Badge variant="outline">{logs.length} entries</Badge>
               </CardHeader>
-              <CardContent>
+              <CardContent className="p-4 pt-0">
                 {logs.length === 0 ? (
                   <p className="py-6 text-center text-sm text-muted-foreground">No audit entries yet.</p>
                 ) : (

@@ -269,11 +269,7 @@ export default async function LoansPage({
                           />
                         </td>
                         <td className="px-4 py-3">
-                          {loan.status === "ACTIVE" ? (
-                            <span className="text-xs text-muted-foreground">—</span>
-                          ) : (
-                            <LoanStatusBadge status={loan.status} />
-                          )}
+                          {loan.status === "ACTIVE" ? null : <LoanStatusBadge status={loan.status} />}
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center justify-end gap-2">

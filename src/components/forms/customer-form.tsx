@@ -263,7 +263,7 @@ export function CustomerForm({
         >
           Cancel
         </Button>
-        <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={isBusy}>
+        <Button type="submit" size="lg" className="min-h-11 w-full sm:w-auto" disabled={isBusy}>
           {isBusy ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />

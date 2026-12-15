@@ -743,7 +743,7 @@ export function PaymentForm({
           ) : (
             <span className="hidden sm:inline" />
           )}
-          <Button type="submit" className="min-h-11 w-full sm:w-auto" disabled={isSubmitting || !active}>
+          <Button type="submit" size="lg" className="min-h-11 w-full sm:w-auto" disabled={isSubmitting || !active}>
             {isSubmitting ? <RoyalInlineSpinner /> : <CheckCircle2 className="h-4 w-4" />}
             {isSubmitting ? "Recording…" : "Record payment"}
           </Button>

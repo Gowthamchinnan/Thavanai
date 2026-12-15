@@ -1100,7 +1100,7 @@ export function LoanForm({
         {/* Schedule Preview Column */}
         <div className="space-y-5 lg:sticky lg:top-20 lg:self-start">
           <Card>
-            <CardHeader>
+            <CardHeader className="p-4 pb-2">
               <CardTitle className="flex items-center justify-between text-base">
                 <span>Schedule preview</span>
                 <span className={`text-xs font-medium px-2 py-0.5 rounded-full border ${LOAN_CATEGORY_TONES[category ?? "THAVANAI"]}`}>
@@ -1108,7 +1108,7 @@ export function LoanForm({
                 </span>
               </CardTitle>
             </CardHeader>
-            <CardContent>
+            <CardContent className="p-4 pt-0">
               {category === "THAVANAI" && (
                 <div>
                   {thavanaiSchedule?.rows && thavanaiSchedule.rows.length > 0 ? (
@@ -1235,7 +1235,7 @@ export function LoanForm({
                     Cancel
                   </Button>
                 )}
-                <Button type="submit" className={isDialog ? "min-h-11 w-full sm:flex-1" : "min-h-11 w-full"} disabled={isBusy}>
+                <Button type="submit" size="lg" className={isDialog ? "min-h-11 w-full sm:flex-1" : "min-h-11 w-full"} disabled={isBusy}>
                   {isBusy ? (
                     <>
                       <Loader2 className="h-4 w-4 animate-spin" />

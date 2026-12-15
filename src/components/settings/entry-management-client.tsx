@@ -967,7 +967,7 @@ export function EntryManagementClient({
 
       {/* Immutable Audit & Correction Trail */}
       <Card>
-        <CardHeader className="flex flex-row items-center justify-between pb-3">
+        <CardHeader className="flex flex-row items-center justify-between p-4 pb-2">
           <CardTitle className="flex items-center gap-2 text-base">
             <History className="h-4 w-4 text-primary" /> Recent Edit &amp; Correction History
           </CardTitle>
@@ -988,7 +988,7 @@ export function EntryManagementClient({
             </Button>
           ) : null}
         </CardHeader>
-        <CardContent>
+        <CardContent className="p-4 pt-0">
           {auditLogs.length === 0 ? (
             <p className="py-4 text-center text-xs text-muted-foreground">No edits or corrections recorded yet.</p>
           ) : (

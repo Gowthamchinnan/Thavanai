@@ -370,7 +370,7 @@ export function FundPartnersDashboard({
       {/* 1. Top Fund Health Summary Cards (2x2 mobile / 4-col desktop) */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
         <Card className="border-[#8EB69B]/35 bg-[#F6FBF7] dark:border-[#163832] dark:bg-[#0B2B26]">
-          <CardContent className="p-3.5 sm:p-4">
+          <CardContent className="p-4">
             <div className="flex items-center justify-between gap-1">
               <p className="text-xs font-medium text-[#235347] dark:text-[#8EB69B]">Total Invested Fund</p>
               <Wallet className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" />
@@ -382,7 +382,7 @@ export function FundPartnersDashboard({
         </Card>
 
         <Card className="border-[#8EB69B]/35 bg-[#F6FBF7] dark:border-[#163832] dark:bg-[#0B2B26]">
-          <CardContent className="p-3.5 sm:p-4">
+          <CardContent className="p-4">
             <div className="flex items-center justify-between gap-1">
               <p className="text-xs font-medium text-[#235347] dark:text-[#8EB69B]">Deployed in Market</p>
               <Banknote className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" />
@@ -394,7 +394,7 @@ export function FundPartnersDashboard({
         </Card>
 
         <Card className="border-[#8EB69B]/35 bg-[#DAF1DE]/45 dark:border-[#235347] dark:bg-[#163832]/70">
-          <CardContent className="p-3.5 sm:p-4">
+          <CardContent className="p-4">
             <div className="flex items-center justify-between gap-1">
               <p className="text-xs font-semibold text-[#163832] dark:text-[#DAF1DE]">Available Cash-in-Hand</p>
               <CheckCircle2 className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" />
@@ -413,7 +413,7 @@ export function FundPartnersDashboard({
         </Card>
 
         <Card className="border-[#8EB69B]/35 bg-[#F6FBF7] dark:border-[#163832] dark:bg-[#0B2B26]">
-          <CardContent className="p-3.5 sm:p-4">
+          <CardContent className="p-4">
             <div className="flex items-center justify-between gap-1">
               <p className="text-xs font-medium text-[#235347] dark:text-[#8EB69B]">Total Profit Distributed</p>
               <HandCoins className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" />
@@ -929,6 +929,7 @@ export function FundPartnersDashboard({
               </Button>
               <Button
                 type="submit"
+                size="lg"
                 disabled={savingPartner}
                 className="min-h-11 bg-[#235347] text-white hover:bg-[#163832]"
               >
@@ -1056,6 +1057,7 @@ export function FundPartnersDashboard({
               </Button>
               <Button
                 type="submit"
+                size="lg"
                 disabled={savingTx}
                 className="min-h-11 bg-[#235347] text-white hover:bg-[#163832]"
               >

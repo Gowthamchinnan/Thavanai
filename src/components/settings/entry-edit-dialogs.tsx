@@ -193,7 +193,7 @@ export function CustomerEditDialog({
               <Button type="button" variant="outline" onClick={() => setConfirming(false)} disabled={pending}>
                 Back to edit
               </Button>
-              <Button type="button" onClick={handleConfirmSave} disabled={pending}>
+              <Button type="button" size="lg" onClick={handleConfirmSave} disabled={pending}>
                 {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                 Confirm &amp; save
               </Button>
@@ -230,7 +230,7 @@ export function CustomerEditDialog({
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={changes.length === 0}>
+              <Button type="submit" size="lg" disabled={changes.length === 0}>
                 Review changes
               </Button>
             </DialogFooter>
@@ -750,7 +750,7 @@ export function LoanEditDialog({
               <Button type="button" variant="outline" onClick={() => setConfirming(false)} disabled={pending}>
                 Back to edit
               </Button>
-              <Button type="button" onClick={handleConfirmSave} disabled={pending}>
+              <Button type="button" size="lg" onClick={handleConfirmSave} disabled={pending}>
                 {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                 Confirm &amp; save changes
               </Button>
@@ -1088,7 +1088,7 @@ export function LoanEditDialog({
               <Button type="button" variant="outline" onClick={onClose}>
                 Cancel
               </Button>
-              <Button type="submit" disabled={reason.trim().length < 5 || changes.length === 0}>
+              <Button type="submit" size="lg" disabled={reason.trim().length < 5 || changes.length === 0}>
                 Review changes
               </Button>
             </DialogFooter>
@@ -1220,7 +1220,7 @@ export function PaymentCorrectDialog({
               <Button type="button" variant="outline" onClick={() => setConfirming(false)} disabled={pending}>
                 Back to edit
               </Button>
-              <Button type="button" onClick={handleConfirmSave} disabled={pending}>
+              <Button type="button" size="lg" onClick={handleConfirmSave} disabled={pending}>
                 {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <CheckCircle2 className="h-4 w-4" />}
                 Confirm &amp; issue corrected receipt
               </Button>
@@ -1281,7 +1281,7 @@ export function PaymentCorrectDialog({
                 <Button type="button" variant="outline" onClick={onClose}>
                   Cancel
                 </Button>
-                <Button type="submit" disabled={reason.trim().length < 5}>
+                <Button type="submit" size="lg" disabled={reason.trim().length < 5}>
                   Review correction
                 </Button>
               </DialogFooter>

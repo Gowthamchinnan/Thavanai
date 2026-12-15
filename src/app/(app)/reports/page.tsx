@@ -77,7 +77,7 @@ export default async function ReportsPage() {
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)]">
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 pb-2">
             <CardTitle className="flex items-center gap-2">
               <FileSpreadsheet className="h-4 w-4 text-primary" /> Download a report
             </CardTitle>
@@ -85,13 +85,13 @@ export default async function ReportsPage() {
               Default range {formatDateISO(range.from)} to {formatDateISO(today)}. Choose a report and range, then download.
             </p>
           </CardHeader>
-          <CardContent>
+          <CardContent className="p-4 pt-0">
             <ReportDownloadForm defaultFrom={range.from} defaultTo={today} reportOptions={visibleReports} />
           </CardContent>
         </Card>
 
         <Card>
-          <CardHeader>
+          <CardHeader className="p-4 pb-2">
             <CardTitle className="flex items-center gap-2">
               <CalendarRange className="h-4 w-4 text-primary" /> What each report contains
             </CardTitle>
@@ -108,7 +108,7 @@ export default async function ReportsPage() {
       </div>
 
       <Card className="mt-4">
-        <CardContent className="flex items-start gap-3 pt-5 text-xs text-muted-foreground">
+        <CardContent className="flex items-start gap-3 p-4 text-xs text-muted-foreground">
           <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
           <div className="space-y-1">
             <p className="font-medium text-foreground">Reporting integrity</p>

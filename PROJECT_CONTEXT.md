@@ -219,7 +219,7 @@ All monetary math uses `decimal.js` (`D()`, `safeD()`, `money()`, `precision: 40
 | `enableWeeklyRunVati` | `Client.enableWeeklyRunVati` (Control DB) / `ClientControlConfig` (`__primary__`) | `true` | `getActiveLoanCategoryPermissions()`, `assertLoanCategoryEnabled("WEEKLY_RUN_VATI")`, UI category tabs |
 | `enableCapitalLedger` *(Fund & Partners)* | `ClientControlConfig.enableCapitalLedger` (`_platform_control_config`) | `false` (`true` in Demo) | `isFundPartnersEnabled()`, `assertFundPartnersEnabled()`, nav link in `app-nav.tsx`, `/fund-partners` page & actions |
 | `runVatiFlexibleDays` | `ClientControlConfig.runVatiFlexibleDays` (`_platform_control_config`) | `false` (`true` in Demo) | `isRunVatiFlexibleDaysEnabled()`, per-day rate & day-breakdown UI in `LoanForm`, `PaymentForm`, `PublicTrackingView` |
-| `tamilHelperLabels` | `ClientControlConfig.tamilHelperLabels` (`_platform_control_config`) | `false` (`false` in Demo) | `isTamilHelperLabelsEnabled()`, `<TamilSubLabel>` rendering across forms/cards/tracking |
+| `tamilHelperLabels` | `ClientControlConfig.tamilHelperLabels` (`_platform_control_config`) | `false` (`true` in Demo) | `isTamilHelperLabelsEnabled()`, `<TamilSubLabel>` rendering across forms/cards/tracking |
 | `allowedRunVatiFrequencies` | `ClientControlConfig.allowedRunVatiFrequencies` | `["DAILY","WEEKLY","MONTHLY"]` | `assertLoanCategoryEnabled("WEEKLY_RUN_VATI", freq)` & `LoanForm` |
 | `maintenanceMode` / `billingHold` | `ClientControlConfig` (`_platform_control_config`) | `false` | `app/(app)/layout.tsx` (maintenance lockout / billing banner), `assertTenantWritable()` on all write actions |
 
@@ -253,8 +253,15 @@ All monetary math uses `decimal.js` (`D()`, `safeD()`, `money()`, `precision: 40
 - **Unified Post-Customer-Creation Loan Flow (`src/components/forms/customer-create-dialog.tsx` & `customer-form.tsx`):**
   - `CustomerForm` includes a **"Create first loan immediately"** checkbox (`createInitialLoan`). When checked, the customer is saved first (`createCustomerAction` with `createInitialLoan: false`), and `CustomerCreateDialog` / `NewCustomerFlow` immediately opens the full `LoanCreateDialog` (`LoanForm`) pre-selected to the newly created customer—giving access to all categories (`THAVANAI`, `MONTHLY_VATTI`, `WEEKLY_RUN_VATI`), schedules, rates, and flexible day options without duplicating loan form fields.
 - **Spoken Tamil Helper Labels (`src/lib/i18n/tamil-labels.ts`, `src/components/shared/tamil-sub-label.tsx`):**
-  - Gated by `tamilHelperLabels` (`false` by default).
+  - Gated by `tamilHelperLabels` (`false` by default, `true` in Demo).
   - `<TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.<key>} />` renders everyday spoken Tamil sub-labels beneath English UI terms (e.g., `thavanai` → `வாரத் தவணை`, `monthlyVatti` → `மாத வட்டி`, `runVati` → `நாள் வட்டி`, `netDisbursed` → `கையில் கொடுத்தது`, `principal` → `அசல்`, `interest` → `வட்டி`, `collected` → `வசூல் ஆனது`, `balance` → `பாக்கி`, `dueToday` → `இன்று வசூல்`, `overdue` → `தாமதம்`, `netProfit` → `மொத்த லாபம்`).
+- **UI conventions (`UI_DECLUTTER.md`):**
+  - 12px minimum for secondary text (`text-xs`); never `text-[9/10/11px]`. Cards use `p-4`, inputs `text-base`, tap targets `min-h-11`.
+  - Collapsible groups use native `<details>` with a `min-h-11` `<summary>` and `.details-chevron`; content stays mounted (never conditionally rendered).
+  - Lists show at most 3 data points + 1 primary action; status badges only for attention states; category badges only when more than one loan module is enabled.
+  - Forms keep 4-5 essentials visible and put everything else in ONE "Advanced Options" `<details>` that auto-opens on validation errors but stays user-toggleable.
+  - Dialogs keep exactly one × (the `DialogContent` default) and primary actions use `size="lg"`.
+- **Customer list read fields (`src/lib/services/customers.ts`):** `CustomerListRow.singleActiveLoanId` and `activeLoanSummaries` (`{ id, category, frequency, nominalAmount, balance }[]`) are presentation-only values derived from the same per-loan balances already summed into `outstanding`; they never feed calculations and are not part of any write payload.
 
 ---
 
