@@ -5,7 +5,7 @@ import {
   cleanupDemoSession,
   validateDemoDatabaseUrl,
 } from "@/lib/demo/demo-engine";
-import { isDemoSchemaMissingError, isTransientDbError } from "@/lib/errors";
+import { getErrorCode, isDemoSchemaMissingError, isTransientDbError } from "@/lib/errors";
 
 describe("Demo Security and Session ID Validation", () => {
   it("validates session ID format strictly", () => {
@@ -66,6 +66,12 @@ describe("Demo session expiry classification", () => {
     const connectionReset = Object.assign(new Error("Connection terminated unexpectedly"), { code: "P1017" });
     expect(isDemoSchemaMissingError(connectionReset)).toBe(false);
     expect(isTransientDbError(connectionReset)).toBe(true);
+
+    // A WebSocket ErrorEvent is not an Error instance, but it is a transient connection failure.
+    const wsErrorEvent = { type: "error", message: "", error: new Error("WebSocket connection closed") };
+    expect(isDemoSchemaMissingError(wsErrorEvent)).toBe(false);
+    expect(isTransientDbError(wsErrorEvent)).toBe(true);
+    expect(getErrorCode(wsErrorEvent)).toBe("WS_CONNECTION_ERROR");
   });
 });
 

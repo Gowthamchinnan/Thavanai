@@ -310,7 +310,7 @@ async function ensureControlConfigTable(): Promise<void> {
   if (globalForPlatformControl.platformControlTableEnsured) return;
   const control = getControlPrisma();
   await control.$executeRawUnsafe(`
-    CREATE TABLE IF NOT EXISTS "_platform_control_config" (
+    CREATE TABLE IF NOT EXISTS public."_platform_control_config" (
       "key" TEXT PRIMARY KEY,
       "value_json" JSONB NOT NULL,
       "updated_at" TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -337,7 +337,7 @@ async function readControlValue<T>(key: string, fallback: T, options?: { bypassC
   try {
     const control = getControlPrisma();
     const rows = await control.$queryRawUnsafe<{ value_json: unknown }[]>(
-      `SELECT "value_json" FROM "_platform_control_config" WHERE "key" = $1 LIMIT 1`,
+      `SELECT "value_json" FROM public."_platform_control_config" WHERE "key" = $1 LIMIT 1`,
       key,
     );
     const val = (rows?.[0]?.value_json as T | undefined) ?? fallback;
@@ -368,7 +368,7 @@ async function writeControlValue<T>(key: string, value: T): Promise<void> {
     await ensureControlConfigTable();
     const control = getControlPrisma();
     await control.$executeRawUnsafe(
-      `INSERT INTO "_platform_control_config" ("key", "value_json", "updated_at")
+      `INSERT INTO public."_platform_control_config" ("key", "value_json", "updated_at")
        VALUES ($1, $2::jsonb, now())
        ON CONFLICT ("key") DO UPDATE SET "value_json" = EXCLUDED."value_json", "updated_at" = now()`,
       key,
@@ -460,7 +460,7 @@ export async function writeTenantScopedValueCas<T extends { version?: number }>(
 
   if (expectedVersion === 0) {
     affected = await control.$executeRawUnsafe(
-      `INSERT INTO "_platform_control_config" ("key", "value_json", "updated_at")
+      `INSERT INTO public."_platform_control_config" ("key", "value_json", "updated_at")
        VALUES ($1, $2::jsonb, now())
        ON CONFLICT ("key") DO UPDATE
        SET "value_json" = EXCLUDED."value_json", "updated_at" = now()
@@ -471,7 +471,7 @@ export async function writeTenantScopedValueCas<T extends { version?: number }>(
     );
   } else {
     affected = await control.$executeRawUnsafe(
-      `UPDATE "_platform_control_config"
+      `UPDATE public."_platform_control_config"
        SET "value_json" = $2::jsonb, "updated_at" = now()
        WHERE "key" = $1 AND COALESCE(("value_json"->>'version')::int, 0) = $3`,
       key,

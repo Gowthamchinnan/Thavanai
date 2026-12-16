@@ -194,6 +194,7 @@ export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
       active = Boolean(sessionId) && (await isDemoSessionActive(sessionId!));
     } catch (error) {
       logServerError("auth-guard.resolveActiveAdmin.demoCheck", error);
+      if (isDatabaseUnavailableError(error)) throw error;
       throw new DemoUnavailableError("Demo session verification failed.", error);
     }
     if (!sessionId || !active) {

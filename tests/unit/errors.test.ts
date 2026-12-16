@@ -6,6 +6,7 @@ import {
   classifyServerError,
   getErrorCode,
   isDatabaseUnavailableError,
+  isBenignConnectionCloseMessage,
   isDemoUnavailableError,
   isLoginRateLimitError,
   isNextRedirectError,
@@ -32,6 +33,14 @@ describe("database error classification", () => {
   it("detects connection failures by message", () => {
     expect(isTransientDbError(new Error("Can't reach database server at db.example.com"))).toBe(true);
     expect(isTransientDbError(new Error("Server has closed the connection"))).toBe(true);
+  });
+
+  it("treats idle Neon socket closes as transient but not as log-worthy errors", () => {
+    const idleClose = new Error("Error { kind: Closed, cause: None }");
+    expect(isTransientDbError(idleClose)).toBe(true);
+    expect(isDatabaseUnavailableError(idleClose)).toBe(true);
+    expect(isBenignConnectionCloseMessage(idleClose.message)).toBe(true);
+    expect(isBenignConnectionCloseMessage("Unique constraint failed on the fields: (`code`)")).toBe(false);
   });
 
   it("walks nested NextAuth callback causes", () => {

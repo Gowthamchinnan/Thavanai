@@ -62,10 +62,33 @@ const TRANSIENT_DB_CODES = new Set([
 const TRANSACTION_CONFLICT_CODES = new Set(["P2034", "40001", "40P01"]);
 const TRANSACTION_CONFLICT_MESSAGE =
   /write conflict or a deadlock|could not serialize access|deadlock detected/i;
+const WS_CONNECTION_ERROR_CODE = "WS_CONNECTION_ERROR";
 const DB_UNAVAILABLE_CODES = new Set([...TRANSIENT_DB_CODES, "P2028"]);
 
+/**
+ * WebSocket failures (e.g. from the Neon serverless driver) arrive as an
+ * `ErrorEvent`, which is not an `Error`. Detect them so they are treated as
+ * transient connection errors instead of `"[object ErrorEvent]"`.
+ */
+function isWebSocketErrorEvent(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || error instanceof Error) return false;
+  if (Object.prototype.toString.call(error) === "[object ErrorEvent]") return true;
+  return (error as { type?: unknown }).type === "error";
+}
+
 const TRANSIENT_DB_MESSAGE =
-  /can'?t reach database server|server has closed the connection|connection (?:refused|reset|closed|timed out|terminated)|timed out fetching a new connection|timed out during query execution|too many connections|remaining connection slots|database system is starting up|terminating connection due to administrator command|engine is not yet connected|socket hang up|client network socket disconnected|unexpected eof|closed in the middle of processing|ECONNRESET|ECONNABORTED|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i;
+  /can'?t reach database server|server has closed the connection|connection (?:refused|reset|closed|timed out|terminated)|timed out fetching a new connection|timed out during query execution|too many connections|remaining connection slots|database system is starting up|terminating connection due to administrator command|engine is not yet connected|socket hang up|client network socket disconnected|unexpected eof|closed in the middle of processing|kind:\s*(?:Closed|ConnectionClosed)|ECONNRESET|ECONNABORTED|EPIPE|ETIMEDOUT|ENOTFOUND|EAI_AGAIN/i;
+
+const BENIGN_CONNECTION_CLOSE_MESSAGE =
+  /kind:\s*(?:Closed|ConnectionClosed)|connection (?:closed|reset)|server has closed the connection|ECONNRESET/i;
+
+/**
+ * True for expected idle-connection closes (Neon serverless drops idle sockets).
+ * These are retried/classified as transient and are not worth logging as errors.
+ */
+export function isBenignConnectionCloseMessage(message: string): boolean {
+  return BENIGN_CONNECTION_CLOSE_MESSAGE.test(message);
+}
 
 function walkErrorChain(
   error: unknown,
@@ -78,6 +101,10 @@ function walkErrorChain(
   seen.add(error);
 
   if (error instanceof Error) {
+    if (predicate(error as Error & { code?: unknown })) return true;
+  } else if (typeof error === "object") {
+    // Non-Error failures (e.g. WebSocket ErrorEvent) can still describe a
+    // connection problem, so let predicates inspect them too.
     if (predicate(error as Error & { code?: unknown })) return true;
   }
 
@@ -92,6 +119,7 @@ function walkErrorChain(
 
 export function isTransientDbError(error: unknown): boolean {
   return walkErrorChain(error, (candidate) => {
+    if (isWebSocketErrorEvent(candidate)) return true;
     const code = typeof candidate.code === "string" ? candidate.code : undefined;
     if (code && TRANSIENT_DB_CODES.has(code)) return true;
     if (candidate.name === "PrismaClientInitializationError" || candidate.name === "PrismaClientRustPanicError") {
@@ -112,6 +140,7 @@ export function isRetryableTransactionConflictError(error: unknown): boolean {
 export function isDatabaseUnavailableError(error: unknown): boolean {
   if (error instanceof DatabaseUnavailableError) return true;
   return walkErrorChain(error, (candidate) => {
+    if (isWebSocketErrorEvent(candidate)) return true;
     const code = typeof candidate.code === "string" ? candidate.code : undefined;
     if (code && DB_UNAVAILABLE_CODES.has(code)) return true;
     if (candidate.name === "PrismaClientInitializationError" || candidate.name === "PrismaClientRustPanicError") {
@@ -157,6 +186,10 @@ export function isLoginRateLimitError(error: unknown): boolean {
 export function getErrorCode(error: unknown): string | undefined {
   let found: string | undefined;
   walkErrorChain(error, (candidate) => {
+    if (isWebSocketErrorEvent(candidate)) {
+      found = WS_CONNECTION_ERROR_CODE;
+      return true;
+    }
     if (typeof candidate.code === "string" && candidate.code) {
       found = candidate.code;
       return true;
@@ -272,6 +305,21 @@ export function sanitizeLogMessage(message: string): string {
     .replace(/((?:password|secret|token|api[_-]?key)\s*[=:]\s*)[^\s,;'"&]+/gi, "$1[redacted]");
 }
 
+function describeError(error: unknown): string {
+  if (error instanceof Error) return sanitizeLogMessage(error.message);
+  if (isWebSocketErrorEvent(error)) {
+    const event = error as { message?: unknown; error?: unknown };
+    const inner =
+      event.error instanceof Error
+        ? event.error.message
+        : typeof event.message === "string" && event.message
+          ? event.message
+          : "";
+    return sanitizeLogMessage(inner || "WebSocket connection error");
+  }
+  return sanitizeLogMessage(String(error));
+}
+
 /**
  * Logs a sanitized error server-side with category and correlation id.
  * Connection URLs are scrubbed so credentials are never emitted to logs.
@@ -280,7 +328,7 @@ export function logServerError(context: string, error: unknown): string {
   const requestId = createRequestId();
   const category = classifyServerError(error);
   const code = getErrorCode(error);
-  const summary = error instanceof Error ? sanitizeLogMessage(error.message) : String(error);
+  const summary = describeError(error);
   console.error(
     `[${context}] requestId=${requestId} category=${category}${code ? ` code=${code}` : ""} message=${summary}`,
   );

@@ -2,12 +2,15 @@ import { PrismaClient } from "@prisma/client";
 import {
   DemoUnavailableError,
   TenantUnavailableError,
+  isBenignConnectionCloseMessage,
   isDemoSchemaMissingError,
   isDemoUnavailableError,
+  isDatabaseUnavailableError,
   isRetryableTransactionConflictError,
   isTenantUnavailableError,
   isTransientDbError,
   logServerError,
+  sanitizeLogMessage,
 } from "@/lib/errors";
 
 const DATABASE_ENV_KEYS = [
@@ -135,7 +138,19 @@ function createPrismaClient(): PrismaClient {
       maxWait: 15_000,
       timeout: 35_000,
     },
-    log: process.env.NODE_ENV === "development" ? ["warn", "error"] : ["error"],
+    log: isTestEnv
+      ? ["error"]
+      : [
+          { emit: "stdout", level: "warn" },
+          { emit: "event", level: "error" },
+        ],
+  });
+
+  // Neon closes idle sockets on its own; those closes are expected and retried,
+  // so only surface genuine engine errors instead of "Error { kind: Closed }" spam.
+  base.$on("error", (event) => {
+    if (isBenignConnectionCloseMessage(event.message)) return;
+    console.error(`[prisma:error] ${sanitizeLogMessage(event.message)}`);
   });
 
   const extended = base.$extends({
@@ -221,6 +236,7 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
           active = await isDemoSessionActive(sessionId);
         } catch (err) {
           logServerError("db.resolveActivePrisma.demoStatus", err);
+          if (isDatabaseUnavailableError(err)) throw err;
           throw new DemoUnavailableError("Could not verify demo session status.", err);
         }
         if (!active) {
@@ -244,7 +260,7 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
       return productionPrisma;
     }
   } catch (err) {
-    if (isDemoUnavailableError(err) || isTenantUnavailableError(err)) {
+    if (isDemoUnavailableError(err) || isTenantUnavailableError(err) || isDatabaseUnavailableError(err)) {
       throw err;
     }
     // Session lookup is unavailable outside Next.js request scopes (CLI scripts, integration tests).

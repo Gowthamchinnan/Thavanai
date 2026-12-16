@@ -29,6 +29,10 @@ const globalSecurityHeaders = [
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  experimental: {
+    // `date-fns` and `framer-motion` are not installed in this project.
+    optimizePackageImports: ["lucide-react", "recharts"],
+  },
   serverExternalPackages: ["pdfkit", "exceljs", "@prisma/control-client"],
   outputFileTracingIncludes: {
     "/api/loans/[id]/statement": ["./assets/fonts/**/*"],

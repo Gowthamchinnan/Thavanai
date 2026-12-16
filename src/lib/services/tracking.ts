@@ -6,7 +6,7 @@ import { getActiveClientMetadata } from "@/lib/client-db-manager";
 import { isDemoSessionActive, isValidDemoSessionId } from "@/lib/demo/demo-engine";
 import type { LoanCategory, LoanFrequency, LoanStatus } from "@prisma/client";
 import { writeAudit } from "@/lib/audit";
-import { sanitizeLogMessage } from "@/lib/errors";
+import { logServerError, sanitizeLogMessage } from "@/lib/errors";
 import { getIndiaTodayISO, formatDateTimeIndia } from "@/lib/dates";
 import { D, money, percent, sumMoney, type MoneyInput } from "@/lib/money";
 import { computeInstallmentStatus, installmentOutstanding } from "@/lib/installments";
@@ -569,7 +569,13 @@ export async function getPublicCustomerTracking(
     if (!isValidDemoSessionId(candidateDemoId)) {
       return { ok: false, reason: "UNAVAILABLE" };
     }
-    const active = await isDemoSessionActive(candidateDemoId);
+    let active = false;
+    try {
+      active = await isDemoSessionActive(candidateDemoId);
+    } catch (error) {
+      logServerError("tracking.resolveTrackingContext.demoSession", error);
+      return { ok: false, reason: "UNAVAILABLE" };
+    }
     if (!active) {
       return { ok: false, reason: "UNAVAILABLE" };
     }

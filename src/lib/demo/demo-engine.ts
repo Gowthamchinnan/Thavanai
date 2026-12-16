@@ -5,7 +5,7 @@ import { PrismaClient } from "@prisma/client";
 import { generateDemoSeedSQL } from "@/lib/demo/demo-seed";
 import { getCompiledMigrationDDL } from "@/lib/demo/compiled-ddl";
 import { registerPrismaClientSchema } from "@/lib/db-context";
-import { logServerError, sanitizeLogMessage, isDemoSchemaMissingError, isTransientDbError, DemoUnavailableError } from "@/lib/errors";
+import { logServerError, sanitizeLogMessage, isBenignConnectionCloseMessage, isDemoSchemaMissingError, isTransientDbError, DatabaseUnavailableError, DemoUnavailableError } from "@/lib/errors";
 import { checkSlidingWindowRateLimit } from "@/lib/security";
 
 if (typeof WebSocket === "undefined") {
@@ -42,6 +42,7 @@ async function retryTransient<T>(operation: () => Promise<T>, attempts = 3, base
 }
 
 let demoPool: Pool | null = null;
+let resettingDemoPool = false;
 const demoPrismaCache = new Map<string, PrismaClient>();
 let cachedDDL: string | null = null;
 
@@ -152,16 +153,36 @@ export function validateDemoDatabaseUrl(): string {
   return demoUrl;
 }
 
+/** Ends and discards the shared demo pool so the next call reconnects cleanly. */
+export function resetDemoPool(): void {
+  const pool = demoPool;
+  demoPool = null;
+  if (!pool || resettingDemoPool) return;
+  resettingDemoPool = true;
+  void pool
+    .end()
+    .catch(() => {})
+    .finally(() => {
+      resettingDemoPool = false;
+    });
+}
+
 export function getDemoPool(): Pool {
   if (!demoPool) {
     const url = validateDemoDatabaseUrl();
-    demoPool = new Pool({
+    const pool = new Pool({
       connectionString: url,
       max: 10,
       idleTimeoutMillis: 30_000,
       connectionTimeoutMillis: 20_000,
       allowExitOnIdle: true,
     });
+    // Idle WebSocket/client errors must never crash the process or poison the pool.
+    pool.on("error", (error: unknown) => {
+      logServerError("demo-engine.demoPool", error);
+      resetDemoPool();
+    });
+    demoPool = pool;
   }
   return demoPool;
 }
@@ -204,7 +225,13 @@ export async function getDemoPrisma(sessionId: string): Promise<PrismaClient> {
       maxWait: 10_000,
       timeout: 20_000,
     },
-    log: ["error"],
+    log: [{ emit: "event", level: "error" }],
+  });
+
+  // Neon idle sockets close on their own; keep those out of the console.
+  client.$on("error", (event) => {
+    if (isBenignConnectionCloseMessage(event.message)) return;
+    logServerError("demo-engine.prisma", new Error(event.message));
   });
 
   registerPrismaClientSchema(client, url);
@@ -248,7 +275,8 @@ export function getCachedDemoPrisma(sessionId: string): PrismaClient | undefined
 
 export async function isDemoSessionActive(sessionId: string): Promise<boolean> {
   if (!isValidDemoSessionId(sessionId)) return false;
-  try {
+
+  const runCheck = async (): Promise<boolean> => {
     const pool = getDemoPool();
     // Sliding expiry: every active check renews the TTL (capped by an absolute
     // maximum lifetime), so an actively used demo never expires mid-session.
@@ -263,9 +291,28 @@ export async function isDemoSessionActive(sessionId: string): Promise<boolean> {
       [sessionId, DEMO_SESSION_TTL_MS, DEMO_MAX_SESSION_MS],
     );
     return res.rowCount !== null && res.rowCount > 0;
+  };
+
+  try {
+    return await runCheck();
   } catch (error) {
-    logServerError("demo-engine.isDemoSessionActive", error);
-    return false;
+    if (isDemoSchemaMissingError(error)) {
+      // The demo schema was cleaned up after expiry: the session is genuinely gone.
+      logServerError("demo-engine.isDemoSessionActive", error);
+      return false;
+    }
+    if (!isTransientDbError(error)) {
+      logServerError("demo-engine.isDemoSessionActive", error);
+      throw new DatabaseUnavailableError("Demo database is unavailable.", error);
+    }
+    // A dropped idle WebSocket connection: reset the stale pool and retry once.
+    resetDemoPool();
+    try {
+      return await runCheck();
+    } catch (retryError) {
+      logServerError("demo-engine.isDemoSessionActive", retryError);
+      throw new DatabaseUnavailableError("Demo database is unavailable.", retryError);
+    }
   }
 }
 

@@ -336,7 +336,12 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
       async authorize(credentials) {
         const sessionId = typeof credentials?.demoSessionId === "string" ? credentials.demoSessionId : "";
         if (!sessionId || !isValidDemoSessionId(sessionId)) return null;
-        const active = await isDemoSessionActive(sessionId);
+        let active = false;
+        try {
+          active = await isDemoSessionActive(sessionId);
+        } catch {
+          return null;
+        }
         if (!active) return null;
         return {
           id: DEMO_ADMIN_ID,

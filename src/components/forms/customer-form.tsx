@@ -43,6 +43,16 @@ function newCustomerIdempotencyKey() {
 /** Fields tucked inside the Advanced Options group; they auto-open on error. */
 const ADVANCED_FIELD_KEYS: (keyof CustomerInput)[] = ["alternateMobile", "address", "notes"];
 
+const customerFieldResolver = zodResolver(customerInputSchema) as Resolver<CustomerInput>;
+
+/**
+ * The first loan is collected in the LoanCreateDialog opened right after the
+ * customer is saved, so this form must not block on initial-loan field
+ * validation (those fields are intentionally not rendered here).
+ */
+const customerFormResolver: Resolver<CustomerInput> = (values, context, options) =>
+  customerFieldResolver({ ...values, createInitialLoan: false }, context, options);
+
 function extractCustomerCode(message?: string): string {
   const match = message?.match(/Customer\s+([A-Z0-9-]+)\s+created/i);
   return match?.[1] ?? "NEW";
@@ -68,7 +78,7 @@ export function CustomerForm({
   const [idempotencyKey, setIdempotencyKey] = React.useState(newCustomerIdempotencyKey);
 
   const form = useForm<CustomerInput>({
-    resolver: zodResolver(customerInputSchema) as Resolver<CustomerInput>,
+    resolver: customerFormResolver,
     defaultValues: {
       fullName: customer?.fullName ?? "",
       mobile: customer?.mobile ?? "",
