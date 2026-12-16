@@ -419,7 +419,7 @@ export function LoanForm({
             <button
               type="button"
               disabled={isBusy}
-              className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-all ${
+              className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-colors ${
                 category === "THAVANAI"
                   ? "border-teal-500 bg-teal-50/70 dark:bg-teal-950/30 ring-2 ring-teal-500/20"
                   : "border-border hover:bg-muted/50"
@@ -446,7 +446,7 @@ export function LoanForm({
             <button
               type="button"
               disabled={isBusy}
-              className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-all ${
+              className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-colors ${
                 category === "MONTHLY_VATTI"
                   ? "border-blue-500 bg-blue-50/70 dark:bg-blue-950/30 ring-2 ring-blue-500/20"
                   : "border-border hover:bg-muted/50"
@@ -475,7 +475,7 @@ export function LoanForm({
             <button
               type="button"
               disabled={isBusy}
-              className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-all ${
+              className={`flex flex-col items-start p-3.5 rounded-lg border text-left transition-colors ${
                 category === "WEEKLY_RUN_VATI"
                   ? "border-amber-500 bg-amber-50/70 dark:bg-amber-950/30 ring-2 ring-amber-500/20"
                   : "border-border hover:bg-muted/50"

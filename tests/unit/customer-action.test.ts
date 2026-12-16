@@ -1,12 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DatabaseUnavailableError } from "@/lib/errors";
 
-const { requireAdminMock, createCustomerMock, updateCustomerMock, archiveMock, revalidatePathMock, getActionIpMock } =
+const { requireAdminMock, createCustomerMock, updateCustomerMock, archiveMock, nameMatchesMock, revalidatePathMock, getActionIpMock } =
   vi.hoisted(() => ({
     requireAdminMock: vi.fn(),
     createCustomerMock: vi.fn(),
     updateCustomerMock: vi.fn(),
     archiveMock: vi.fn(),
+    nameMatchesMock: vi.fn(),
     revalidatePathMock: vi.fn(),
     getActionIpMock: vi.fn(),
   }));
@@ -16,11 +17,12 @@ vi.mock("@/lib/services/customers", () => ({
   createCustomer: createCustomerMock,
   updateCustomer: updateCustomerMock,
   setCustomerArchived: archiveMock,
+  findActiveCustomerNameMatches: nameMatchesMock,
 }));
 vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
 vi.mock("@/lib/request-ip", () => ({ getActionIp: getActionIpMock }));
 
-import { createCustomerAction, updateCustomerAction } from "@/app/actions/customers";
+import { checkCustomerNameAction, createCustomerAction, updateCustomerAction } from "@/app/actions/customers";
 
 const validCustomer = { fullName: "Test Customer", mobile: "9876543210" };
 
@@ -116,5 +118,15 @@ describe("createCustomerAction", () => {
     const result = await updateCustomerAction("cus_1", validCustomer);
     expect(result.ok).toBe(false);
     if (!result.ok) expect(result.message).toMatch(/temporarily unavailable/i);
+  });
+
+  it("returns active name matches for the live duplicate check", async () => {
+    nameMatchesMock.mockResolvedValue([
+      { id: "cus_2", fullName: "Test Customer", maskedMobile: "98••••••10", area: "Madurai" },
+    ]);
+    const result = await checkCustomerNameAction("Test Customer", "cus_1");
+    expect(result.ok).toBe(true);
+    expect(result.matches).toHaveLength(1);
+    expect(nameMatchesMock).toHaveBeenCalledWith("Test Customer", "cus_1");
   });
 });

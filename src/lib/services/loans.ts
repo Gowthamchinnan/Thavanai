@@ -1015,6 +1015,7 @@ export async function updateLoan(
               method: nextInterestType,
               collectionDay: nextCollectionDay,
               maturityDate: nextMaturity || null,
+              periodCount: Math.max(loan.installmentCount, postedPayments.length),
             });
             if (!vattiSchedule.ok) {
               throw new ServiceError(vattiSchedule.errors[0] ?? "The interest schedule is invalid.");
@@ -1035,6 +1036,7 @@ export async function updateLoan(
               frequency: nextFrequency,
               collectionDay: nextFrequency === "DAILY" ? null : nextCollectionDay,
               maturityDate: nextMaturity || null,
+              periodCount: Math.max(loan.installmentCount, postedPayments.length),
             });
             if (!runVatiSchedule.ok) {
               throw new ServiceError(runVatiSchedule.errors[0] ?? "The interest schedule is invalid.");
@@ -1216,6 +1218,9 @@ export async function updateLoan(
                   if (pInt.gt(0)) {
                     const openPeriods = trackPeriods.filter((tp) => D(tp.paidAmount).lt(D(tp.scheduledAmount)));
                     const intAlloc = allocateInterestToPeriods(money(pInt), openPeriods);
+                    if (D(intAlloc.unallocated).gt(0)) {
+                      throw new ServiceError("Existing interest payments exceed the recalculated interest schedule.");
+                    }
                     for (const alloc of intAlloc.allocations) {
                       await tx.interestAllocation.create({
                         data: { paymentId: p.id, interestPeriodId: alloc.interestPeriodId, amount: alloc.amount },
@@ -1262,9 +1267,7 @@ export async function updateLoan(
                 }
 
                 const pendingInterest = sumMoney(
-                  trackPeriods
-                    .filter((tp) => tp.dueDate <= today)
-                    .map((tp) => D(tp.scheduledAmount).minus(D(tp.paidAmount)).clamp(0, Infinity)),
+                  trackPeriods.map((tp) => D(tp.scheduledAmount).minus(D(tp.paidAmount)).clamp(0, Infinity)),
                 );
                 const completedNow = runningPrincipal.lte(0) && pendingInterest.lte(0);
                 nextStatus = completedNow ? "COMPLETED" : "ACTIVE";
@@ -1613,8 +1616,61 @@ export async function getLoanDetail(id: string) {
   // MONTHLY_VATTI or WEEKLY_RUN_VATI
   // 0. Keep the rolling buffer of unpaid future periods current on view so the
   // schedule table, next due and payment form always have open periods ahead.
-  if (loan.status === "ACTIVE" && loan.interestRate && loan.interestPeriods.length > 0) {
+  if (loan.status === "ACTIVE" && loan.interestRate) {
     try {
+      if (loan.interestPeriods.length === 0) {
+        // Bootstrap the initial schedule for an active loan that has none.
+        const perDayRate = loan.category === "WEEKLY_RUN_VATI" ? await isRunVatiFlexibleDaysEnabled() : false;
+        const bootstrap =
+          loan.category === "MONTHLY_VATTI"
+            ? buildMonthlyInterestSchedule({
+                startDate: loan.startDate.toISOString().slice(0, 10),
+                principal: loan.nominalAmount.toString(),
+                rate: loan.interestRate.toString(),
+                method: loan.interestType ?? "FLAT_SIMPLE",
+                collectionDay: loan.collectionDay,
+                maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
+              })
+            : buildWeeklyInterestSchedule({
+                startDate: loan.startDate.toISOString().slice(0, 10),
+                principal: loan.nominalAmount.toString(),
+                rate: loan.interestRate.toString(),
+                method: loan.interestType ?? "FLAT_SIMPLE",
+                frequency: loan.frequency ?? "WEEKLY",
+                collectionDay: (loan.frequency ?? "WEEKLY") === "DAILY" ? null : loan.collectionDay,
+                maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
+                perDayRate,
+              });
+        if (bootstrap.ok && bootstrap.rows.length > 0) {
+          await prisma.interestPeriod.createMany({
+            skipDuplicates: true,
+            data: bootstrap.rows.map((row) => ({
+              loanId: loan.id,
+              sequence: row.sequence,
+              fromDate: isoToUtcMidnight(row.fromDate),
+              dueDate: isoToUtcMidnight(row.dueDate),
+              principalBase: row.principalBase,
+              interestRate: row.interestRate,
+              scheduledAmount: row.scheduledAmount,
+              paidAmount: "0.00",
+              status: computeInterestPeriodStatus({
+                dueDate: row.dueDate,
+                scheduledAmount: row.scheduledAmount,
+                paidAmount: "0",
+                today,
+              }),
+            })),
+          });
+          if (bootstrap.rows.length > loan.installmentCount) {
+            await prisma.loan.update({ where: { id: loan.id }, data: { installmentCount: bootstrap.rows.length } });
+            loan.installmentCount = bootstrap.rows.length;
+          }
+          loan.interestPeriods = await prisma.interestPeriod.findMany({
+            where: { loanId: loan.id },
+            orderBy: { sequence: "asc" },
+          });
+        }
+      }
       const remainingPrincipal = D(loan.nominalAmount).minus(D(principalPaid)).clamp(0, Infinity);
       const extendedRows = buildExtendedInterestPeriods({
         category: loan.category,

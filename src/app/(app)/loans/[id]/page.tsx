@@ -178,6 +178,12 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
 
   const sortedInstallments = [...installments].sort((a, b) => a.sequence - b.sequence);
   const sortedInterestPeriods = [...interestPeriods].sort((a, b) => a.sequence - b.sequence);
+  const firstInterestPeriod = sortedInterestPeriods[0] ?? null;
+  // How many first-period cycles the upfront deduction covers (display only).
+  const upfrontPeriodsCovered =
+    isRunVati && firstInterestPeriod && D(loan.deductionAmount).gt(0) && D(firstInterestPeriod.scheduledAmount).gt(0)
+      ? D(loan.deductionAmount).dividedBy(D(firstInterestPeriod.scheduledAmount)).toFixed(2)
+      : null;
 
   function runVatiBreakdown(period: (typeof interestPeriods)[number]) {
     const daily = D(period.principalBase).times(D(period.interestRate ?? 0).dividedBy(100));
@@ -376,6 +382,51 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           </div>
         </div>
       </section>
+
+      {/* 2b. Run Vati upfront deduction breakdown */}
+      {isRunVati ? (
+        <section aria-label="Upfront deduction" className="card-surface p-4">
+          <h2 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Upfront deduction</h2>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            <div>
+              <p className="text-xs text-muted-foreground">Sanctioned principal</p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principal} />
+              <div className="mt-0.5"><CurrencyDisplay amount={loan.nominalAmount} size="md" /></div>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Upfront interest deducted</p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.deduction} />
+              <div className="mt-0.5"><CurrencyDisplay amount={loan.deductionAmount} tone="rose" size="md" /></div>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Net cash handed over</p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.netDisbursed} />
+              <div className="mt-0.5"><CurrencyDisplay amount={loan.netDisbursed} tone="emerald" size="md" /></div>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">First period</p>
+              {firstInterestPeriod ? (
+                <>
+                  <p className="mt-0.5 text-sm font-medium">
+                    {formatDateISO(firstInterestPeriod.dueDate.toISOString().slice(0, 10))}
+                  </p>
+                  <InstallmentStatusBadge status={firstInterestPeriod.status} />
+                </>
+              ) : (
+                <p className="mt-0.5 text-sm text-muted-foreground">No periods yet</p>
+              )}
+            </div>
+          </div>
+          {upfrontPeriodsCovered ? (
+            <p className="mt-3 text-xs text-muted-foreground">
+              Upfront deduction covers{" "}
+              <span className="num font-semibold text-foreground">{upfrontPeriodsCovered}</span> period(s) at the
+              first period amount of{" "}
+              <span className="num">{formatINR(firstInterestPeriod?.scheduledAmount ?? "0")}</span>.
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
       {/* 3. Schedule (open by default) */}
       <details open className="card-surface px-4">

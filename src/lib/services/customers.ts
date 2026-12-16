@@ -193,6 +193,79 @@ function buildInitialLoanInput(customerId: string, input: CustomerInput): LoanIn
   };
 }
 
+export interface CustomerNameMatch {
+  id: string;
+  fullName: string;
+  maskedMobile: string;
+  area: string;
+}
+
+/** Trimmed, whitespace-collapsed, lower-cased name used for duplicate checks. */
+export function normalizeCustomerName(name: string): string {
+  return name.trim().replace(/\s+/g, " ").toLocaleLowerCase("en-IN");
+}
+
+/** Partial phone shown next to a duplicate match, e.g. "98••••••10". */
+export function maskCustomerMobile(mobile: string): string {
+  const national = normalizeMobile(mobile) ?? mobile.replace(/\D/g, "");
+  if (national.length < 4) return national ? "••••" : "No phone";
+  return `${national.slice(0, 2)}••••••${national.slice(-2)}`;
+}
+
+/** Short area hint from the address so same-name customers can be told apart. */
+export function customerAreaLabel(address: string | null | undefined): string {
+  const clean = (address ?? "").trim();
+  if (!clean) return "No area";
+  const firstSegment = clean.split(",")[0]?.trim() || clean;
+  return firstSegment.length > 28 ? `${firstSegment.slice(0, 28)}…` : firstSegment;
+}
+
+/**
+ * Active customers whose normalized name equals `name` (case/whitespace
+ * insensitive). The current customer is excluded when editing.
+ */
+export async function findActiveCustomerNameMatches(
+  name: string,
+  excludeCustomerId?: string,
+): Promise<CustomerNameMatch[]> {
+  const normalized = normalizeCustomerName(name);
+  if (normalized.length < 2) return [];
+  const firstToken = normalized.split(" ")[0] ?? normalized;
+  const candidates = await prisma.customer.findMany({
+    where: {
+      archivedAt: null,
+      ...(excludeCustomerId ? { id: { not: excludeCustomerId } } : {}),
+      fullName: { contains: firstToken, mode: "insensitive" },
+    },
+    select: { id: true, fullName: true, mobile: true, address: true },
+    orderBy: { createdAt: "asc" },
+    take: 50,
+  });
+  return candidates
+    .filter((candidate) => normalizeCustomerName(candidate.fullName) === normalized)
+    .slice(0, 5)
+    .map((candidate) => ({
+      id: candidate.id,
+      fullName: candidate.fullName,
+      maskedMobile: maskCustomerMobile(candidate.mobile),
+      area: customerAreaLabel(candidate.address),
+    }));
+}
+
+async function assertNoUnconfirmedDuplicateName(
+  name: string,
+  confirmed: boolean | undefined,
+  excludeCustomerId?: string,
+): Promise<void> {
+  if (confirmed) return;
+  const matches = await findActiveCustomerNameMatches(name, excludeCustomerId);
+  if (matches.length === 0) return;
+  const match = matches[0]!;
+  throw new ServiceError(
+    `A customer named "${match.fullName}" already exists (${match.maskedMobile} · ${match.area}). Add an initial or nickname, or confirm to save anyway.`,
+  );
+}
+
 export async function createCustomer(
   input: CustomerInput,
   adminId: string,
@@ -244,6 +317,7 @@ export async function createCustomer(
     }
 
     return prisma.$transaction(async (tx) => {
+      await assertNoUnconfirmedDuplicateName(trimmedName, input.confirmDuplicateName);
       const created = await tx.customer.create({
         data: {
           code: temporaryReference("CUS"),
@@ -295,6 +369,7 @@ export async function updateCustomer(
   if (input.alternateMobile && !alternateMobile) {
     throw new ServiceError("Enter a valid 10-digit alternate mobile number.");
   }
+  await assertNoUnconfirmedDuplicateName(input.fullName.trim(), input.confirmDuplicateName, id);
 
   return withDbRetry(
     () =>

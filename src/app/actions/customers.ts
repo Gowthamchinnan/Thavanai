@@ -5,10 +5,31 @@ import { requireAdmin } from "@/lib/auth-guard";
 import { customerInputSchema, type CustomerInput } from "@/lib/validation";
 import type { ActionResult } from "@/lib/action-result";
 import { actionError, fieldErrorsFromZod } from "@/lib/action-result";
-import { createCustomer, setCustomerArchived, updateCustomer } from "@/lib/services/customers";
+import { createCustomer, findActiveCustomerNameMatches, setCustomerArchived, updateCustomer } from "@/lib/services/customers";
 import { getActionIp } from "@/lib/request-ip";
 import { checkWriteRateLimit } from "@/lib/rate-limit";
 import { assertTenantWritable, resolveTenantControlScopeKey } from "@/lib/platform-control";
+import { toSafeErrorMessage } from "@/lib/errors";
+
+export interface CustomerNameCheckResult {
+  ok: boolean;
+  matches: { id: string; fullName: string; maskedMobile: string; area: string }[];
+  message?: string;
+}
+
+/** Read-only lookup used by the customer form to warn about duplicate names. */
+export async function checkCustomerNameAction(
+  name: string,
+  excludeCustomerId?: string,
+): Promise<CustomerNameCheckResult> {
+  try {
+    await requireAdmin();
+    const matches = await findActiveCustomerNameMatches(name, excludeCustomerId);
+    return { ok: true, matches };
+  } catch (error) {
+    return { ok: false, matches: [], message: toSafeErrorMessage(error, "Could not check the customer name.") };
+  }
+}
 
 export async function createCustomerAction(values: CustomerInput): Promise<ActionResult> {
   try {

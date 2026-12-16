@@ -274,7 +274,7 @@ export function CollectQueueClient({
 
         <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/15">
           <div
-            className="h-full rounded-full bg-[#8EB69B] transition-all duration-300"
+            className="h-full rounded-full bg-[#8EB69B]"
             style={{ width: `${data.todayProgress.percent}%` }}
           />
         </div>
@@ -595,7 +595,7 @@ export function CollectQueueClient({
           if (!nextOpen) closeDrawer();
         }}
       >
-        <DialogContent className="bottom-0 left-0 right-0 top-auto max-h-[88dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-2xl p-4 sm:bottom-auto sm:left-[50%] sm:right-auto sm:top-[50%] sm:w-[calc(100vw-1.5rem)] sm:max-w-md sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-xl sm:p-6">
+        <DialogContent className="bottom-0 left-0 right-0 top-auto max-h-[88dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-2xl px-4 pt-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))] sm:bottom-auto sm:left-[50%] sm:right-auto sm:top-[50%] sm:w-[calc(100vw-1.5rem)] sm:max-w-md sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-xl sm:p-6">
           {drawerTarget ? (
             <>
               <DialogHeader>

@@ -4,6 +4,7 @@ import { customerInputSchema } from "@/lib/validation";
 const {
   auditLogFindFirstMock,
   customerFindFirstMock,
+  customerFindManyMock,
   customerFindUniqueMock,
   customerCreateMock,
   customerUpdateMock,
@@ -15,6 +16,7 @@ const {
 } = vi.hoisted(() => ({
   auditLogFindFirstMock: vi.fn(),
   customerFindFirstMock: vi.fn(),
+  customerFindManyMock: vi.fn(),
   customerFindUniqueMock: vi.fn(),
   customerCreateMock: vi.fn(),
   customerUpdateMock: vi.fn(),
@@ -29,7 +31,7 @@ vi.mock("@/lib/db", async () => {
   const actual = await vi.importActual<typeof import("@/lib/db")>("@/lib/db");
   const mockPrisma = {
     auditLog: { findFirst: auditLogFindFirstMock, create: auditLogCreateMock },
-    customer: { findFirst: customerFindFirstMock, findUnique: customerFindUniqueMock, create: customerCreateMock, update: customerUpdateMock },
+    customer: { findFirst: customerFindFirstMock, findMany: customerFindManyMock, findUnique: customerFindUniqueMock, create: customerCreateMock, update: customerUpdateMock },
     loan: { findFirst: vi.fn(), findUnique: vi.fn(), create: loanCreateMock, update: loanUpdateMock },
     installment: { createMany: installmentCreateManyMock },
     $transaction: transactionMock,
@@ -49,6 +51,7 @@ describe("createCustomer resilience and atomic guarantees", () => {
     vi.spyOn(console, "warn").mockImplementation(() => undefined);
     auditLogFindFirstMock.mockResolvedValue(null);
     customerFindFirstMock.mockResolvedValue(null);
+    customerFindManyMock.mockResolvedValue([]);
     auditLogCreateMock.mockResolvedValue({});
     transactionMock.mockImplementation(async (fn: (tx: unknown) => Promise<unknown>) =>
       fn({

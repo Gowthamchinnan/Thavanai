@@ -104,6 +104,7 @@ export const customerInputSchema = z
     notes: optionalText(2000),
     reason: optionalText(500),
     idempotencyKey: z.string().trim().max(100).optional(),
+    confirmDuplicateName: z.boolean().optional().default(false),
     // Optional initial loan creation:
     createInitialLoan: z.boolean().optional().default(false),
     initialLoanCategory: z.enum(["THAVANAI", "MONTHLY_VATTI", "WEEKLY_RUN_VATI"]).optional().default("THAVANAI"),

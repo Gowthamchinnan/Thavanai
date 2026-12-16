@@ -321,11 +321,11 @@ export function AppNav({
       {/* Main Column (Top Header + Page Content) */}
       <div
         className={cn(
-          "min-h-screen min-w-0 overflow-x-hidden transition-[padding-left] duration-200 ease-out",
+          "min-h-dvh min-w-0 overflow-x-hidden transition-[padding-left] duration-200 ease-out",
           collapsed ? "md:pl-18" : "md:pl-60",
         )}
       >
-        <header className="sticky top-0 z-20 border-b border-[#8EB69B]/35 bg-[#F6FBF7]/90 backdrop-blur-md dark:border-[#163832] dark:bg-[#051F20]/90">
+        <header className="sticky top-0 z-20 border-b border-[#8EB69B]/35 bg-[#F6FBF7]/90 pt-[env(safe-area-inset-top)] backdrop-blur-md dark:border-[#163832] dark:bg-[#051F20]/90">
           <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:h-16 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <Button

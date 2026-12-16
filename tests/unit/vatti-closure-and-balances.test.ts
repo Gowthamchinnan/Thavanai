@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import Decimal from "decimal.js";
 import { addDaysISO, getIndiaTodayISO, indiaDateTimeInputNow, isoToUtcMidnight } from "@/lib/dates";
 
 type MockPeriod = {
@@ -342,7 +343,7 @@ vi.mock("@/lib/db", async () => {
 });
 
 import { recordPayment, voidPayment } from "@/lib/services/payments";
-import { listLoans } from "@/lib/services/loans";
+import { listLoans, updateLoan } from "@/lib/services/loans";
 
 describe("Vatti / Run Vati closure fix, 4-week advance allocation, and listLoans alignment", () => {
   beforeEach(() => {
@@ -840,5 +841,88 @@ describe("Vatti / Run Vati interest-only default and principal reduction", () =>
     if (!res.ok) return;
     expect(state.periods.length).toBeGreaterThan(4);
     expect(state.periods.some((p) => p.sequence > 4 && Number(p.paidAmount) > 0)).toBe(true);
+  });
+
+  it("pays Monthly Vatti interest through 17 months and rolls into the 18th without Loan not found", async () => {
+    configureMonthlyVatti();
+
+    for (let month = 1; month <= 18; month += 1) {
+      const res = await recordPayment(
+        {
+          loanId: state.loan.id,
+          amount: "3000.00",
+          paidAt: indiaDateTimeInputNow(),
+          mode: "CASH",
+          idempotencyKey: `mv-month-${month}`,
+        },
+        "admin_1",
+      );
+      expect(res.ok).toBe(true);
+      if (!res.ok) return;
+
+      if (month === 18) {
+        expect(res.completed).toBe(false);
+        expect(state.loan.status).toBe("ACTIVE");
+        expect(state.payments[17]?.newPrincipal).toBe("100000.00");
+      }
+    }
+
+    expect(state.periods.find((p) => p.sequence === 18)?.paidAmount).toBe("3000.00");
+  });
+
+  it("keeps every period when editing a Monthly Vatti loan after 17 paid months", async () => {
+    configureMonthlyVatti();
+    const startIso = addDaysISO(getIndiaTodayISO(), -60);
+
+    state.loan.installmentCount = 17;
+    // Prisma returns Decimals; the mock stores plain strings, so give this field
+    // the Decimal methods updateLoan relies on.
+    state.loan.interestRate = new Decimal("3.000") as unknown as string;
+    state.periods = Array.from({ length: 17 }, (_, index) => {
+      const seq = index + 1;
+      return {
+        id: `ip_edit_${seq}`,
+        loanId: state.loan.id,
+        sequence: seq,
+        fromDate: isoToUtcMidnight(addDaysISO(startIso, (seq - 1) * 30)),
+        dueDate: isoToUtcMidnight(addDaysISO(startIso, seq * 30)),
+        principalBase: "100000.00",
+        interestRate: "3.000",
+        scheduledAmount: "3000.00",
+        paidAmount: "3000.00",
+        status: "PAID",
+      };
+    });
+    state.payments = Array.from({ length: 17 }, (_, index) => ({
+      id: `pay_edit_${index + 1}`,
+      seq: index + 1,
+      receiptNumber: `TM-R2026-9${String(index + 1).padStart(4, "0")}`,
+      loanId: state.loan.id,
+      customerId: state.customer.id,
+      amount: "3000.00",
+      principalAmount: "0.00",
+      interestAmount: "3000.00",
+      previousPrincipal: "100000.00",
+      newPrincipal: "100000.00",
+      previousInterest: "3000.00",
+      newInterest: "0.00",
+      paidAt: new Date(),
+      mode: "CASH",
+      status: "POSTED",
+      notes: null,
+      idempotencyKey: `edit-key-${index + 1}`,
+      interestAllocations: [],
+    }));
+
+    const updated = await updateLoan(
+      { loanId: state.loan.id, reason: "Corrected collection day", collectionDay: "7" },
+      "admin_1",
+    );
+
+    expect(updated.id).toBe(state.loan.id);
+    // The rebuilt schedule must keep the full history, not truncate to 12 periods.
+    expect(state.periods.length).toBe(17);
+    expect(state.periods.every((p) => p.paidAmount === "3000.00")).toBe(true);
+    expect(state.loan.status).toBe("ACTIVE");
   });
 });

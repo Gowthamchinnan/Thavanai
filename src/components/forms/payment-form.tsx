@@ -455,22 +455,22 @@ export function PaymentForm({
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Principal Due</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principalBalance} />
-                <p className="num text-sm font-semibold">{formatINR(principalOutstanding)}</p>
+                <p className="num text-xs font-semibold sm:text-sm">{formatINR(principalOutstanding)}</p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Pending Interest</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interestBalance} />
-                <p className="num text-sm font-semibold text-amber-700 dark:text-amber-400">{formatINR(interestPending)}</p>
+                <p className="num text-xs font-semibold sm:text-sm text-amber-700 dark:text-amber-400">{formatINR(interestPending)}</p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Received</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
-                <p className="num text-sm font-semibold">{amount ? formatINR(amount) : "—"}</p>
+                <p className="num text-xs font-semibold sm:text-sm">{amount ? formatINR(amount) : "—"}</p>
               </div>
               <div className="rounded-lg bg-accent/70 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Balance After</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
-                <p className="num text-sm font-semibold text-primary">{after ? formatINR(after) : "—"}</p>
+                <p className="num text-xs font-semibold sm:text-sm text-primary">{after ? formatINR(after) : "—"}</p>
               </div>
             </>
           ) : (
@@ -478,17 +478,17 @@ export function PaymentForm({
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Balance before</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
-                <p className="num text-sm font-semibold">{formatINR(outstanding)}</p>
+                <p className="num text-xs font-semibold sm:text-sm">{formatINR(outstanding)}</p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Payment</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
-                <p className="num text-sm font-semibold">{amount ? formatINR(amount) : "—"}</p>
+                <p className="num text-xs font-semibold sm:text-sm">{amount ? formatINR(amount) : "—"}</p>
               </div>
               <div className="col-span-2 rounded-lg bg-accent/70 px-3 py-2 sm:col-span-1">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Balance after</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
-                <p className="num text-sm font-semibold text-primary">{after ? formatINR(after) : "—"}</p>
+                <p className="num text-xs font-semibold sm:text-sm text-primary">{after ? formatINR(after) : "—"}</p>
               </div>
             </>
           )}
@@ -557,14 +557,14 @@ export function PaymentForm({
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Interest portion</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.interest} />
-                <p className="num text-sm font-semibold text-amber-700 dark:text-amber-400">
+                <p className="num text-xs font-semibold sm:text-sm text-amber-700 dark:text-amber-400">
                   {formatINR(allocation.interest)}
                 </p>
               </div>
               <div className="rounded-lg bg-muted/50 px-3 py-2">
                 <p className="text-xs uppercase tracking-wide text-muted-foreground">Principal portion</p>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.principal} />
-                <p className="num text-sm font-semibold">{formatINR(allocation.principal)}</p>
+                <p className="num text-xs font-semibold sm:text-sm">{formatINR(allocation.principal)}</p>
               </div>
             </div>
 

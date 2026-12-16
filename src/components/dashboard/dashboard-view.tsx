@@ -45,7 +45,7 @@ export function DashboardView({
         {/* Today's collection */}
         <Link
           href="/collections/today"
-          className="card-surface group flex flex-col justify-between border-l-[3px] border-l-[#235347] p-4 transition-all duration-150 hover:-translate-y-0.5 hover:border-[#8EB69B] dark:border-l-[#8EB69B] dark:hover:border-[#235347]"
+          className="card-surface group flex flex-col justify-between border-l-[3px] border-l-[#235347] p-4 transition-colors duration-150 hover:border-[#8EB69B] dark:border-l-[#8EB69B] dark:hover:border-[#235347]"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
@@ -77,7 +77,7 @@ export function DashboardView({
           {/* Total balance to collect */}
           <Link
             href="/loans?status=ACTIVE"
-            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-amber-600 sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:-translate-y-0.5 sm:hover:border-[#8EB69B] dark:hover:border-[#235347]"
+            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-amber-600 sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:border-[#8EB69B] dark:hover:border-[#235347]"
           >
             <div className="flex min-w-0 items-start justify-between gap-2 sm:w-full">
               <div className="min-w-0">
@@ -103,7 +103,7 @@ export function DashboardView({
               </div>
               <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#DAF1DE] dark:bg-[#163832]">
                 <div
-                  className="h-full rounded-full bg-[#235347] transition-all dark:bg-[#8EB69B]"
+                  className="h-full rounded-full bg-[#235347] dark:bg-[#8EB69B]"
                   style={{ width: `${collectionProgress}%` }}
                 />
               </div>
@@ -113,7 +113,7 @@ export function DashboardView({
           {/* Overdue */}
           <Link
             href="/collections/overdue"
-            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-rose-700 sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:-translate-y-0.5 sm:hover:border-[#8EB69B] dark:hover:border-[#235347]"
+            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-rose-700 sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:border-[#8EB69B] dark:hover:border-[#235347]"
           >
             <div className="flex min-w-0 items-start justify-between gap-2 sm:w-full">
               <div className="min-w-0">
@@ -144,7 +144,7 @@ export function DashboardView({
           {/* Given on active loans */}
           <Link
             href="/loans"
-            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-[#051F20] sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:-translate-y-0.5 sm:hover:border-[#8EB69B] dark:border-l-[#DAF1DE] dark:hover:border-[#235347]"
+            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-[#051F20] sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:border-[#8EB69B] dark:border-l-[#DAF1DE] dark:hover:border-[#235347]"
           >
             <div className="flex min-w-0 items-start justify-between gap-2 sm:w-full">
               <div className="min-w-0">

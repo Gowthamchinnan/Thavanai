@@ -96,7 +96,24 @@ async function postPaymentInTx(
   const locked = await tx.$queryRaw<{ id: string; status: string; category: string }[]>`
     SELECT "id", "status"::text AS "status", "category"::text AS "category" FROM "Loan" WHERE "id" = ${input.loanId} FOR UPDATE
   `;
-  if (!locked[0]) throw new ServiceError("Loan not found.");
+  if (!locked[0]) {
+    const archiveModel = (
+      tx as unknown as {
+        writtenOffLoanArchive?: {
+          findFirst?: (args: unknown) => Promise<{ writtenOffAt: Date } | null>;
+        };
+      }
+    ).writtenOffLoanArchive;
+    const archived = archiveModel?.findFirst
+      ? await archiveModel.findFirst({ where: { originalLoanId: input.loanId }, select: { writtenOffAt: true } })
+      : null;
+    if (archived) {
+      throw new ServiceError(
+        `This loan was written off on ${archived.writtenOffAt.toISOString().slice(0, 10)} and can no longer receive payments.`,
+      );
+    }
+    throw new ServiceError("Loan not found.");
+  }
 
   // Check idempotency inside the locked transaction so retries after serialization
   // conflicts or concurrent duplicate submissions return the committed receipt cleanly.
@@ -282,6 +299,60 @@ async function postPaymentInTx(
   });
   const currentPrincipalPaid = sumMoney(postedPayments.map((p) => p.principalAmount));
   const currentRemainingPrincipal = D(loan.nominalAmount).minus(currentPrincipalPaid).clamp(0, Infinity);
+
+  if (loan.interestRate && loan.interestPeriods.length === 0) {
+    // Bootstrap the initial interest schedule for an active loan that has none
+    // (legacy rows, or a schedule cleaned up after completion/void).
+    const bootstrap =
+      loan.category === "MONTHLY_VATTI"
+        ? buildMonthlyInterestSchedule({
+            startDate: loan.startDate.toISOString().slice(0, 10),
+            principal: loan.nominalAmount.toString(),
+            rate: loan.interestRate.toString(),
+            method: loan.interestType ?? "FLAT_SIMPLE",
+            collectionDay: loan.collectionDay,
+            maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
+          })
+        : buildWeeklyInterestSchedule({
+            startDate: loan.startDate.toISOString().slice(0, 10),
+            principal: loan.nominalAmount.toString(),
+            rate: loan.interestRate.toString(),
+            method: loan.interestType ?? "FLAT_SIMPLE",
+            frequency: loan.frequency ?? "WEEKLY",
+            collectionDay: (loan.frequency ?? "WEEKLY") === "DAILY" ? null : loan.collectionDay,
+            maturityDate: loan.maturityDate ? loan.maturityDate.toISOString().slice(0, 10) : null,
+            perDayRate: false,
+          });
+    if (bootstrap.ok && bootstrap.rows.length > 0) {
+      await tx.interestPeriod.createMany({
+        skipDuplicates: true,
+        data: bootstrap.rows.map((row) => ({
+          loanId: loan.id,
+          sequence: row.sequence,
+          fromDate: isoToUtcMidnight(row.fromDate),
+          dueDate: isoToUtcMidnight(row.dueDate),
+          principalBase: row.principalBase,
+          interestRate: row.interestRate,
+          scheduledAmount: row.scheduledAmount,
+          paidAmount: "0.00",
+          status: computeInterestPeriodStatus({
+            dueDate: row.dueDate,
+            scheduledAmount: row.scheduledAmount,
+            paidAmount: "0",
+            today,
+          }),
+        })),
+      });
+      if (bootstrap.rows.length > loan.installmentCount) {
+        await tx.loan.update({ where: { id: loan.id }, data: { installmentCount: bootstrap.rows.length } });
+        loan.installmentCount = bootstrap.rows.length;
+      }
+      loan.interestPeriods = await tx.interestPeriod.findMany({
+        where: { loanId: loan.id },
+        orderBy: { sequence: "asc" },
+      });
+    }
+  }
 
   if (loan.interestRate && loan.interestPeriods.length > 0) {
     const extendedRows = buildExtendedInterestPeriods({

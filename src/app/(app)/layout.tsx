@@ -42,7 +42,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   const enableFundPartners = admin.isDemo || Boolean(clientControl.enableCapitalLedger);
 
   return (
-    <div className="min-h-screen" style={cssOverrides}>
+    <div className="min-h-dvh" style={cssOverrides}>
       {admin.isDemo ? <DemoBanner /> : null}
       {showBroadcast ? <TenantGlobalBroadcastBanner banner={broadcast} /> : null}
       {showBillingHold ? <TenantBillingHoldBanner /> : null}
