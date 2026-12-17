@@ -54,6 +54,12 @@ const nextConfig: NextConfig = {
         headers: globalSecurityHeaders,
       },
       {
+        source: "/sw.js",
+        headers: [
+          { key: "Cache-Control", value: "no-cache, no-store, must-revalidate" },
+        ],
+      },
+      {
         source: "/track/:path*",
         headers: [
           { key: "Cache-Control", value: "private, no-store, no-cache, must-revalidate, max-age=0" },

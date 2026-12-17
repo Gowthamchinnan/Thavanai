@@ -39,6 +39,14 @@ export function middleware(request: NextRequest) {
     return NextResponse.next();
   }
 
+  if (
+    pathname === "/manifest.webmanifest" ||
+    pathname === "/sw.js" ||
+    pathname.startsWith("/icons/")
+  ) {
+    return NextResponse.next();
+  }
+
   const authenticated = hasSessionCookie(request);
   if (!authenticated) {
     const url = new URL("/login", request.url);
@@ -54,8 +62,8 @@ export const config = {
   matcher: [
     /*
      * App pages + API routes only. Static assets (_next/*, favicon.ico, icon.png,
-     * images) and the public /track link never pay middleware cost.
+     * PWA manifest/sw/icons, images) and the public /track link never pay middleware cost.
      */
-    "/((?!_next|favicon.ico|icon.png|track/|.*\\.(?:svg|png|jpe?g|webp|gif|avif|ico)$).*)",
+    "/((?!_next|favicon.ico|icon.png|manifest.webmanifest|sw.js|icons/|track/|.*\\.(?:svg|png|jpe?g|webp|gif|avif|ico)$).*)",
   ],
 };
