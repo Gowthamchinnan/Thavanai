@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
 import {
   CalendarClock,
@@ -33,6 +33,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TamilLabelsToggle } from "@/components/layout/tamil-labels-toggle";
+import { NavProgress } from "@/components/layout/nav-progress";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { logoutAction } from "@/app/actions/auth";
 import { cn } from "@/lib/utils";
@@ -61,6 +62,24 @@ const GROUPS = [
 function NavIcon({ icon, className }: { icon: string; className?: string }) {
   const Icon = ICONS[icon as keyof typeof ICONS] ?? Wallet;
   return <Icon className={cn("h-4 w-4 shrink-0", className)} />;
+}
+
+/**
+ * 0ms pending feedback: a tiny spinner appears inside the pressed link while
+ * its route loads (`useLinkStatus` is the App Router's built-in pending signal).
+ */
+function LinkPendingDot({ className }: { className?: string }) {
+  const { pending } = useLinkStatus();
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        "pointer-events-none h-3 w-3 shrink-0 rounded-full border-2 border-current border-t-transparent",
+        pending ? "animate-spin opacity-90" : "opacity-0",
+        className,
+      )}
+    />
+  );
 }
 
 function isActive(pathname: string, href: string): boolean {
@@ -102,13 +121,14 @@ function RailLinks({ collapsed, enableFundPartners }: { collapsed: boolean; enab
                       title={item.label}
                       aria-label={item.label}
                       className={cn(
-                        "group relative mx-auto flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-150",
+                        "group relative mx-auto flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-150 active:scale-95",
                         active
                           ? "bg-[#F0EDE5] text-[#072422] shadow-sm dark:bg-[#131314] dark:text-[#F0EDE5]"
                           : "bg-white/10 text-[#F0EDE5]/90 hover:bg-white/20 hover:text-white",
                       )}
                     >
                       <NavIcon icon={item.icon} />
+                      <LinkPendingDot className="absolute right-1 top-1 h-2.5 w-2.5" />
                     </Link>
                   );
                 }
@@ -118,7 +138,7 @@ function RailLinks({ collapsed, enableFundPartners }: { collapsed: boolean; enab
                     key={item.href}
                     href={item.href}
                     className={cn(
-                      "flex items-center gap-3 py-1.5 text-sm transition-colors duration-150",
+                      "flex items-center gap-3 py-1.5 text-sm transition-colors duration-150 active:scale-[0.98]",
                       active
                         ? "fluid-tab-active ml-0 mr-0 rounded-l-full bg-[#F0EDE5] pl-2.5 pr-4 font-semibold text-[#072422] dark:bg-[#131314] dark:text-[#F0EDE5]"
                         : "mr-3 rounded-l-full pl-2.5 pr-3 font-medium text-[#F0EDE5]/85 hover:bg-white/10 hover:text-white",
@@ -135,6 +155,7 @@ function RailLinks({ collapsed, enableFundPartners }: { collapsed: boolean; enab
                       <NavIcon icon={item.icon} />
                     </span>
                     <span className="truncate">{item.label}</span>
+                    <LinkPendingDot className="ml-auto" />
                   </Link>
                 );
               })}
@@ -175,7 +196,7 @@ function DrawerLinks({
                     href={item.href}
                     onClick={onNavigate}
                     className={cn(
-                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                      "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors active:scale-[0.98]",
                       active
                         ? "bg-[#004643] font-semibold text-[#F0EDE5] dark:bg-[#F0EDE5] dark:text-[#131314]"
                         : "text-[#072422]/85 hover:bg-[#E8E4D8] hover:text-[#072422] dark:text-[#C4C7C5] dark:hover:bg-[#282A2C] dark:hover:text-[#F0EDE5]",
@@ -183,6 +204,7 @@ function DrawerLinks({
                   >
                     <NavIcon icon={item.icon} />
                     <span>{item.label}</span>
+                    <LinkPendingDot className="ml-auto" />
                   </Link>
                 );
               })}
@@ -230,6 +252,7 @@ export function AppNav({
 
   return (
     <>
+      <NavProgress />
       {/* Collapsible Forest Emerald Fluid-Tab Desktop Sidebar */}
       <aside
         className={cn(
@@ -244,17 +267,23 @@ export function AppNav({
           )}
         >
           <div className={cn("flex min-w-0 items-center gap-2.5", collapsed && "justify-center")}>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0EDE5] p-1 shadow-sm">
-              <BrandLogo src={logoUrl} size="sm" className="h-7 w-7 rounded-lg drop-shadow-none" alt="ThaiNova Technologies logo" />
-            </div>
-            {!collapsed ? (
-              <div className="min-w-0">
-                <p className="truncate text-xs font-semibold tracking-tight text-white">
-                  ThaiNova Technologies
-                </p>
-                <p className="truncate text-xs text-[#C7D8D5] dark:text-[#C4C7C5]">{businessName}</p>
+            <Link
+              href="/dashboard"
+              aria-label="Go to dashboard"
+              className="flex min-w-0 items-center gap-2.5 rounded-xl transition-opacity hover:opacity-85"
+            >
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0EDE5] p-1 shadow-sm">
+                <BrandLogo src={logoUrl} size="sm" className="h-7 w-7 rounded-lg drop-shadow-none" alt="ThaiNova Technologies logo" />
               </div>
-            ) : null}
+              {!collapsed ? (
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold tracking-tight text-white">
+                    ThaiNova Technologies
+                  </p>
+                  <p className="truncate text-xs text-[#C7D8D5] dark:text-[#C4C7C5]">{businessName}</p>
+                </div>
+              ) : null}
+            </Link>
           </div>
 
           <button
@@ -341,7 +370,7 @@ export function AppNav({
               >
                 <Menu className="h-4 w-4" />
               </Button>
-              <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
+              <Link href="/dashboard" aria-label="Go to dashboard" className="hidden min-w-0 items-center gap-2.5 rounded-lg transition-opacity hover:opacity-85 sm:flex">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FAF8F4] p-0.5 ring-1 ring-[#D5CFC2] md:hidden">
                   <BrandLogo src={logoUrl} size="sm" className="h-7 w-7 rounded-md" alt={`${businessName} logo`} />
                 </div>
@@ -356,13 +385,13 @@ export function AppNav({
                   </div>
                   <p className="text-xs text-muted-foreground">{dateLabel}</p>
                 </div>
-              </div>
-              <div className="flex items-center gap-2 sm:hidden">
+              </Link>
+              <Link href="/dashboard" aria-label="Go to dashboard" className="flex items-center gap-2 rounded-lg transition-opacity hover:opacity-85 sm:hidden">
                 <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FAF8F4] p-0.5 ring-1 ring-[#D5CFC2]">
                   <BrandLogo src={logoUrl} size="sm" className="h-7 w-7 rounded-md" alt={`${businessName} logo`} />
                 </div>
                 <span className="truncate text-sm font-semibold">{businessName}</span>
-              </div>
+              </Link>
             </div>
 
             <div className="flex items-center gap-1.5">
@@ -458,7 +487,7 @@ export function AppNav({
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-xs transition-colors duration-150 active:scale-95",
+                  "relative flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-xs transition-colors duration-150 active:scale-95",
                   active
                     ? "font-semibold text-[#004643] dark:text-[#F0EDE5]"
                     : "font-medium text-[#465B58] hover:text-[#072422] dark:text-[#C4C7C5] dark:hover:text-[#F0EDE5]",
@@ -466,6 +495,7 @@ export function AppNav({
               >
                 <Icon className={cn("h-5 w-5", active && "stroke-[2.25]")} />
                 <span className="truncate">{item.label}</span>
+                <LinkPendingDot className="absolute right-2 top-1 h-2.5 w-2.5" />
               </Link>
             );
           })}
@@ -474,7 +504,7 @@ export function AppNav({
           <Link
             href="/collections"
             aria-label="Collect"
-            className="flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-0.5 px-1 py-0.5 text-xs active:scale-95"
+            className="relative flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-0.5 px-1 py-0.5 text-xs active:scale-95"
           >
             <span
               className={cn(
@@ -496,12 +526,13 @@ export function AppNav({
             >
               Collect
             </span>
+            <LinkPendingDot className="absolute right-2 top-1 h-2.5 w-2.5" />
           </Link>
 
           <Link
             href="/loans"
             className={cn(
-              "flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-xs transition-colors duration-150 active:scale-95",
+              "relative flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-xs transition-colors duration-150 active:scale-95",
               isActive(pathname, "/loans")
                 ? "font-semibold text-[#004643] dark:text-[#F0EDE5]"
                 : "font-medium text-[#465B58] hover:text-[#072422] dark:text-[#C4C7C5] dark:hover:text-[#F0EDE5]",
@@ -509,6 +540,7 @@ export function AppNav({
           >
             <Wallet className={cn("h-5 w-5", isActive(pathname, "/loans") && "stroke-[2.25]")} />
             <span className="truncate">Loans</span>
+            <LinkPendingDot className="absolute right-2 top-1 h-2.5 w-2.5" />
           </Link>
 
           <button

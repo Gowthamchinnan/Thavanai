@@ -49,6 +49,8 @@ export async function getDashboardData() {
         totalRepayment: true,
         customer: { select: { id: true, fullName: true, mobile: true, code: true } },
         installments: {
+          // Only open installments feed the due/overdue/upcoming queues.
+          where: { status: { not: "PAID" } },
           select: { id: true, sequence: true, dueDate: true, scheduledAmount: true, paidAmount: true, status: true },
         },
         interestPeriods: {

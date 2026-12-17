@@ -1,6 +1,15 @@
 export const INDIA_TZ = "Asia/Kolkata";
 export const INDIA_OFFSET_MINUTES = 330;
 
+// Building an Intl formatter is comparatively expensive and getIndiaTodayISO is
+// called in hot loops (dashboard trend aggregation), so keep one per process.
+const INDIA_DAY_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  timeZone: INDIA_TZ,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
 export type ISODate = string;
 export type Frequency = "DAILY" | "WEEKLY" | "MONTHLY";
 
@@ -39,12 +48,7 @@ export function utcToISO(date: Date): ISODate {
 }
 
 export function getIndiaTodayISO(now: Date = new Date()): ISODate {
-  const parts = new Intl.DateTimeFormat("en-GB", {
-    timeZone: INDIA_TZ,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(now);
+  const parts = INDIA_DAY_FORMATTER.formatToParts(now);
   const get = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
   return `${get("year")}-${get("month")}-${get("day")}`;
 }

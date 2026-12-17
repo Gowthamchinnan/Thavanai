@@ -52,18 +52,10 @@ export function middleware(request: NextRequest) {
 
 export const config = {
   matcher: [
-    "/",
-    "/login",
-    "/post-login",
-    "/api/:path*",
-    "/platform-admin",
-    "/platform-admin/:path*",
-    "/dashboard/:path*",
-    "/customers/:path*",
-    "/loans/:path*",
-    "/collections/:path*",
-    "/payments/:path*",
-    "/reports/:path*",
-    "/settings/:path*",
+    /*
+     * App pages + API routes only. Static assets (_next/*, favicon.ico, icon.png,
+     * images) and the public /track link never pay middleware cost.
+     */
+    "/((?!_next|favicon.ico|icon.png|track/|.*\\.(?:svg|png|jpe?g|webp|gif|avif|ico)$).*)",
   ],
 };

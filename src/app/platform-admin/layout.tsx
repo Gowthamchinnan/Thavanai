@@ -1,6 +1,15 @@
+import type { Metadata } from "next";
 import { requirePlatformAdmin } from "@/lib/auth-guard";
 import { getLatestClientId } from "@/lib/services/platform-clients";
 import { PlatformNav } from "@/components/platform-admin/platform-nav";
+import { APP_NAME } from "@/lib/constants";
+
+export const metadata: Metadata = {
+  title: {
+    default: `Platform Admin | ${APP_NAME}`,
+    template: `%s | ${APP_NAME}`,
+  },
+};
 
 export const dynamic = "force-dynamic";
 

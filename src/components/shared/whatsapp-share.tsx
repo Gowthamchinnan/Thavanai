@@ -44,7 +44,7 @@ export function WhatsAppShareButton({
     if (!pdfUrl) return;
     try {
       setSharingFile(true);
-      const response = await fetch(pdfUrl);
+      const response = await fetch(pdfUrl, { signal: AbortSignal.timeout(30_000) });
       if (!response.ok) throw new Error("Could not download the PDF.");
       const blob = await response.blob();
       const file = new File([blob], fileName ?? "statement.pdf", { type: "application/pdf" });

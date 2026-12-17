@@ -32,6 +32,7 @@ import { formatDateISO, indiaDateTimeInputNow } from "@/lib/dates";
 import { getTamilCategoryLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
 import { buildDueReminderWhatsAppMessage, buildWhatsAppUrl } from "@/lib/whatsapp";
 import { recordPaymentAction } from "@/app/actions/payments";
+import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import type { CollectQueueRow, UnifiedCollectQueueData } from "@/lib/services/collections";
 import { cn } from "@/lib/utils";
 
@@ -79,6 +80,8 @@ export function CollectQueueClient({
   const submittingRef = React.useRef(false);
 
   const tamil = data.tamilHelperLabels;
+  // Filtering a long queue on every keystroke is wasteful; input stays instant.
+  const debouncedQuery = useDebouncedValue(query, 250);
 
   function resolveTrackingUrl(path: string | null): string | null {
     if (!path) return null;
@@ -96,7 +99,7 @@ export function CollectQueueClient({
   }
 
   const filteredItems = React.useMemo(() => {
-    const q = query.trim().toLowerCase();
+    const q = debouncedQuery.trim().toLowerCase();
     return data.items.filter((row) => {
       if (tab === "today" && Number(row.todayDueAmount) <= 0) return false;
       if (tab === "overdue" && Number(row.overdueDueAmount) <= 0) return false;
@@ -110,7 +113,7 @@ export function CollectQueueClient({
         row.loanReference.toLowerCase().includes(q)
       );
     });
-  }, [data.items, tab, categoryFilter, query]);
+  }, [data.items, tab, categoryFilter, debouncedQuery]);
 
   function openDrawerForRow(row: CollectQueueRow) {
     const suggested = amountForTab(row, tab);

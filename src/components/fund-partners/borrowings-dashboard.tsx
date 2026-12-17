@@ -2,16 +2,18 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { History, Pencil, Plus, Search, Trash2, UserRound } from "lucide-react";
+import { Download, History, Pencil, Plus, Search, Trash2, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input, SelectNative } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
 import { TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
-import { formatDateISO } from "@/lib/dates";
+import { addDaysISO, formatDateISO, isValidISODate } from "@/lib/dates";
+import { useDebouncedValue } from "@/lib/hooks/use-debounced-value";
 import { D, formatINR } from "@/lib/money";
 import {
+  computeBorrowingStatementSummary,
   computeBorrowingSummary,
   computeBorrowingsTotals,
   computeLenderRollups,
@@ -22,6 +24,8 @@ import {
   type BorrowingRepayment,
   type BorrowingRepaymentKind,
   type BorrowingRepaymentType,
+  type BorrowingStatementEntry,
+  type BorrowingStatementEntryKind,
   type LenderRollup,
 } from "@/lib/borrowings-calc";
 import {
@@ -54,6 +58,46 @@ const MODE_LABELS: Record<BorrowingPaymentMode, string> = {
   UPI: "UPI",
   BANK_TRANSFER: "Bank",
 };
+
+type StatementRangePreset = "LAST_5" | "LAST_7" | "THIS_MONTH" | "ALL_TIME" | "CUSTOM";
+type StatementEntryFilter = "ALL" | "PAYMENTS" | "BORROWINGS";
+type StatementTypeFilter = "ALL" | BorrowingRepaymentType;
+
+const STATEMENT_KIND_LABELS: Record<BorrowingStatementEntryKind, string> = {
+  BORROWED: "Borrowed",
+  PRINCIPAL: "Paid Principal",
+  INTEREST: "Paid Interest",
+  FULL_SETTLEMENT: "Full settlement",
+};
+
+const TYPE_BADGE_CLASS: Record<BorrowingRepaymentType, string> = {
+  HAND_LOAN:
+    "border-[#004643]/30 bg-[#D6E4E1]/50 text-[#004643] dark:border-[#F0EDE5]/25 dark:bg-[#282A2C] dark:text-[#F0EDE5]",
+  INTEREST:
+    "border-amber-300/70 bg-amber-50 text-amber-800 dark:border-amber-800/60 dark:bg-amber-950/40 dark:text-amber-300",
+  INSTALLMENT:
+    "border-violet-300/70 bg-violet-50 text-violet-800 dark:border-violet-800/60 dark:bg-violet-950/40 dark:text-violet-300",
+};
+
+const STATEMENT_TYPES: BorrowingRepaymentType[] = ["HAND_LOAN", "INTEREST", "INSTALLMENT"];
+const STATEMENT_TYPE_FILTERS: StatementTypeFilter[] = ["ALL", ...STATEMENT_TYPES];
+
+function csvCell(value: string): string {
+  return /[",\r\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
+}
+
+function downloadCsv(filename: string, rows: string[][]): void {
+  const csv = rows.map((row) => row.map(csvCell).join(",")).join("\r\n");
+  const blob = new Blob([`\uFEFF${csv}`], { type: "text/csv;charset=utf-8;" });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
 
 interface BorrowingFormState {
   amount: string;
@@ -139,23 +183,65 @@ export function BorrowingsDashboard({
   // Lender history
   const [historyLender, setHistoryLender] = React.useState<BorrowingLender | null>(null);
 
+  // Statement view
+  const [view, setView] = React.useState<"LENDERS" | "STATEMENT">("LENDERS");
+  const [rangePreset, setRangePreset] = React.useState<StatementRangePreset>("LAST_7");
+  const [customFrom, setCustomFrom] = React.useState(() => addDaysISO(initialData.today, -6));
+  const [customTo, setCustomTo] = React.useState(() => initialData.today);
+  const [entryFilter, setEntryFilter] = React.useState<StatementEntryFilter>("ALL");
+  const [statementTypeFilter, setStatementTypeFilter] = React.useState<StatementTypeFilter>("ALL");
+
+  // Debounce keystroke-driven filtering so long borrowing lists stay cheap.
+  const debouncedSearch = useDebouncedValue(search, 250);
+  const debouncedLenderSearch = useDebouncedValue(lenderSearch, 250);
+
   const rollups = React.useMemo(
     () => computeLenderRollups(data.borrowings, data.repayments, data.lenders),
     [data],
   );
   const totals = React.useMemo(() => computeBorrowingsTotals(data.borrowings, data.repayments), [data]);
 
-  const normalizedSearch = search.trim().toLowerCase();
-  const filteredRollups = rollups.filter((rollup) => {
-    if (statusFilter === "ACTIVE" && rollup.activeCount === 0) return false;
-    if (statusFilter === "SETTLED" && rollup.activeCount > 0) return false;
-    if (!normalizedSearch) return true;
-    return (
-      rollup.lender.name.toLowerCase().includes(normalizedSearch) ||
-      rollup.lender.phone.includes(normalizedSearch) ||
-      rollup.borrowings.some((borrowing) => borrowing.reason.toLowerCase().includes(normalizedSearch))
-    );
-  });
+  const statementRange = React.useMemo(() => {
+    if (rangePreset === "ALL_TIME") return { from: "", to: "" };
+    if (rangePreset === "LAST_5") return { from: addDaysISO(data.today, -4), to: data.today };
+    if (rangePreset === "LAST_7") return { from: addDaysISO(data.today, -6), to: data.today };
+    if (rangePreset === "THIS_MONTH") return { from: `${data.today.slice(0, 7)}-01`, to: data.today };
+    const from = isValidISODate(customFrom) ? customFrom : "";
+    const to = isValidISODate(customTo) ? customTo : "";
+    return from && to && from > to ? { from: to, to: from } : { from, to };
+  }, [rangePreset, customFrom, customTo, data.today]);
+
+  const statement = React.useMemo(
+    () => computeBorrowingStatementSummary(data.borrowings, data.repayments, statementRange.from, statementRange.to),
+    [data.borrowings, data.repayments, statementRange.from, statementRange.to],
+  );
+
+  const statementEntries = React.useMemo(
+    () =>
+      statement.timeline.filter((entry) => {
+        if (entryFilter === "PAYMENTS" && entry.kind === "BORROWED") return false;
+        if (entryFilter === "BORROWINGS" && entry.kind !== "BORROWED") return false;
+        if (statementTypeFilter !== "ALL" && entry.repaymentType !== statementTypeFilter) return false;
+        return true;
+      }),
+    [statement.timeline, entryFilter, statementTypeFilter],
+  );
+
+  const normalizedSearch = debouncedSearch.trim().toLowerCase();
+  const filteredRollups = React.useMemo(
+    () =>
+      rollups.filter((rollup) => {
+        if (statusFilter === "ACTIVE" && rollup.activeCount === 0) return false;
+        if (statusFilter === "SETTLED" && rollup.activeCount > 0) return false;
+        if (!normalizedSearch) return true;
+        return (
+          rollup.lender.name.toLowerCase().includes(normalizedSearch) ||
+          rollup.lender.phone.includes(normalizedSearch) ||
+          rollup.borrowings.some((borrowing) => borrowing.reason.toLowerCase().includes(normalizedSearch))
+        );
+      }),
+    [rollups, statusFilter, normalizedSearch],
+  );
 
   const activeBorrowingsForLender = repayLenderId
     ? data.borrowings.filter(
@@ -229,6 +315,7 @@ export function BorrowingsDashboard({
   }
 
   async function handleSaveBorrowing() {
+    if (saving) return;
     setSaving(true);
     try {
       const payload = {
@@ -261,7 +348,7 @@ export function BorrowingsDashboard({
   }
 
   async function handleSaveLender() {
-    if (!lenderDialog) return;
+    if (!lenderDialog || saving) return;
     setSaving(true);
     try {
       const result = lenderDialog.lender
@@ -280,7 +367,7 @@ export function BorrowingsDashboard({
   }
 
   async function handleRecordRepayment() {
-    if (!repayTarget) return;
+    if (!repayTarget || saving) return;
     setSaving(true);
     try {
       const result = await recordBorrowingRepaymentAction({
@@ -345,6 +432,25 @@ export function BorrowingsDashboard({
     router.refresh();
   }
 
+  function handleExportStatement() {
+    const rows: string[][] = [
+      ["Date", "Lender", "Loan Type", "Entry", "Mode", "Amount", "Note"],
+      ...statementEntries.map((entry: BorrowingStatementEntry) => [
+        entry.date,
+        entry.lenderName,
+        REPAYMENT_TYPE_LABELS[entry.repaymentType],
+        STATEMENT_KIND_LABELS[entry.kind],
+        entry.mode ? MODE_LABELS[entry.mode] : "",
+        entry.amount,
+        entry.note,
+      ]),
+    ];
+    downloadCsv(
+      `borrowings-statement-${statementRange.from || "start"}-to-${statementRange.to || "today"}.csv`,
+      rows,
+    );
+  }
+
   const pillClass = (active: boolean) =>
     cn(
       "min-h-9 rounded-full border px-3 text-xs font-medium transition-colors",
@@ -353,11 +459,13 @@ export function BorrowingsDashboard({
         : "border-border bg-card text-muted-foreground hover:text-foreground",
     );
 
-  const visibleLenders = data.lenders.filter((lender) => {
-    if (!lenderSearch.trim()) return true;
-    const term = lenderSearch.trim().toLowerCase();
-    return lender.name.toLowerCase().includes(term) || lender.phone.includes(term);
-  });
+  const visibleLenders = React.useMemo(() => {
+    const term = debouncedLenderSearch.trim().toLowerCase();
+    if (!term) return data.lenders;
+    return data.lenders.filter(
+      (lender) => lender.name.toLowerCase().includes(term) || lender.phone.includes(term),
+    );
+  }, [data.lenders, debouncedLenderSearch]);
 
   return (
     <div className="space-y-4">
@@ -372,12 +480,38 @@ export function BorrowingsDashboard({
         </Button>
       </div>
 
+      {/* View toggle */}
+      <div className="flex flex-wrap gap-1.5" role="tablist" aria-label="Borrowings views">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "LENDERS"}
+          onClick={() => setView("LENDERS")}
+          className={cn(pillClass(view === "LENDERS"), "flex flex-col items-center justify-center gap-0 px-4 py-1.5 text-center")}
+        >
+          <span>Lenders</span>
+          <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.lenders} className="text-current opacity-80" />
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={view === "STATEMENT"}
+          onClick={() => setView("STATEMENT")}
+          className={cn(pillClass(view === "STATEMENT"), "flex flex-col items-center justify-center gap-0 px-4 py-1.5 text-center")}
+        >
+          <span>Statement</span>
+          <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.statement} className="text-current opacity-80" />
+        </button>
+      </div>
+
       {isReadOnly ? (
         <p className="rounded-lg border border-amber-300/60 bg-amber-50/60 px-3 py-2 text-xs text-amber-900 dark:border-amber-800/60 dark:bg-amber-950/30 dark:text-amber-200">
           Read-only mode (maintenance / billing hold) - borrowings cannot be changed right now.
         </p>
       ) : null}
 
+      {/* ===== Lenders view ===== */}
+      <div className={cn("space-y-4", view !== "LENDERS" && "hidden")}>
       {/* KPIs */}
       <div className="grid gap-3 sm:grid-cols-3">
         <div className="card-surface p-4">
@@ -429,7 +563,11 @@ export function BorrowingsDashboard({
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <p className="truncate text-sm font-bold">{rollup.lender.name}</p>
-                  {rollup.lender.phone ? <p className="num text-xs text-muted-foreground">{rollup.lender.phone}</p> : null}
+                  {rollup.lender.phone ? (
+                    <a href={`tel:${rollup.lender.phone}`} className="num block text-xs text-muted-foreground hover:text-foreground hover:underline">
+                      {rollup.lender.phone}
+                    </a>
+                  ) : null}
                 </div>
                 <span className="shrink-0 rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">
                   {rollup.borrowings.length} borrowings · {rollup.activeCount} active
@@ -485,6 +623,242 @@ export function BorrowingsDashboard({
           ))}
         </div>
       )}
+      </div>
+
+      {/* ===== Statement view ===== */}
+      <div className={cn("space-y-4", view !== "STATEMENT" && "hidden")}>
+        {/* Date range */}
+        <div className="card-surface space-y-3 p-3.5">
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                { value: "LAST_5", label: "Last 5 Days" },
+                { value: "LAST_7", label: "Last 7 Days" },
+                { value: "THIS_MONTH", label: "This Month" },
+                { value: "ALL_TIME", label: "All Time" },
+                { value: "CUSTOM", label: "Custom" },
+              ] as const
+            ).map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => setRangePreset(option.value)}
+                className={cn(pillClass(rangePreset === option.value), "flex flex-col items-center justify-center gap-0 text-center")}
+              >
+                <span>{option.label}</span>
+                {option.value === "LAST_5" ? (
+                  <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.last5Days} className="text-current opacity-80" />
+                ) : null}
+              </button>
+            ))}
+          </div>
+          {rangePreset === "CUSTOM" ? (
+            <div className="grid grid-cols-2 gap-2">
+              <div className="space-y-1">
+                <label className="text-xs font-semibold" htmlFor="statement-from">From</label>
+                <Input id="statement-from" type="date" value={customFrom} max={customTo || undefined} onChange={(event) => setCustomFrom(event.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs font-semibold" htmlFor="statement-to">To</label>
+                <Input id="statement-to" type="date" value={customTo} min={customFrom || undefined} onChange={(event) => setCustomTo(event.target.value)} />
+              </div>
+            </div>
+          ) : null}
+          <p className="text-xs text-muted-foreground">
+            {statementRange.from && statementRange.to
+              ? `${formatDateISO(statementRange.from)} – ${formatDateISO(statementRange.to)}`
+              : "All time"}
+          </p>
+        </div>
+
+        {/* Period summary strip */}
+        <div className="grid gap-3 sm:grid-cols-3">
+          <div className="card-surface p-4">
+            <p className="text-xs text-muted-foreground">Borrowed in period</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.totalBorrowed} />
+            <p className="num mt-1 text-lg font-bold">{formatINR(statement.periodTotals.totalBorrowedInRange)}</p>
+          </div>
+          <div className="card-surface p-4">
+            <p className="text-xs text-muted-foreground">Total Paid</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.returned} />
+            <p className="num mt-1 text-lg font-bold">{formatINR(statement.periodTotals.totalPaidInRange)}</p>
+            <p className="num mt-0.5 text-xs text-muted-foreground">
+              Principal {formatINR(statement.periodTotals.totalPrincipalPaidInRange)} + Interest{" "}
+              {formatINR(statement.periodTotals.totalInterestPaidInRange)}
+            </p>
+          </div>
+          <div className="card-surface border-[#004643]/40 bg-[#D6E4E1]/40 p-4 dark:border-[#F0EDE5]/20 dark:bg-[#282A2C]/60">
+            <p className="text-xs text-muted-foreground">Net Balance Remaining</p>
+            <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balanceToPay} />
+            <p className="num mt-1 text-lg font-bold text-[#004643] dark:text-[#F0EDE5]">
+              {formatINR(statement.periodTotals.netBalanceRemaining)}
+            </p>
+          </div>
+        </div>
+
+        {/* Loan-type breakdown */}
+        <div className="grid gap-3 sm:grid-cols-3">
+          {STATEMENT_TYPES.map((type) => {
+            const breakdown = statement.byType[type];
+            return (
+              <div key={type} className="card-surface space-y-2 p-4">
+                <div>
+                  <p className="text-sm font-bold">{REPAYMENT_TYPE_LABELS[type]}</p>
+                  <TamilSubLabel
+                    show={tamilHelperLabels}
+                    text={
+                      type === "HAND_LOAN"
+                        ? TAMIL_HELPER_LABELS.handLoan
+                        : type === "INTEREST"
+                          ? TAMIL_HELPER_LABELS.forInterest
+                          : TAMIL_HELPER_LABELS.forInstallment
+                    }
+                  />
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  {breakdown.borrowingCount} borrowed · {breakdown.repaymentCount} payments
+                </p>
+                {type === "INTEREST" ? (
+                  <div className="grid grid-cols-2 gap-2 border-t border-border/60 pt-2 text-xs">
+                    <div>
+                      <p className="text-muted-foreground">Borrowed</p>
+                      <p className="num font-semibold">{formatINR(breakdown.borrowedAmount)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Principal paid</p>
+                      <p className="num font-semibold">{formatINR(breakdown.principalPaid)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Interest paid</p>
+                      <p className="num font-semibold">{formatINR(breakdown.interestPaid)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Balance</p>
+                      <p className="num font-bold text-[#004643] dark:text-[#F0EDE5]">{formatINR(breakdown.activeBalance)}</p>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="grid grid-cols-3 gap-2 border-t border-border/60 pt-2 text-xs">
+                    <div>
+                      <p className="text-muted-foreground">Borrowed</p>
+                      <p className="num font-semibold">{formatINR(breakdown.borrowedAmount)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Paid</p>
+                      <p className="num font-semibold">{formatINR(breakdown.totalPaid)}</p>
+                    </div>
+                    <div>
+                      <p className="text-muted-foreground">Balance</p>
+                      <p className="num font-bold text-[#004643] dark:text-[#F0EDE5]">{formatINR(breakdown.activeBalance)}</p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+
+        {/* Timeline */}
+        <div className="card-surface space-y-3 p-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div>
+              <p className="text-sm font-bold">Payment &amp; Borrowing Timeline</p>
+              <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.totalEntries} />
+            </div>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              className="min-h-9"
+              onClick={handleExportStatement}
+              disabled={statementEntries.length === 0}
+            >
+              <Download className="h-3.5 w-3.5" /> Export CSV
+            </Button>
+          </div>
+
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap gap-1.5">
+              {(["ALL", "PAYMENTS", "BORROWINGS"] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setEntryFilter(value)}
+                  className={cn(pillClass(entryFilter === value), "flex flex-col items-center justify-center gap-0 text-center")}
+                >
+                  <span>{value === "ALL" ? "All" : value === "PAYMENTS" ? "Payments Only" : "Borrowings Only"}</span>
+                  {value === "PAYMENTS" ? (
+                    <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.paymentsOnly} className="text-current opacity-80" />
+                  ) : value === "BORROWINGS" ? (
+                    <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.borrowingsOnly} className="text-current opacity-80" />
+                  ) : null}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {STATEMENT_TYPE_FILTERS.map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setStatementTypeFilter(value)}
+                  className={pillClass(statementTypeFilter === value)}
+                >
+                  {value === "ALL" ? "All" : REPAYMENT_TYPE_LABELS[value]}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {statementEntries.length === 0 ? (
+            <p className="rounded-lg border border-dashed border-border px-3 py-6 text-center text-sm text-muted-foreground">
+              No statement entries in this period.
+            </p>
+          ) : (
+            <div>
+              <div className="hidden grid-cols-[96px_minmax(0,1fr)_130px] gap-3 border-b border-border pb-1.5 text-xs font-semibold text-muted-foreground md:grid">
+                <span>Date</span>
+                <span>Lender / Details</span>
+                <span className="text-right">Amount</span>
+              </div>
+              <div className="divide-y divide-border/60">
+                {statementEntries.map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="flex items-start justify-between gap-3 py-2.5 md:grid md:grid-cols-[96px_minmax(0,1fr)_130px] md:items-center md:gap-3"
+                  >
+                    <span className="num hidden text-xs text-muted-foreground md:block">{formatDateISO(entry.date)}</span>
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="num text-xs text-muted-foreground md:hidden">{formatDateISO(entry.date)}</span>
+                        <span className={cn("rounded-full border px-2 py-0.5 text-xs font-medium", TYPE_BADGE_CLASS[entry.repaymentType])}>
+                          {REPAYMENT_TYPE_LABELS[entry.repaymentType]}
+                        </span>
+                      </div>
+                      <p className="truncate text-sm font-semibold">{entry.lenderName}</p>
+                      <p className="truncate text-xs text-muted-foreground">
+                        {STATEMENT_KIND_LABELS[entry.kind]}
+                        {entry.mode ? ` via ${MODE_LABELS[entry.mode]}` : ""}
+                        {entry.note ? ` · ${entry.note}` : ""}
+                      </p>
+                    </div>
+                    <span
+                      className={cn(
+                        "num shrink-0 text-sm font-bold md:text-right",
+                        entry.kind === "BORROWED"
+                          ? "text-emerald-700 dark:text-emerald-400"
+                          : "text-rose-700 dark:text-rose-400",
+                      )}
+                    >
+                      {entry.kind === "BORROWED" ? "+" : "-"}
+                      {formatINR(entry.amount)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      </div>
 
       {/* Add / edit borrowing */}
       <Dialog open={formOpen} onOpenChange={setFormOpen}>

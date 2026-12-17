@@ -29,9 +29,18 @@ const globalSecurityHeaders = [
 
 const nextConfig: NextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
+  images: {
+    formats: ["image/avif", "image/webp"],
+    localPatterns: [
+      { pathname: "/**", search: "" },
+      // Versioned cache-busting query strings used by the login hero art.
+      { pathname: "/login-light.jpg", search: "?v=3" },
+      { pathname: "/desktop-light.png", search: "?v=2" },
+    ],
+  },
   experimental: {
     // `date-fns` and `framer-motion` are not installed in this project.
-    optimizePackageImports: ["lucide-react", "recharts"],
+    optimizePackageImports: ["lucide-react"],
   },
   serverExternalPackages: ["pdfkit", "exceljs", "@prisma/control-client"],
   outputFileTracingIncludes: {

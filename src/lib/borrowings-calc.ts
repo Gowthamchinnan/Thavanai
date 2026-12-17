@@ -77,6 +77,54 @@ export interface BorrowingsTotals {
   balanceRemaining: string;
 }
 
+export type BorrowingStatementEntryKind = "BORROWED" | "PRINCIPAL" | "INTEREST" | "FULL_SETTLEMENT";
+
+/** One merged line of the repayment & borrowing statement (borrowings + repayments). */
+export interface BorrowingStatementEntry {
+  id: string;
+  /** YYYY-MM-DD - `borrowedDate` for borrowings, `paidDate` for repayments. */
+  date: string;
+  lenderName: string;
+  repaymentType: BorrowingRepaymentType;
+  kind: BorrowingStatementEntryKind;
+  /** CASH / UPI / BANK_TRANSFER for repayments, null for a borrowing. */
+  mode: BorrowingPaymentMode | null;
+  amount: string;
+  note: string;
+}
+
+/**
+ * Per loan-type card. Flows (`borrowedAmount`, `*Paid`) are limited to the
+ * statement period; `activeBalance` is the current outstanding balance of that
+ * loan type across all borrowings (a stock, not a period flow).
+ */
+export interface BorrowingTypeBreakdown {
+  repaymentType: BorrowingRepaymentType;
+  borrowedAmount: string;
+  principalPaid: string;
+  interestPaid: string;
+  totalPaid: string;
+  activeBalance: string;
+  borrowingCount: number;
+  repaymentCount: number;
+}
+
+export interface BorrowingStatementPeriodTotals {
+  totalBorrowedInRange: string;
+  totalPrincipalPaidInRange: string;
+  totalInterestPaidInRange: string;
+  totalPaidInRange: string;
+  netBalanceRemaining: string;
+}
+
+export interface BorrowingStatementSummary {
+  fromDate: string;
+  toDate: string;
+  byType: Record<BorrowingRepaymentType, BorrowingTypeBreakdown>;
+  periodTotals: BorrowingStatementPeriodTotals;
+  timeline: BorrowingStatementEntry[];
+}
+
 export const EMPTY_BORROWINGS_STATE: BorrowingsStoreState = {
   initialized: false,
   version: 0,
@@ -148,6 +196,179 @@ export function computeBorrowingsTotals(
     totalPrincipalPaid: money(totalPrincipalPaid),
     totalInterestPaid: money(totalInterestPaid),
     balanceRemaining: money(balanceRemaining),
+  };
+}
+
+type DatedRangeItem = { date?: string; borrowedDate?: string; paidDate?: string };
+
+function defaultRangeDate(item: unknown): string {
+  if (!item || typeof item !== "object") return "";
+  const record = item as DatedRangeItem;
+  return record.date ?? record.borrowedDate ?? record.paidDate ?? "";
+}
+
+/**
+ * Inclusive `YYYY-MM-DD` date-range filter. An empty `fromDate`/`toDate` means
+ * "unbounded" on that side; undated items are kept only when both sides are
+ * unbounded. `getDate` defaults to reading `date`, `borrowedDate` or `paidDate`.
+ */
+export function filterByDateRange<T>(
+  items: readonly T[],
+  fromDate: string,
+  toDate: string,
+  getDate: (item: T) => string = (item) => defaultRangeDate(item),
+): T[] {
+  const from = fromDate.trim();
+  const to = toDate.trim();
+  if (!from && !to) return [...items];
+  return items.filter((item) => {
+    const date = getDate(item);
+    if (!date) return false;
+    if (from && date < from) return false;
+    if (to && date > to) return false;
+    return true;
+  });
+}
+
+const STATEMENT_TYPES: BorrowingRepaymentType[] = ["HAND_LOAN", "INTEREST", "INSTALLMENT"];
+
+const STATEMENT_KIND_ORDER: Record<BorrowingStatementEntryKind, number> = {
+  BORROWED: 0,
+  PRINCIPAL: 1,
+  INTEREST: 2,
+  FULL_SETTLEMENT: 3,
+};
+
+function compareStatementEntries(a: BorrowingStatementEntry, b: BorrowingStatementEntry): number {
+  if (a.date !== b.date) return a.date < b.date ? -1 : 1;
+  const rank = STATEMENT_KIND_ORDER[a.kind] - STATEMENT_KIND_ORDER[b.kind];
+  if (rank !== 0) return rank;
+  return a.id.localeCompare(b.id);
+}
+
+function emptyTypeAccumulator() {
+  return {
+    borrowed: D(0),
+    principalPaid: D(0),
+    interestPaid: D(0),
+    activeBalance: D(0),
+    borrowingCount: 0,
+    repaymentCount: 0,
+  };
+}
+
+/**
+ * Repayment & borrowing statement for one inclusive period:
+ * - per loan-type flows (borrowed / principal / interest) plus the current
+ *   outstanding balance of that type,
+ * - period totals,
+ * - one merged chronological timeline of borrowings taken and repayments made.
+ * Repayments linked to a missing borrowing are ignored (they cannot be
+ * attributed to a lender or loan type).
+ */
+export function computeBorrowingStatementSummary(
+  borrowings: BorrowingRecord[],
+  repayments: BorrowingRepayment[],
+  fromDate: string,
+  toDate: string,
+): BorrowingStatementSummary {
+  const borrowingById = new Map(borrowings.map((borrowing) => [borrowing.id, borrowing]));
+  const borrowingsInRange = filterByDateRange(borrowings, fromDate, toDate);
+  const repaymentsInRange = filterByDateRange(repayments, fromDate, toDate).filter((repayment) =>
+    borrowingById.has(repayment.borrowingId),
+  );
+
+  const acc: Record<BorrowingRepaymentType, ReturnType<typeof emptyTypeAccumulator>> = {
+    HAND_LOAN: emptyTypeAccumulator(),
+    INTEREST: emptyTypeAccumulator(),
+    INSTALLMENT: emptyTypeAccumulator(),
+  };
+
+  // Current outstanding balance is a stock: all borrowings, not just this period.
+  for (const borrowing of borrowings) {
+    const summary = computeBorrowingSummary(borrowing, repayments);
+    acc[borrowing.repaymentType].activeBalance = acc[borrowing.repaymentType].activeBalance.plus(
+      D(summary.balanceRemaining),
+    );
+  }
+
+  let totalBorrowedInRange = D(0);
+  for (const borrowing of borrowingsInRange) {
+    acc[borrowing.repaymentType].borrowed = acc[borrowing.repaymentType].borrowed.plus(D(borrowing.amount));
+    acc[borrowing.repaymentType].borrowingCount += 1;
+    totalBorrowedInRange = totalBorrowedInRange.plus(D(borrowing.amount));
+  }
+
+  let totalPrincipalPaidInRange = D(0);
+  let totalInterestPaidInRange = D(0);
+  for (const repayment of repaymentsInRange) {
+    const borrowing = borrowingById.get(repayment.borrowingId)!;
+    const typeAcc = acc[borrowing.repaymentType];
+    if (repayment.type === "INTEREST") {
+      typeAcc.interestPaid = typeAcc.interestPaid.plus(D(repayment.amount));
+      totalInterestPaidInRange = totalInterestPaidInRange.plus(D(repayment.amount));
+    } else {
+      typeAcc.principalPaid = typeAcc.principalPaid.plus(D(repayment.amount));
+      totalPrincipalPaidInRange = totalPrincipalPaidInRange.plus(D(repayment.amount));
+    }
+    typeAcc.repaymentCount += 1;
+  }
+
+  const byType = {} as Record<BorrowingRepaymentType, BorrowingTypeBreakdown>;
+  let netBalanceRemaining = D(0);
+  for (const type of STATEMENT_TYPES) {
+    const typeAcc = acc[type];
+    byType[type] = {
+      repaymentType: type,
+      borrowedAmount: money(typeAcc.borrowed),
+      principalPaid: money(typeAcc.principalPaid),
+      interestPaid: money(typeAcc.interestPaid),
+      totalPaid: money(typeAcc.principalPaid.plus(typeAcc.interestPaid)),
+      activeBalance: money(typeAcc.activeBalance),
+      borrowingCount: typeAcc.borrowingCount,
+      repaymentCount: typeAcc.repaymentCount,
+    };
+    netBalanceRemaining = netBalanceRemaining.plus(typeAcc.activeBalance);
+  }
+
+  const timeline: BorrowingStatementEntry[] = [
+    ...borrowingsInRange.map((borrowing) => ({
+      id: `borrowed:${borrowing.id}`,
+      date: borrowing.borrowedDate,
+      lenderName: borrowing.lenderName,
+      repaymentType: borrowing.repaymentType,
+      kind: "BORROWED" as const,
+      mode: null,
+      amount: borrowing.amount,
+      note: borrowing.reason,
+    })),
+    ...repaymentsInRange.map((repayment) => {
+      const borrowing = borrowingById.get(repayment.borrowingId)!;
+      return {
+        id: `repayment:${repayment.id}`,
+        date: repayment.paidDate,
+        lenderName: borrowing.lenderName,
+        repaymentType: borrowing.repaymentType,
+        kind: repayment.type,
+        mode: repayment.mode,
+        amount: repayment.amount,
+        note: repayment.note,
+      };
+    }),
+  ].sort(compareStatementEntries);
+
+  return {
+    fromDate,
+    toDate,
+    byType,
+    periodTotals: {
+      totalBorrowedInRange: money(totalBorrowedInRange),
+      totalPrincipalPaidInRange: money(totalPrincipalPaidInRange),
+      totalInterestPaidInRange: money(totalInterestPaidInRange),
+      totalPaidInRange: money(totalPrincipalPaidInRange.plus(totalInterestPaidInRange)),
+      netBalanceRemaining: money(netBalanceRemaining),
+    },
+    timeline,
   };
 }
 

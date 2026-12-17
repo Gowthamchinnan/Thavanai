@@ -89,6 +89,16 @@ async function getCurrentTenantScope(): Promise<{ scopeKey: string; isDemo: bool
   return { scopeKey: resolveBorrowingsScopeKey(ctx), isDemo: Boolean(ctx?.isDemo) };
 }
 
+/**
+ * Feature gating and tenant-scope resolution are independent, so every
+ * mutation resolves them together instead of paying two sequential
+ * round trips (the flag may need a Control DB read).
+ */
+async function beginBorrowingMutation(): Promise<{ scopeKey: string; isDemo: boolean }> {
+  const [, scope] = await Promise.all([assertFundPartnersEnabled(), getCurrentTenantScope()]);
+  return scope;
+}
+
 function normalizeStore(value: Partial<BorrowingsStoreState> | null | undefined): BorrowingsStoreState {
   return {
     initialized: Boolean(value?.initialized),
@@ -211,8 +221,7 @@ function resolveLender(
 }
 
 export async function createBorrowing(input: BorrowingInput): Promise<BorrowingRecord> {
-  await assertFundPartnersEnabled();
-  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const { scopeKey, isDemo } = await beginBorrowingMutation();
   const store = await readStore(scopeKey, isDemo);
   const { lender, lenders } = resolveLender(store.lenders, input);
   const record = buildBorrowingRecord(randomUUID(), input, lender, new Date().toISOString());
@@ -221,8 +230,7 @@ export async function createBorrowing(input: BorrowingInput): Promise<BorrowingR
 }
 
 export async function updateBorrowing(id: string, input: BorrowingInput): Promise<BorrowingRecord> {
-  await assertFundPartnersEnabled();
-  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const { scopeKey, isDemo } = await beginBorrowingMutation();
   const store = await readStore(scopeKey, isDemo);
   const existing = store.borrowings.find((borrowing) => borrowing.id === id);
   if (!existing) throw new BorrowingsServiceError("Borrowing not found.");
@@ -247,8 +255,7 @@ export async function updateBorrowing(id: string, input: BorrowingInput): Promis
 }
 
 export async function createBorrowingLender(input: BorrowingLenderInput): Promise<BorrowingLender> {
-  await assertFundPartnersEnabled();
-  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const { scopeKey, isDemo } = await beginBorrowingMutation();
   const store = await readStore(scopeKey, isDemo);
   const name = sanitizeText(input.name).trim().slice(0, 120);
   if (!name) throw new BorrowingsServiceError("Lender name is required.");
@@ -275,8 +282,7 @@ export async function createBorrowingLender(input: BorrowingLenderInput): Promis
 }
 
 export async function updateBorrowingLender(id: string, input: BorrowingLenderInput): Promise<BorrowingLender> {
-  await assertFundPartnersEnabled();
-  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const { scopeKey, isDemo } = await beginBorrowingMutation();
   const store = await readStore(scopeKey, isDemo);
   const existing = store.lenders.find((lender) => lender.id === id);
   if (!existing) throw new BorrowingsServiceError("Lender not found.");
@@ -306,8 +312,7 @@ export async function deleteBorrowing(
   id: string,
   options: { confirmCascade?: boolean } = {},
 ): Promise<{ deletedRepayments: number }> {
-  await assertFundPartnersEnabled();
-  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const { scopeKey, isDemo } = await beginBorrowingMutation();
   const store = await readStore(scopeKey, isDemo);
   if (!store.borrowings.some((borrowing) => borrowing.id === id)) {
     throw new BorrowingsServiceError("Borrowing not found.");
@@ -331,8 +336,7 @@ export async function deleteBorrowing(
 }
 
 export async function setBorrowingStatus(id: string, status: BorrowingStatus): Promise<BorrowingRecord> {
-  await assertFundPartnersEnabled();
-  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const { scopeKey, isDemo } = await beginBorrowingMutation();
   const store = await readStore(scopeKey, isDemo);
   const existing = store.borrowings.find((borrowing) => borrowing.id === id);
   if (!existing) throw new BorrowingsServiceError("Borrowing not found.");
@@ -349,8 +353,7 @@ export async function setBorrowingStatus(id: string, status: BorrowingStatus): P
 }
 
 export async function recordBorrowingRepayment(input: BorrowingRepaymentInput): Promise<BorrowingRepayment> {
-  await assertFundPartnersEnabled();
-  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const { scopeKey, isDemo } = await beginBorrowingMutation();
   const store = await readStore(scopeKey, isDemo);
   if (!store.borrowings.some((borrowing) => borrowing.id === input.borrowingId)) {
     throw new BorrowingsServiceError("Borrowing not found.");
@@ -381,8 +384,7 @@ export async function recordBorrowingRepayment(input: BorrowingRepaymentInput): 
 }
 
 export async function deleteBorrowingRepayment(id: string): Promise<void> {
-  await assertFundPartnersEnabled();
-  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const { scopeKey, isDemo } = await beginBorrowingMutation();
   const store = await readStore(scopeKey, isDemo);
   if (!store.repayments.some((repayment) => repayment.id === id)) {
     throw new BorrowingsServiceError("Repayment not found.");

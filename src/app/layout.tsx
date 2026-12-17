@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import { Toaster } from "sonner";
 import { ThemeProvider } from "@/components/theme-provider";
-import { APP_NAME } from "@/lib/constants";
+import { APP_DISPLAY_NAME } from "@/lib/constants";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -15,12 +15,14 @@ const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
   display: "swap",
+  // Mono is only used for IDs/emails, so don't preload it on every page.
+  preload: false,
 });
 
 export const metadata: Metadata = {
   title: {
-    default: APP_NAME,
-    template: `%s · ${APP_NAME}`,
+    default: APP_DISPLAY_NAME,
+    template: `%s | ${APP_DISPLAY_NAME}`,
   },
   description: "Private loan and installment collection management for a single lender. Manual cash collections, schedules, statements and reports.",
   icons: {

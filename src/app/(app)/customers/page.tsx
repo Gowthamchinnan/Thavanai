@@ -160,7 +160,11 @@ export default async function CustomersPage({
                             ) : null}
                           </div>
                         </td>
-                        <td className="num px-4 py-3 text-muted-foreground">{customer.mobile}</td>
+                        <td className="num px-4 py-3 text-muted-foreground">
+                          <a href={`tel:${customer.mobile}`} className="hover:text-foreground hover:underline">
+                            {customer.mobile}
+                          </a>
+                        </td>
                         <td className="px-4 py-3 text-right">
                           {singleSummary ? (
                             <span className="num text-sm font-semibold">

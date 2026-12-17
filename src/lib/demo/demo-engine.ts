@@ -45,6 +45,7 @@ let demoPool: Pool | null = null;
 let resettingDemoPool = false;
 const demoPrismaCache = new Map<string, PrismaClient>();
 let cachedDDL: string | null = null;
+let demoRegistryTableReady: Promise<void> | null = null;
 
 export function buildDemoPrismaUrl(sessionId: string): string {
   const demoUrl = validateDemoDatabaseUrl();
@@ -197,16 +198,28 @@ export function isValidDemoSessionId(sessionId: string): boolean {
   return /^demo_[a-f0-9]{16,64}$/.test(sessionId);
 }
 
+/**
+ * Registry DDL runs at most once per process; the promise is shared so
+ * concurrent demo launches don't issue the same CREATE TABLE twice.
+ */
 export async function ensureDemoRegistryTable(): Promise<void> {
-  const pool = getDemoPool();
-  await pool.query(`
-    CREATE TABLE IF NOT EXISTS public._demo_session_registry (
-      session_id TEXT PRIMARY KEY,
-      created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
-      expires_at TIMESTAMP(3) NOT NULL
-    );
-    CREATE INDEX IF NOT EXISTS _demo_session_registry_expires_at_idx ON public._demo_session_registry (expires_at);
-  `);
+  if (!demoRegistryTableReady) {
+    demoRegistryTableReady = (async () => {
+      const pool = getDemoPool();
+      await pool.query(`
+        CREATE TABLE IF NOT EXISTS public._demo_session_registry (
+          session_id TEXT PRIMARY KEY,
+          created_at TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          expires_at TIMESTAMP(3) NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS _demo_session_registry_expires_at_idx ON public._demo_session_registry (expires_at);
+      `);
+    })().catch((error: unknown) => {
+      demoRegistryTableReady = null;
+      throw error;
+    });
+  }
+  await demoRegistryTableReady;
 }
 
 export async function getDemoPrisma(sessionId: string): Promise<PrismaClient> {
@@ -234,8 +247,6 @@ export async function getDemoPrisma(sessionId: string): Promise<PrismaClient> {
     logServerError("demo-engine.prisma", new Error(event.message));
   });
 
-  registerPrismaClientSchema(client, url);
-
   // Same read-retry parity as the production client, plus a clear demo-expired
   // error when the schema was dropped after the session expired.
   const extended = client.$extends({
@@ -257,6 +268,9 @@ export async function getDemoPrisma(sessionId: string): Promise<PrismaClient> {
     },
   });
 
+  // Register the client callers actually receive: db.ts resolves the schema by
+  // object identity to scope raw SQL inside interactive transactions.
+  registerPrismaClientSchema(extended, url);
   demoPrismaCache.set(sessionId, extended as unknown as PrismaClient);
   return extended as unknown as PrismaClient;
 }

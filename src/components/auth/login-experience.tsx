@@ -10,7 +10,7 @@ import { TryDemoButton } from "@/components/forms/try-demo-button";
 
 // Placeholders: update with the real support contacts when they change.
 const SUPPORT_EMAIL = "gowthamchinnan@gmail.com";
-const SUPPORT_WHATSAPP = "https://wa.me/919003480678";
+const SUPPORT_WHATSAPP = "https://wa.me/919003480578";
 
 function HelpButton({ onClick }: { onClick: () => void }) {
   return (
@@ -265,12 +265,12 @@ export function LoginExperience({
         <div className="relative z-20 -mt-6 flex flex-1 flex-col items-center justify-center px-6 text-center pointer-events-auto">
           <span className="rise-in" style={{ animationDelay: "0.05s" }}>
             <span className="icon-levitate block">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <Image
                 src="/icon.png"
                 alt="Thavanai icon"
                 width={128}
                 height={128}
+                priority
                 className="h-28 w-28 object-contain drop-shadow-[0_12px_28px_rgba(7,36,34,0.18)] dark:drop-shadow-[0_12px_28px_rgba(0,0,0,0.45)] sm:h-32 sm:w-32"
               />
             </span>

@@ -47,6 +47,11 @@ export const TAMIL_HELPER_LABELS = {
   borrowingSettled: "முடிந்தது",
   borrowAgain: "மீண்டும் வாங்கு",
   totalEntries: "மொத்த பதிவுகள்",
+  lenders: "கடன் கொடுத்தவர்கள்",
+  statement: "கணக்கு அறிக்கை",
+  last5Days: "கடந்த 5 நாட்கள்",
+  paymentsOnly: "செலுத்தியது மட்டும்",
+  borrowingsOnly: "வாங்கியது மட்டும்",
 } as const;
 
 export type TamilHelperKey = keyof typeof TAMIL_HELPER_LABELS;

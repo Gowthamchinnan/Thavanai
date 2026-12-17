@@ -279,7 +279,7 @@ interface CacheItem {
 const globalForPlatformControl = globalThis as unknown as {
   platformControlMemory?: Map<string, unknown>;
   platformControlCache?: Map<string, CacheItem>;
-  platformControlTableEnsured?: boolean;
+  platformControlTableReady?: Promise<void>;
 };
 
 function getMemoryStore(): Map<string, unknown> {
@@ -299,24 +299,37 @@ function getCacheStore(): Map<string, CacheItem> {
 export function resetPlatformControlMemoryStore(): void {
   getMemoryStore().clear();
   getCacheStore().clear();
-  globalForPlatformControl.platformControlTableEnsured = false;
+  globalForPlatformControl.platformControlTableReady = undefined;
 }
 
 function canUseControlDbPersistence(): boolean {
   return process.env.NODE_ENV !== "test" && isControlDbConfigured();
 }
 
+/**
+ * Runs the control-table DDL at most once per process. Caching the promise (not
+ * a boolean set after the await) also collapses concurrent first requests into a
+ * single CREATE TABLE instead of racing several of them. A failed attempt is
+ * cleared so the next request can retry.
+ */
 async function ensureControlConfigTable(): Promise<void> {
-  if (globalForPlatformControl.platformControlTableEnsured) return;
-  const control = getControlPrisma();
-  await control.$executeRawUnsafe(`
-    CREATE TABLE IF NOT EXISTS public."_platform_control_config" (
-      "key" TEXT PRIMARY KEY,
-      "value_json" JSONB NOT NULL,
-      "updated_at" TIMESTAMPTZ NOT NULL DEFAULT now()
-    );
-  `);
-  globalForPlatformControl.platformControlTableEnsured = true;
+  if (!globalForPlatformControl.platformControlTableReady) {
+    const attempt = (async () => {
+      const control = getControlPrisma();
+      await control.$executeRawUnsafe(`
+        CREATE TABLE IF NOT EXISTS public."_platform_control_config" (
+          "key" TEXT PRIMARY KEY,
+          "value_json" JSONB NOT NULL,
+          "updated_at" TIMESTAMPTZ NOT NULL DEFAULT now()
+        );
+      `);
+    })().catch((error: unknown) => {
+      globalForPlatformControl.platformControlTableReady = undefined;
+      throw error;
+    });
+    globalForPlatformControl.platformControlTableReady = attempt;
+  }
+  await globalForPlatformControl.platformControlTableReady;
 }
 
 async function readControlValue<T>(key: string, fallback: T, options?: { bypassCache?: boolean }): Promise<T> {

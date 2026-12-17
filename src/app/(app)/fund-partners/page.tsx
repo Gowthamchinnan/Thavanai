@@ -10,12 +10,18 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
 import { BorrowingsDashboard } from "@/components/fund-partners/borrowings-dashboard";
 
-export const metadata: Metadata = { title: "Fund & Partners" };
+export const metadata: Metadata = { title: "Borrowings" };
 export const dynamic = "force-dynamic";
 
 export default async function FundPartnersPage() {
   const admin = await requireAdmin();
-  const enabled = await isFundPartnersEnabled();
+  const controlScopeId = resolveTenantControlScopeKey(admin);
+  // The module flag and the read-only control config are independent reads -
+  // resolve them together instead of paying two sequential round trips.
+  const [enabled, control] = await Promise.all([
+    isFundPartnersEnabled(),
+    getClientControlConfig(controlScopeId),
+  ]);
 
   if (!enabled) {
     return (
@@ -40,7 +46,6 @@ export default async function FundPartnersPage() {
     );
   }
 
-  const control = await getClientControlConfig(resolveTenantControlScopeKey(admin));
   const isReadOnly = !admin.isDemo && (control.maintenanceMode || control.billingHold);
   let data: BorrowingsDashboardPayload | null = null;
   let tamilHelperLabels = false;

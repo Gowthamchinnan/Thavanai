@@ -65,6 +65,17 @@ export async function listCustomers(params: CustomerListParams) {
       orderBy: { createdAt: "desc" },
       skip: (page - 1) * pageSize,
       take: pageSize,
+      // Only the columns the customer list row renders.
+      select: {
+        id: true,
+        code: true,
+        fullName: true,
+        mobile: true,
+        alternateMobile: true,
+        address: true,
+        archivedAt: true,
+        createdAt: true,
+      },
     }),
   ]);
 

@@ -51,8 +51,30 @@ async function extendActiveVattiHorizonsInTx(
       interestPeriods: { some: {} },
       NOT: { interestPeriods: { some: { dueDate: { gte: todayDate } } } },
     },
-    include: {
-      interestPeriods: { orderBy: { sequence: "asc" } },
+    // Only the columns needed to extend the horizon are fetched.
+    select: {
+      id: true,
+      category: true,
+      frequency: true,
+      startDate: true,
+      collectionDay: true,
+      maturityDate: true,
+      interestRate: true,
+      interestType: true,
+      nominalAmount: true,
+      installmentCount: true,
+      interestPeriods: {
+        orderBy: { sequence: "asc" },
+        select: {
+          sequence: true,
+          fromDate: true,
+          dueDate: true,
+          principalBase: true,
+          interestRate: true,
+          scheduledAmount: true,
+          paidAmount: true,
+        },
+      },
       payments: { where: { status: "POSTED" }, select: { principalAmount: true } },
     },
   });

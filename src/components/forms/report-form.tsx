@@ -36,7 +36,9 @@ export function ReportDownloadForm({
         if (from) params.set("from", from);
         if (to) params.set("to", to);
       }
-      const response = await fetch(`/api/reports/export?${params.toString()}`);
+      const response = await fetch(`/api/reports/export?${params.toString()}`, {
+        signal: AbortSignal.timeout(60_000),
+      });
       if (!response.ok) {
         const body = await response.json().catch(() => ({}));
         throw new Error(body?.error || "Could not generate report.");

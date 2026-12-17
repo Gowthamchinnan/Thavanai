@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
 import {
+  computeBorrowingStatementSummary,
   computeBorrowingSummary,
   computeBorrowingsTotals,
   computeLenderRollups,
   createDemoBorrowingsState,
+  filterByDateRange,
   normalizeLenderName,
   shouldPromptSettlement,
   suggestedInterestFor,
@@ -160,5 +162,161 @@ describe("lender rollups", () => {
     expect(rollup!.totalPrincipalPaid).toBe("24000.00");
     expect(rollup!.totalInterestPaid).toBe("200.00");
     expect(rollup!.balanceRemaining).toBe("6000.00");
+  });
+});
+
+describe("statement date filtering", () => {
+  it("filters inclusively by YYYY-MM-DD and treats empty bounds as unbounded", () => {
+    const items = ["2026-12-12", "2026-12-13", "2026-12-17", "2026-12-18"].map((date) => ({ date }));
+
+    expect(filterByDateRange(items, "2026-12-13", "2026-12-17").map((item) => item.date)).toEqual([
+      "2026-12-13",
+      "2026-12-17",
+    ]);
+    expect(filterByDateRange(items, "2026-12-17", "")).toHaveLength(2);
+    expect(filterByDateRange(items, "", "2026-12-13")).toHaveLength(2);
+    expect(filterByDateRange(items, "", "")).toHaveLength(4);
+  });
+
+  it("reads borrowedDate and paidDate by default", () => {
+    const records = [
+      borrowing({ id: "b1", borrowedDate: "2026-12-13" }),
+      borrowing({ id: "b2", borrowedDate: "2026-12-01" }),
+    ];
+    expect(filterByDateRange(records, "2026-12-13", "2026-12-17").map((record) => record.id)).toEqual(["b1"]);
+
+    const payments = [
+      repayment({ id: "r1", paidDate: "2026-12-13" }),
+      repayment({ id: "r2", paidDate: "2026-12-01" }),
+    ];
+    expect(filterByDateRange(payments, "2026-12-13", "2026-12-17").map((payment) => payment.id)).toEqual(["r1"]);
+  });
+
+  it("keeps exactly the last 5 days of a 5-day window", () => {
+    const today = "2026-12-17";
+    const days = ["2026-12-11", "2026-12-12", "2026-12-13", "2026-12-14", "2026-12-15", "2026-12-16", "2026-12-17"];
+    const items = days.map((date) => ({ date }));
+    const from = "2026-12-13"; // today - 4 days
+
+    expect(filterByDateRange(items, from, today).map((item) => item.date)).toEqual([
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-17",
+    ]);
+  });
+});
+
+describe("borrowing statement summary", () => {
+  const borrowings: BorrowingRecord[] = [
+    borrowing({ id: "b1", lenderName: "Senthil", amount: "20000.00", borrowedDate: "2026-12-13", repaymentType: "HAND_LOAN" }),
+    borrowing({ id: "b2", lenderName: "Murugan", amount: "50000.00", borrowedDate: "2026-12-14", repaymentType: "INTEREST" }),
+    borrowing({ id: "b3", lenderName: "Ravi", amount: "30000.00", borrowedDate: "2026-12-15", repaymentType: "INSTALLMENT" }),
+    // Borrowed before the window: its outstanding balance still counts.
+    borrowing({ id: "b4", lenderName: "Senthil", amount: "10000.00", borrowedDate: "2026-12-01", repaymentType: "HAND_LOAN" }),
+  ];
+
+  const repayments: BorrowingRepayment[] = [
+    repayment({ id: "r1", borrowingId: "b1", amount: "5000.00", type: "PRINCIPAL", paidDate: "2026-12-14" }),
+    repayment({ id: "r2", borrowingId: "b2", amount: "1000.00", type: "INTEREST", mode: "UPI", paidDate: "2026-12-15" }),
+    repayment({ id: "r3", borrowingId: "b2", amount: "2000.00", type: "PRINCIPAL", paidDate: "2026-12-16" }),
+    repayment({ id: "r4", borrowingId: "b3", amount: "3000.00", type: "PRINCIPAL", paidDate: "2026-12-17" }),
+    repayment({ id: "r5", borrowingId: "b4", amount: "4000.00", type: "PRINCIPAL", paidDate: "2026-12-16" }),
+    // Outside the window: must not appear in the period flows.
+    repayment({ id: "r6", borrowingId: "b1", amount: "1000.00", type: "PRINCIPAL", paidDate: "2026-12-05" }),
+  ];
+
+  const summary = computeBorrowingStatementSummary(borrowings, repayments, "2026-12-13", "2026-12-17");
+
+  it("breaks the period down per loan type (Hand Loan, Interest, Installment)", () => {
+    const handLoan = summary.byType.HAND_LOAN;
+    expect(handLoan.borrowedAmount).toBe("20000.00");
+    expect(handLoan.principalPaid).toBe("9000.00"); // 5000 in-window + 4000 on the older loan
+    expect(handLoan.interestPaid).toBe("0.00");
+    expect(handLoan.totalPaid).toBe("9000.00");
+    expect(handLoan.activeBalance).toBe("20000.00"); // 14000 + 6000 (stock, all time)
+    expect(handLoan.borrowingCount).toBe(1);
+    expect(handLoan.repaymentCount).toBe(2);
+
+    const interest = summary.byType.INTEREST;
+    expect(interest.borrowedAmount).toBe("50000.00");
+    expect(interest.principalPaid).toBe("2000.00");
+    expect(interest.interestPaid).toBe("1000.00");
+    expect(interest.totalPaid).toBe("3000.00");
+    expect(interest.activeBalance).toBe("48000.00");
+    expect(interest.borrowingCount).toBe(1);
+    expect(interest.repaymentCount).toBe(2);
+
+    const installment = summary.byType.INSTALLMENT;
+    expect(installment.borrowedAmount).toBe("30000.00");
+    expect(installment.principalPaid).toBe("3000.00");
+    expect(installment.interestPaid).toBe("0.00");
+    expect(installment.totalPaid).toBe("3000.00");
+    expect(installment.activeBalance).toBe("27000.00");
+    expect(installment.borrowingCount).toBe(1);
+    expect(installment.repaymentCount).toBe(1);
+  });
+
+  it("computes the period totals", () => {
+    expect(summary.periodTotals.totalBorrowedInRange).toBe("100000.00");
+    expect(summary.periodTotals.totalPrincipalPaidInRange).toBe("14000.00");
+    expect(summary.periodTotals.totalInterestPaidInRange).toBe("1000.00");
+    expect(summary.periodTotals.totalPaidInRange).toBe("15000.00");
+    expect(summary.periodTotals.netBalanceRemaining).toBe("95000.00");
+  });
+
+  it("merges borrowings and repayments into one chronological timeline", () => {
+    expect(summary.timeline.map((entry) => entry.date)).toEqual([
+      "2026-12-13",
+      "2026-12-14",
+      "2026-12-14",
+      "2026-12-15",
+      "2026-12-15",
+      "2026-12-16",
+      "2026-12-16",
+      "2026-12-17",
+    ]);
+    // A borrowing on the same day sorts before its repayment.
+    expect(summary.timeline.map((entry) => entry.kind)).toEqual([
+      "BORROWED",
+      "BORROWED",
+      "PRINCIPAL",
+      "BORROWED",
+      "INTEREST",
+      "PRINCIPAL",
+      "PRINCIPAL",
+      "PRINCIPAL",
+    ]);
+
+    const interestEntry = summary.timeline.find((entry) => entry.id === "repayment:r2")!;
+    expect(interestEntry.lenderName).toBe("Murugan");
+    expect(interestEntry.repaymentType).toBe("INTEREST");
+    expect(interestEntry.mode).toBe("UPI");
+    expect(interestEntry.amount).toBe("1000.00");
+
+    const borrowedEntry = summary.timeline.find((entry) => entry.id === "borrowed:b1")!;
+    expect(borrowedEntry.kind).toBe("BORROWED");
+    expect(borrowedEntry.mode).toBeNull();
+    expect(borrowedEntry.amount).toBe("20000.00");
+  });
+
+  it("treats a full settlement as principal and tags the timeline entry", () => {
+    const record = borrowing({ id: "b1", amount: "20000.00", borrowedDate: "2026-12-01" });
+    const settlement = repayment({
+      id: "r1",
+      borrowingId: "b1",
+      amount: "20000.00",
+      type: "FULL_SETTLEMENT",
+      mode: "BANK_TRANSFER",
+      paidDate: "2026-12-02",
+    });
+
+    const result = computeBorrowingStatementSummary([record], [settlement], "2026-12-02", "2026-12-02");
+    expect(result.byType.HAND_LOAN.principalPaid).toBe("20000.00");
+    expect(result.byType.HAND_LOAN.activeBalance).toBe("0.00");
+    expect(result.timeline).toHaveLength(1);
+    expect(result.timeline[0]!.kind).toBe("FULL_SETTLEMENT");
+    expect(result.timeline[0]!.mode).toBe("BANK_TRANSFER");
   });
 });
