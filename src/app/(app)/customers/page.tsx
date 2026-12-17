@@ -196,7 +196,7 @@ export default async function CustomersPage({
                   <div className="flex items-start gap-3">
                     <span
                       aria-hidden="true"
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#DAF1DE] text-sm font-semibold text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]"
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#D6E4E1] text-sm font-semibold text-[#004643] dark:bg-[#282A2C] dark:text-[#C4C7C5]"
                     >
                       {firstGrapheme(customer.fullName)}
                     </span>

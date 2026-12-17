@@ -34,7 +34,7 @@ export function PaymentStatusBadge({ status }: { status: string }) {
     );
   }
   return (
-    <Badge variant="secondary" className="border-0 bg-[#DAF1DE] font-medium text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]">
+    <Badge variant="secondary" className="border-0 bg-emerald-100 font-medium text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300">
       Posted
     </Badge>
   );

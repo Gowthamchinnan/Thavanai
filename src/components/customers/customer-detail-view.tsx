@@ -119,7 +119,7 @@ export function CustomerDetailView({
                 <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 sm:flex">
                   <Hourglass className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   Total balance
                 </span>
               </div>
@@ -133,10 +133,10 @@ export function CustomerDetailView({
           <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
             <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B] sm:flex">
+                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D6E4E1] text-[#004643] dark:bg-[#282A2C] dark:text-[#C4C7C5] sm:flex">
                   <Wallet className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   Active loans
                 </span>
               </div>
@@ -155,7 +155,7 @@ export function CustomerDetailView({
                 <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-rose-50 text-rose-700 dark:bg-rose-950/50 dark:text-rose-400 sm:flex">
                   <TriangleAlert className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   Overdue
                 </span>
               </div>
@@ -169,10 +169,10 @@ export function CustomerDetailView({
           <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
             <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B] sm:flex">
+                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D6E4E1] text-[#004643] dark:bg-[#282A2C] dark:text-[#C4C7C5] sm:flex">
                   <ReceiptIndianRupee className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   Total collected
                 </span>
               </div>
@@ -187,7 +187,7 @@ export function CustomerDetailView({
 
       {/* Loans: open by default so the primary content is visible on load */}
       <details open className="card-surface px-4">
-        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
           <span>
             Loans <span className="num font-normal text-muted-foreground">({loans.length})</span>
           </span>
@@ -202,8 +202,8 @@ export function CustomerDetailView({
                 onClick={() => setActiveTab("all")}
                 className={`flex min-h-11 items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                   activeTab === "all"
-                    ? "bg-[#235347] text-white shadow-sm dark:bg-[#235347] dark:text-[#DAF1DE]"
-                    : "text-[#4A6B5D] hover:bg-[#DAF1DE]/60 dark:text-[#8EB69B] dark:hover:bg-[#163832]"
+                    ? "bg-[#004643] text-white shadow-sm dark:bg-[#004643] dark:text-[#F0EDE5]"
+                    : "text-[#465B58] hover:bg-[#D6E4E1]/60 dark:text-[#C4C7C5] dark:hover:bg-[#003634]"
                 }`}
               >
                 All Loans
@@ -216,8 +216,8 @@ export function CustomerDetailView({
                   onClick={() => setActiveTab("thavanai")}
                   className={`flex min-h-11 items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                     activeTab === "thavanai"
-                      ? "bg-[#163832] text-[#DAF1DE] shadow-sm dark:bg-[#235347] dark:text-[#DAF1DE]"
-                      : "text-[#4A6B5D] hover:bg-[#DAF1DE]/60 dark:text-[#8EB69B] dark:hover:bg-[#163832]"
+                      ? "bg-[#003634] text-[#F0EDE5] shadow-sm dark:bg-[#004643] dark:text-[#F0EDE5]"
+                      : "text-[#465B58] hover:bg-[#D6E4E1]/60 dark:text-[#C4C7C5] dark:hover:bg-[#003634]"
                   }`}
                 >
                   <ReceiptIndianRupee className="h-3.5 w-3.5" /> Thavanai
@@ -231,8 +231,8 @@ export function CustomerDetailView({
                   onClick={() => setActiveTab("vatti")}
                   className={`flex min-h-11 items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                     activeTab === "vatti"
-                      ? "bg-[#051F20] text-[#DAF1DE] shadow-sm dark:bg-[#235347] dark:text-[#DAF1DE]"
-                      : "text-[#4A6B5D] hover:bg-[#DAF1DE]/60 dark:text-[#8EB69B] dark:hover:bg-[#163832]"
+                      ? "bg-[#072422] text-[#F0EDE5] shadow-sm dark:bg-[#004643] dark:text-[#F0EDE5]"
+                      : "text-[#465B58] hover:bg-[#D6E4E1]/60 dark:text-[#C4C7C5] dark:hover:bg-[#003634]"
                   }`}
                 >
                   <Percent className="h-3.5 w-3.5" /> Vatti
@@ -247,7 +247,7 @@ export function CustomerDetailView({
                   className={`flex min-h-11 items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors ${
                     activeTab === "runVati"
                       ? "bg-amber-600 text-white shadow-sm"
-                      : "text-[#4A6B5D] hover:bg-[#DAF1DE]/60 dark:text-[#8EB69B] dark:hover:bg-[#163832]"
+                      : "text-[#465B58] hover:bg-[#D6E4E1]/60 dark:text-[#C4C7C5] dark:hover:bg-[#003634]"
                   }`}
                 >
                   <Coins className="h-3.5 w-3.5" /> Run Vati
@@ -354,7 +354,7 @@ export function CustomerDetailView({
 
       {/* Payment history */}
       <details className="card-surface px-4">
-        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
           <span>
             Payment history <span className="num font-normal text-muted-foreground">({payments.length})</span>
           </span>
@@ -440,7 +440,7 @@ export function CustomerDetailView({
       {/* Address & internal notes */}
       {customer.address || customer.notes ? (
         <details className="card-surface px-4">
-          <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+          <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
             Notes &amp; address
             <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
           </summary>

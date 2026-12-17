@@ -257,29 +257,29 @@ export function CollectQueueClient({
   return (
     <div className="space-y-4 overflow-x-hidden">
       {/* Top Progress Summary Bar */}
-      <Card className="border-[#8EB69B]/40 bg-linear-to-r from-[#051F20] via-[#0B2B26] to-[#163832] p-4 text-[#DAF1DE] shadow-sm">
+      <Card className="border-[#D5CFC2]/40 bg-linear-to-r from-[#004643] via-[#003634] to-[#041E1D] px-3 py-2 text-[#F0EDE5] shadow-sm dark:from-[#1E1F20] dark:via-[#1E1F20] dark:to-[#131314]">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="min-w-0">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#8EB69B]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#C7D8D5]">
               Today · {formatDateISO(data.today)}
             </p>
           </div>
-          <p className="num text-base font-bold text-white sm:text-lg">
-            Today {formatINR(data.todayProgress.collected, { decimals: false })}
+          <p className="num text-sm font-bold text-white">
+            {formatINR(data.todayProgress.collected, { decimals: false })}
             {Number(data.todayProgress.target) > 0
               ? ` / ${formatINR(data.todayProgress.target, { decimals: false })}`
               : ""}
           </p>
         </div>
 
-        <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-white/15">
+        <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-white/20">
           <div
-            className="h-full rounded-full bg-[#8EB69B]"
+            className="h-full rounded-full bg-[#C7D8D5] dark:bg-[#F0EDE5]"
             style={{ width: `${data.todayProgress.percent}%` }}
           />
         </div>
 
-        <div className="mt-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#DAF1DE]/85">
+        <div className="mt-1.5 flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#F0EDE5]/90">
           <span>
             <span className="num font-semibold text-white">{data.todayProgress.percent}%</span> collected
           </span>
@@ -453,7 +453,7 @@ export function CollectQueueClient({
       {/* Queue Rows */}
       {filteredItems.length === 0 ? (
         <Card className="flex flex-col items-center justify-center px-4 py-10 text-center">
-          <CheckCircle2 className="mb-2 h-8 w-8 text-[#235347] dark:text-[#8EB69B]" />
+          <CheckCircle2 className="mb-2 h-8 w-8 text-[#004643] dark:text-[#C4C7C5]" />
           <p className="text-sm font-semibold text-foreground">
             {query ? "No matching borrowers" : tab === "today" ? "All today's collections done" : tab === "overdue" ? "No overdue dues" : "No active dues"}
           </p>
@@ -530,7 +530,7 @@ export function CollectQueueClient({
                         {tamil ? ` · ${TAMIL_HELPER_LABELS.overdue}` : ""}
                       </p>
                     ) : hasToday ? (
-                      <p className="text-xs font-semibold text-[#235347] dark:text-[#8EB69B]">
+                      <p className="text-xs font-semibold text-[#004643] dark:text-[#C4C7C5]">
                         Due today
                         {tamil ? ` · ${TAMIL_HELPER_LABELS.dueToday}` : ""}
                       </p>
@@ -576,7 +576,7 @@ export function CollectQueueClient({
                       title="Send due reminder on WhatsApp"
                     >
                       <a href={reminderUrl} target="_blank" rel="noopener noreferrer">
-                        <MessageCircle className="h-4 w-4 text-[#235347] dark:text-[#8EB69B]" />
+                        <MessageCircle className="h-4 w-4 text-[#004643] dark:text-[#C4C7C5]" />
                         <span>Remind</span>
                       </a>
                     </Button>
@@ -595,7 +595,7 @@ export function CollectQueueClient({
           if (!nextOpen) closeDrawer();
         }}
       >
-        <DialogContent className="bottom-0 left-0 right-0 top-auto max-h-[88dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-2xl px-4 pt-4 pb-[calc(1rem_+_env(safe-area-inset-bottom))] sm:bottom-auto sm:left-[50%] sm:right-auto sm:top-[50%] sm:w-[calc(100vw-1.5rem)] sm:max-w-md sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-xl sm:p-6">
+        <DialogContent className="bottom-0 left-0 right-0 top-auto max-h-[88dvh] w-full max-w-none translate-x-0 translate-y-0 rounded-b-none rounded-t-2xl px-4 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] sm:bottom-auto sm:left-[50%] sm:right-auto sm:top-[50%] sm:w-[calc(100vw-1.5rem)] sm:max-w-md sm:translate-x-[-50%] sm:translate-y-[-50%] sm:rounded-xl sm:p-6">
           {drawerTarget ? (
             <>
               <DialogHeader>

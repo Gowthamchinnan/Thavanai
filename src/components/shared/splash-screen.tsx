@@ -59,12 +59,12 @@ export function SplashScreen() {
       role="status"
       aria-label="Opening THAINOVA Technologies"
       className={cn(
-        "splash-bg fixed inset-0 z-100 flex flex-col items-center justify-center bg-[#F6FBF7] px-6 select-none transition-opacity duration-450 ease-out dark:bg-[#051F20]",
+        "splash-bg fixed inset-0 z-100 flex flex-col items-center justify-center bg-[#F0EDE5] px-6 select-none transition-opacity duration-450 ease-out dark:bg-[#131314]",
         phase === "exit" ? "pointer-events-none opacity-0" : "opacity-100",
       )}
     >
       <div className="flex flex-col items-center text-center">
-        <div className="splash-logo relative overflow-hidden rounded-3xl border border-[#8EB69B]/30 bg-[#F6FBF7] p-3 shadow-md">
+        <div className="splash-logo relative overflow-hidden rounded-3xl border border-[#D5CFC2]/30 bg-[#F0EDE5] p-3 shadow-md">
           <BrandLogo
             size="2xl"
             alt="ThaiNova Technologies logo"
@@ -74,11 +74,11 @@ export function SplashScreen() {
           <span aria-hidden="true" className="splash-sheen pointer-events-none absolute inset-y-0 -left-1/3 w-2/3" />
         </div>
 
-        <h1 className="splash-title mt-5 text-lg font-semibold tracking-[0.22em] text-[#051F20] dark:text-[#DAF1DE] sm:text-xl">
+        <h1 className="splash-title mt-5 text-lg font-semibold tracking-[0.22em] text-[#072422] dark:text-[#F0EDE5] sm:text-xl">
           THAINOVA TECHNOLOGIES
         </h1>
 
-        <p className="splash-tagline mt-2 text-xs font-normal tracking-[0.08em] text-[#4A6B5D] dark:text-[#8EB69B] sm:text-sm">
+        <p className="splash-tagline mt-2 text-xs font-normal tracking-[0.08em] text-[#465B58] dark:text-[#C4C7C5] sm:text-sm">
           Simple Finance. Clear Records.
         </p>
       </div>

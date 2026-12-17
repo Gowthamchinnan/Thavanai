@@ -47,7 +47,13 @@ export async function isRunVatiFlexibleDaysEnabled(): Promise<boolean> {
  */
 export async function isTamilHelperLabelsEnabled(): Promise<boolean> {
   const ctx = await resolveEffectiveDbContext();
-  if (ctx?.isDemo) return true;
+  if (ctx?.isDemo) {
+    // Demo workspaces default ON; the demo header toggle persists an override in
+    // a cookie so it updates live without a database write (demo settings are read-only).
+    const { cookies } = await import("next/headers");
+    const preference = (await cookies()).get("demo_tamil_labels")?.value;
+    return preference !== "off";
+  }
   const scopeId = ctx?.clientId || PRIMARY_VIRTUAL_CLIENT_ID;
   const control = await getClientControlConfig(scopeId);
   return Boolean(control.tamilHelperLabels);

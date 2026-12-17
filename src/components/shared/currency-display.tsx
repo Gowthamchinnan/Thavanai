@@ -5,11 +5,11 @@ export type CurrencyTone = "default" | "emerald" | "gold" | "rose" | "indigo";
 export type CurrencySize = "xs" | "sm" | "md" | "lg" | "xl";
 
 const TONE_CLASSES: Record<CurrencyTone, string> = {
-  default: "text-[#051F20] dark:text-[#DAF1DE]",
-  emerald: "text-[#235347] dark:text-[#8EB69B]",
+  default: "text-[#072422] dark:text-[#F0EDE5]",
+  emerald: "text-[#004643] dark:text-[#C4C7C5]",
   gold: "text-[#B45309] dark:text-amber-400",
   rose: "text-[#BE123C] dark:text-rose-400",
-  indigo: "text-[#163832] dark:text-[#DAF1DE]",
+  indigo: "text-[#003634] dark:text-[#F0EDE5]",
 };
 
 const SIZE_CLASSES: Record<CurrencySize, string> = {
@@ -55,7 +55,7 @@ export function CurrencyDisplay({
       className={cn(
         "num inline-flex items-baseline tabular-nums",
         SIZE_CLASSES[size],
-        strikethrough ? "line-through text-[#8EB69B]" : TONE_CLASSES[tone],
+        strikethrough ? "line-through text-[#C7D8D5]" : TONE_CLASSES[tone],
         className,
       )}
     >
@@ -63,7 +63,7 @@ export function CurrencyDisplay({
       {decimalPart ? (
         <span
           className={cn(
-            "font-medium text-[#8EB69B]",
+            "font-medium text-[#C7D8D5]",
             DECIMAL_SIZE_CLASSES[size],
             strikethrough ? "line-through" : undefined,
             decimalClassName,

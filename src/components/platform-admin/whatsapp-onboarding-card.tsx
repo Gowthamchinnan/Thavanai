@@ -94,7 +94,7 @@ export function OnboardingCredentialsPanel({
           className={cn(
             "min-h-9 rounded-full border px-3.5 py-1 text-xs font-semibold transition-colors",
             language === "ta"
-              ? "border-[#235347] bg-[#235347] text-white"
+              ? "border-[#004643] bg-[#004643] text-white"
               : "border-border bg-card text-foreground hover:bg-muted",
           )}
         >
@@ -107,7 +107,7 @@ export function OnboardingCredentialsPanel({
           className={cn(
             "min-h-9 rounded-full border px-3.5 py-1 text-xs font-semibold transition-colors",
             language === "en"
-              ? "border-[#235347] bg-[#235347] text-white"
+              ? "border-[#004643] bg-[#004643] text-white"
               : "border-border bg-card text-foreground hover:bg-muted",
           )}
         >

@@ -278,19 +278,35 @@ export async function isDemoSessionActive(sessionId: string): Promise<boolean> {
 
   const runCheck = async (): Promise<boolean> => {
     const pool = getDemoPool();
-    // Sliding expiry: every active check renews the TTL (capped by an absolute
-    // maximum lifetime), so an actively used demo never expires mid-session.
+    // Sliding expiry + schema health in one round-trip: an active demo renews its
+    // TTL, and a registry row whose schema was dropped is treated as stale.
     const res = await pool.query(
-      `UPDATE public._demo_session_registry
-       SET expires_at = LEAST(
-         NOW() + ($2::int * INTERVAL '1 millisecond'),
-         created_at + ($3::int * INTERVAL '1 millisecond')
+      `WITH renewed AS (
+         UPDATE public._demo_session_registry
+         SET expires_at = LEAST(
+           NOW() + ($2::int * INTERVAL '1 millisecond'),
+           created_at + ($3::int * INTERVAL '1 millisecond')
+         )
+         WHERE session_id = $1 AND expires_at > NOW()
+         RETURNING session_id
        )
-       WHERE session_id = $1 AND expires_at > NOW()
-       RETURNING session_id`,
+       SELECT renewed.session_id AS "sessionId",
+              to_regclass(format('%I.%I', renewed.session_id, 'Loan')) IS NOT NULL AS "schemaReady"
+       FROM renewed`,
       [sessionId, DEMO_SESSION_TTL_MS, DEMO_MAX_SESSION_MS],
     );
-    return res.rowCount !== null && res.rowCount > 0;
+    const row = res.rows[0] as { sessionId: string; schemaReady: boolean } | undefined;
+    if (!row) return false;
+    if (!row.schemaReady) {
+      // Expired or incomplete schema (e.g. only the registry row survived):
+      // mark the session stale so callers clear the cookie instead of hitting P2021.
+      await pool
+        .query("DELETE FROM public._demo_session_registry WHERE session_id = $1", [sessionId])
+        .catch(() => {});
+      void evictDemoPrisma(sessionId);
+      return false;
+    }
+    return true;
   };
 
   try {

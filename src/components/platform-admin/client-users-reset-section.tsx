@@ -105,7 +105,7 @@ export function ClientUsersResetSection({
                 variant="outline"
                 size="sm"
                 onClick={() => setSelectedUser(user)}
-                className="min-h-10 shrink-0 border-[#235347]/35 text-xs font-semibold hover:bg-[#DAF1DE]/60 dark:border-[#8EB69B]/35 dark:hover:bg-[#163832]"
+                className="min-h-10 shrink-0 border-[#004643]/35 text-xs font-semibold hover:bg-[#D6E4E1]/60 dark:border-[#333537]/35 dark:hover:bg-[#003634]"
               >
                 <KeyRound className="h-3.5 w-3.5" /> Reset Password
               </Button>

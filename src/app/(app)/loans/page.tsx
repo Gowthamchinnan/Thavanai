@@ -18,6 +18,7 @@ import { EmptyState } from "@/components/shared/empty-state";
 import { Pagination } from "@/components/shared/pagination";
 import { LoanCategoryBadge, LoanStatusBadge } from "@/components/shared/status-badge";
 import { LoanCreateDialog } from "@/components/forms/loan-create-dialog";
+import { SmartEntryLauncher } from "@/components/smart-entry/smart-entry-launcher";
 
 export const metadata: Metadata = { title: "Loans" };
 export const dynamic = "force-dynamic";
@@ -81,24 +82,24 @@ export default async function LoansPage({
         <div className="card-surface divide-y divide-border px-4 sm:contents sm:divide-y-0">
           <div className="flex min-h-11 items-center justify-between gap-2 py-2.5 sm:flex-col sm:items-stretch sm:justify-between sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
             <div className="flex min-w-0 items-center justify-between gap-2 sm:w-full sm:items-start">
-              <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                 Active loans
               </span>
-              <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF7F0] text-[#163832] sm:flex dark:bg-[#163832] dark:text-[#DAF1DE]">
+              <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF7F0] text-[#003634] sm:flex dark:bg-[#282A2C] dark:text-[#F0EDE5]">
                 <Wallet className="h-4 w-4" />
               </span>
             </div>
-            <p className="num shrink-0 text-xl font-semibold tracking-tight text-[#051F20] dark:text-[#DAF1DE] sm:mt-2.5">
+            <p className="num shrink-0 text-xl font-semibold tracking-tight text-[#072422] dark:text-[#F0EDE5] sm:mt-2.5">
               {activeLoansCount}
             </p>
           </div>
 
           <div className="flex min-h-11 items-center justify-between gap-2 py-2.5 sm:flex-col sm:items-stretch sm:justify-between sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
             <div className="flex min-w-0 items-center justify-between gap-2 sm:w-full sm:items-start">
-              <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                 Total disbursed
               </span>
-              <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE]/70 text-[#051F20] sm:flex dark:bg-[#163832] dark:text-[#DAF1DE]">
+              <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D6E4E1]/70 text-[#072422] sm:flex dark:bg-[#282A2C] dark:text-[#F0EDE5]">
                 <Landmark className="h-4 w-4" />
               </span>
             </div>
@@ -111,10 +112,10 @@ export default async function LoansPage({
 
           <div className="flex min-h-11 items-center justify-between gap-2 py-2.5 sm:flex-col sm:items-stretch sm:justify-between sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
             <div className="flex min-w-0 items-center justify-between gap-2 sm:w-full sm:items-start">
-              <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                 Total collected
               </span>
-              <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] sm:flex dark:bg-[#163832] dark:text-[#8EB69B]">
+              <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D6E4E1] text-[#004643] sm:flex dark:bg-[#282A2C] dark:text-[#C4C7C5]">
                 <ReceiptIndianRupee className="h-4 w-4" />
               </span>
             </div>
@@ -128,7 +129,7 @@ export default async function LoansPage({
 
           <div className="flex min-h-11 items-center justify-between gap-2 py-2.5 sm:flex-col sm:items-stretch sm:justify-between sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
             <div className="flex min-w-0 items-center justify-between gap-2 sm:w-full sm:items-start">
-              <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                 Amount left
               </span>
               <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 sm:flex dark:bg-amber-950/50 dark:text-amber-400">
@@ -313,7 +314,7 @@ export default async function LoansPage({
                     ) : null}
                   </div>
 
-                  <div className="mt-3 border-t border-[#D3E6D8]/60 pt-3 dark:border-[#163832]">
+                  <div className="mt-3 border-t border-[#D3E6D8]/60 pt-3 dark:border-[#333537]">
                     <p className="text-xs text-muted-foreground">Balance</p>
                     <div className="mt-0.5">
                       <CurrencyDisplay
@@ -354,6 +355,7 @@ export default async function LoansPage({
           />
         </>
       )}
+      <SmartEntryLauncher />
     </div>
   );
 }

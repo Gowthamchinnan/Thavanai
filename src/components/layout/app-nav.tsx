@@ -14,6 +14,7 @@ import {
   LogOut,
   Menu,
   MoreHorizontal,
+  Plus,
   ReceiptIndianRupee,
   Settings,
   TriangleAlert,
@@ -31,6 +32,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { TamilLabelsToggle } from "@/components/layout/tamil-labels-toggle";
 import { BrandLogo } from "@/components/shared/brand-logo";
 import { logoutAction } from "@/app/actions/auth";
 import { cn } from "@/lib/utils";
@@ -82,7 +84,7 @@ function RailLinks({ collapsed, enableFundPartners }: { collapsed: boolean; enab
         return (
           <div key={group.label}>
             {!collapsed ? (
-              <p className="px-5 pb-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#8EB69B]/80">
+              <p className="px-5 pb-1.5 text-xs font-semibold uppercase tracking-[0.18em] text-[#C7D8D5]/80 dark:text-[#C4C7C5]">
                 {group.label}
               </p>
             ) : (
@@ -102,8 +104,8 @@ function RailLinks({ collapsed, enableFundPartners }: { collapsed: boolean; enab
                       className={cn(
                         "group relative mx-auto flex h-11 w-11 items-center justify-center rounded-full transition-colors duration-150",
                         active
-                          ? "bg-[#F6FBF7] text-[#051F20] shadow-sm dark:bg-[#051F20] dark:text-[#DAF1DE]"
-                          : "bg-white/10 text-[#DAF1DE]/90 hover:bg-white/20 hover:text-white",
+                          ? "bg-[#F0EDE5] text-[#072422] shadow-sm dark:bg-[#131314] dark:text-[#F0EDE5]"
+                          : "bg-white/10 text-[#F0EDE5]/90 hover:bg-white/20 hover:text-white",
                       )}
                     >
                       <NavIcon icon={item.icon} />
@@ -118,16 +120,16 @@ function RailLinks({ collapsed, enableFundPartners }: { collapsed: boolean; enab
                     className={cn(
                       "flex items-center gap-3 py-1.5 text-sm transition-colors duration-150",
                       active
-                        ? "fluid-tab-active ml-0 mr-0 rounded-l-full bg-[#F6FBF7] pl-2.5 pr-4 font-semibold text-[#051F20] dark:bg-[#051F20] dark:text-[#DAF1DE]"
-                        : "mr-3 rounded-l-full pl-2.5 pr-3 font-medium text-[#DAF1DE]/85 hover:bg-white/10 hover:text-white",
+                        ? "fluid-tab-active ml-0 mr-0 rounded-l-full bg-[#F0EDE5] pl-2.5 pr-4 font-semibold text-[#072422] dark:bg-[#131314] dark:text-[#F0EDE5]"
+                        : "mr-3 rounded-l-full pl-2.5 pr-3 font-medium text-[#F0EDE5]/85 hover:bg-white/10 hover:text-white",
                     )}
                   >
                     <span
                       className={cn(
                         "flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors",
                         active
-                          ? "bg-[#235347] text-white dark:bg-[#235347] dark:text-[#DAF1DE]"
-                          : "bg-white/10 text-[#DAF1DE]",
+                          ? "bg-[#004643] text-[#F0EDE5] dark:bg-[#F0EDE5] dark:text-[#131314]"
+                          : "bg-white/10 text-[#F0EDE5]",
                       )}
                     >
                       <NavIcon icon={item.icon} />
@@ -161,7 +163,7 @@ function DrawerLinks({
         if (!items.length) return null;
         return (
           <div key={group.label}>
-            <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#4A6B5D] dark:text-[#8EB69B]">
+            <p className="px-3 pb-2 text-xs font-semibold uppercase tracking-[0.18em] text-[#465B58] dark:text-[#C4C7C5]">
               {group.label}
             </p>
             <div className="space-y-1">
@@ -175,8 +177,8 @@ function DrawerLinks({
                     className={cn(
                       "flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium transition-colors",
                       active
-                        ? "bg-[#235347] font-semibold text-white dark:bg-[#235347] dark:text-[#DAF1DE]"
-                        : "text-[#163832]/85 hover:bg-[#DAF1DE]/70 hover:text-[#051F20] dark:text-[#8EB69B] dark:hover:bg-[#163832] dark:hover:text-[#DAF1DE]",
+                        ? "bg-[#004643] font-semibold text-[#F0EDE5] dark:bg-[#F0EDE5] dark:text-[#131314]"
+                        : "text-[#072422]/85 hover:bg-[#E8E4D8] hover:text-[#072422] dark:text-[#C4C7C5] dark:hover:bg-[#282A2C] dark:hover:text-[#F0EDE5]",
                     )}
                   >
                     <NavIcon icon={item.icon} />
@@ -224,12 +226,14 @@ export function AppNav({
     .join("")
     .toUpperCase();
 
+  const collectActive = pathname === "/collections" || pathname.startsWith("/collections/");
+
   return (
     <>
       {/* Collapsible Forest Emerald Fluid-Tab Desktop Sidebar */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden flex-col bg-linear-to-b from-[#235347] via-[#163832] to-[#051F20] text-[#DAF1DE] shadow-[inset_-1px_0_0_rgba(218,241,222,0.12)] transition-[width] duration-200 ease-out md:flex",
+          "fixed inset-y-0 left-0 z-30 hidden flex-col bg-linear-to-b from-[#004643] via-[#003634] to-[#041E1D] text-[#F0EDE5] shadow-[inset_-1px_0_0_rgba(240,237,229,0.12)] transition-[width] duration-200 ease-out dark:from-[#1E1F20] dark:via-[#191A1B] dark:to-[#131314] md:flex",
           collapsed ? "w-18" : "w-60",
         )}
       >
@@ -240,7 +244,7 @@ export function AppNav({
           )}
         >
           <div className={cn("flex min-w-0 items-center gap-2.5", collapsed && "justify-center")}>
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F6FBF7] p-1 shadow-sm">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0EDE5] p-1 shadow-sm">
               <BrandLogo src={logoUrl} size="sm" className="h-7 w-7 rounded-lg drop-shadow-none" alt="ThaiNova Technologies logo" />
             </div>
             {!collapsed ? (
@@ -248,7 +252,7 @@ export function AppNav({
                 <p className="truncate text-xs font-semibold tracking-tight text-white">
                   ThaiNova Technologies
                 </p>
-                <p className="truncate text-xs text-[#8EB69B]">{businessName}</p>
+                <p className="truncate text-xs text-[#C7D8D5] dark:text-[#C4C7C5]">{businessName}</p>
               </div>
             ) : null}
           </div>
@@ -259,7 +263,7 @@ export function AppNav({
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             title={collapsed ? "Expand sidebar" : "Collapse sidebar"}
             className={cn(
-              "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-[#DAF1DE] transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#DAF1DE]/50",
+              "flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-white/15 text-[#F0EDE5] transition-colors hover:bg-white/25 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F0EDE5]/50",
               collapsed && "h-6 w-6",
             )}
           >
@@ -285,7 +289,7 @@ export function AppNav({
                   size="icon"
                   title="Sign out"
                   aria-label="Sign out"
-                  className="h-8 w-8 rounded-full text-[#DAF1DE]/80 hover:bg-white/15 hover:text-white"
+                  className="h-8 w-8 rounded-full text-[#F0EDE5]/80 hover:bg-white/15 hover:text-white"
                 >
                   <LogOut className="h-4 w-4" />
                 </Button>
@@ -299,14 +303,14 @@ export function AppNav({
                 </div>
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-xs font-semibold text-white">{admin.name}</p>
-                  <p className="truncate text-xs text-[#8EB69B]">{admin.email}</p>
+                  <p className="truncate text-xs text-[#C7D8D5] dark:text-[#C4C7C5]">{admin.email}</p>
                 </div>
                 <form action={logoutAction}>
                   <Button
                     type="submit"
                     variant="ghost"
                     size="icon"
-                    className="h-8 w-8 text-[#DAF1DE]/80 hover:bg-white/15 hover:text-white"
+                    className="h-8 w-8 text-[#F0EDE5]/80 hover:bg-white/15 hover:text-white"
                     aria-label="Sign out"
                   >
                     <LogOut className="h-4 w-4" />
@@ -325,7 +329,7 @@ export function AppNav({
           collapsed ? "md:pl-18" : "md:pl-60",
         )}
       >
-        <header className="sticky top-0 z-20 border-b border-[#8EB69B]/35 bg-[#F6FBF7]/90 pt-[env(safe-area-inset-top)] backdrop-blur-md dark:border-[#163832] dark:bg-[#051F20]/90">
+        <header className="sticky top-0 z-20 border-b border-[#D5CFC2] bg-[#F0EDE5]/90 pt-[env(safe-area-inset-top)] backdrop-blur-md dark:border-[#333537] dark:bg-[#131314]/90">
           <div className="flex h-14 items-center justify-between gap-3 px-4 sm:px-6 lg:h-16 lg:px-8">
             <div className="flex min-w-0 items-center gap-3">
               <Button
@@ -338,7 +342,7 @@ export function AppNav({
                 <Menu className="h-4 w-4" />
               </Button>
               <div className="hidden min-w-0 items-center gap-2.5 sm:flex">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F6FBF7] p-0.5 ring-1 ring-[#8EB69B]/30 md:hidden">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FAF8F4] p-0.5 ring-1 ring-[#D5CFC2] md:hidden">
                   <BrandLogo src={logoUrl} size="sm" className="h-7 w-7 rounded-md" alt={`${businessName} logo`} />
                 </div>
                 <div className="min-w-0">
@@ -354,7 +358,7 @@ export function AppNav({
                 </div>
               </div>
               <div className="flex items-center gap-2 sm:hidden">
-                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F6FBF7] p-0.5 ring-1 ring-[#8EB69B]/30">
+                <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FAF8F4] p-0.5 ring-1 ring-[#D5CFC2]">
                   <BrandLogo src={logoUrl} size="sm" className="h-7 w-7 rounded-md" alt={`${businessName} logo`} />
                 </div>
                 <span className="truncate text-sm font-semibold">{businessName}</span>
@@ -362,12 +366,13 @@ export function AppNav({
             </div>
 
             <div className="flex items-center gap-1.5">
+              {admin.isDemo ? <TamilLabelsToggle /> : null}
               <ThemeToggle />
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#DAF1DE] text-xs font-semibold text-[#051F20] outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring dark:bg-[#163832] dark:text-[#DAF1DE]"
+                    className="flex h-9 w-9 items-center justify-center rounded-full bg-[#D6E4E1] text-xs font-semibold text-[#072422] outline-none ring-offset-background focus-visible:ring-2 focus-visible:ring-ring dark:bg-[#282A2C] dark:text-[#F0EDE5]"
                     aria-label="Administrator menu"
                   >
                     {initials || "A"}
@@ -404,7 +409,7 @@ export function AppNav({
         </header>
 
         {children ? (
-          <main className="mx-auto w-full max-w-7xl px-4 pb-24 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12">
+          <main className="mx-auto w-full max-w-7xl px-4 pb-28 pt-5 sm:px-6 sm:pt-6 lg:px-8 lg:pb-12">
             {children}
           </main>
         ) : null}
@@ -416,7 +421,7 @@ export function AppNav({
           <DialogTitle className="sr-only">Navigation</DialogTitle>
           <div className="flex items-center justify-between border-b border-border py-3 pl-4 pr-14">
             <div className="flex min-w-0 items-center gap-2.5">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#F6FBF7] p-0.5 ring-1 ring-[#8EB69B]/30">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#FAF8F4] p-0.5 ring-1 ring-[#D5CFC2]">
                 <BrandLogo src={logoUrl} size="sm" className="h-7 w-7 rounded-md" alt={`${businessName} logo`} />
               </div>
               <div className="min-w-0">
@@ -436,46 +441,86 @@ export function AppNav({
         </DialogContent>
       </Dialog>
 
-      {/* Mobile Bottom Navigation Bar */}
-      <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-[#8EB69B]/35 bg-[#F6FBF7]/90 pb-[env(safe-area-inset-bottom)] backdrop-blur-md dark:border-[#163832] dark:bg-[#051F20]/90 md:hidden">
-        <div className="grid grid-cols-5">
+      {/* #03 Floating (Detached) Mobile Bottom Navigation Bar */}
+      <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:hidden">
+        <nav
+          aria-label="Mobile bottom navigation"
+          className="pointer-events-auto mx-auto grid max-w-md grid-cols-5 items-center rounded-full border border-[#D5CFC2] bg-[#FAF8F4]/95 px-2 py-1.5 shadow-[0_10px_30px_-6px_rgba(0,70,67,0.18)] backdrop-blur-md dark:border-[#333537] dark:bg-[#1E1F20]/95 dark:shadow-[0_12px_32px_-6px_rgba(0,0,0,0.8)]"
+        >
           {[
             { href: "/dashboard", label: "Home", icon: LayoutDashboard },
             { href: "/customers", label: "Customers", icon: Users },
-            { href: "/loans", label: "Loans", icon: Wallet },
-            { href: "/collections", label: "Collect", icon: CalendarClock },
           ].map((item) => {
-            const active =
-              item.href === "/collections"
-                ? pathname === "/collections" || pathname.startsWith("/collections/")
-                : isActive(pathname, item.href);
+            const active = isActive(pathname, item.href);
             const Icon = item.icon;
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 className={cn(
-                  "flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-1 px-1 py-2.5 text-xs font-medium transition-transform duration-75 active:scale-95 active:bg-muted/60",
+                  "flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-xs transition-colors duration-150 active:scale-95",
                   active
-                    ? "font-semibold text-[#235347] dark:text-[#DAF1DE]"
-                    : "text-[#4A6B5D] dark:text-[#8EB69B]",
+                    ? "font-semibold text-[#004643] dark:text-[#F0EDE5]"
+                    : "font-medium text-[#465B58] hover:text-[#072422] dark:text-[#C4C7C5] dark:hover:text-[#F0EDE5]",
                 )}
               >
-                <Icon className="h-5 w-5" />
+                <Icon className={cn("h-5 w-5", active && "stroke-[2.25]")} />
                 <span className="truncate">{item.label}</span>
               </Link>
             );
           })}
+
+          {/* Center Primary Action (Collect) */}
+          <Link
+            href="/collections"
+            aria-label="Collect"
+            className="flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-0.5 px-1 py-0.5 text-xs active:scale-95"
+          >
+            <span
+              className={cn(
+                "flex h-10 w-10 items-center justify-center rounded-full shadow-md transition-colors duration-150",
+                collectActive
+                  ? "bg-[#004643] text-[#F0EDE5] ring-2 ring-[#004643]/40 dark:bg-[#F0EDE5] dark:text-[#131314] dark:ring-[#F0EDE5]/50"
+                  : "bg-[#004643] text-[#F0EDE5] hover:bg-[#003634] dark:bg-[#F0EDE5] dark:text-[#131314] dark:hover:bg-[#E4E0D5]",
+              )}
+            >
+              <Plus className="h-5 w-5 stroke-[2.5]" />
+            </span>
+            <span
+              className={cn(
+                "truncate",
+                collectActive
+                  ? "font-semibold text-[#004643] dark:text-[#F0EDE5]"
+                  : "font-medium text-[#465B58] dark:text-[#C4C7C5]",
+              )}
+            >
+              Collect
+            </span>
+          </Link>
+
+          <Link
+            href="/loans"
+            className={cn(
+              "flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-xs transition-colors duration-150 active:scale-95",
+              isActive(pathname, "/loans")
+                ? "font-semibold text-[#004643] dark:text-[#F0EDE5]"
+                : "font-medium text-[#465B58] hover:text-[#072422] dark:text-[#C4C7C5] dark:hover:text-[#F0EDE5]",
+            )}
+          >
+            <Wallet className={cn("h-5 w-5", isActive(pathname, "/loans") && "stroke-[2.25]")} />
+            <span className="truncate">Loans</span>
+          </Link>
+
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
-            className="flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-1 px-1 py-2.5 text-xs font-medium text-[#4A6B5D] transition-transform duration-75 active:scale-95 active:bg-muted/60 dark:text-[#8EB69B]"
+            className="flex min-h-11 touch-manipulation select-none flex-col items-center justify-center gap-0.5 rounded-full px-1 py-1 text-xs font-medium text-[#465B58] transition-colors duration-150 hover:text-[#072422] active:scale-95 dark:text-[#C4C7C5] dark:hover:text-[#F0EDE5]"
           >
             <MoreHorizontal className="h-5 w-5" />
             <span className="truncate">More</span>
           </button>
-        </div>
-      </nav>
+        </nav>
+      </div>
     </>
   );
 }

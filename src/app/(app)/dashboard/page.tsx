@@ -7,6 +7,7 @@ import { getActiveLoanCategoryPermissions, isTamilHelperLabelsEnabled } from "@/
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
+import { SmartEntryLauncher } from "@/components/smart-entry/smart-entry-launcher";
 
 export const metadata: Metadata = { title: "Dashboard" };
 export const dynamic = "force-dynamic";
@@ -50,6 +51,7 @@ export default async function DashboardPage() {
       />
 
       <DashboardView data={data} permissions={permissions} tamilHelperLabels={tamilHelperLabels} />
+      <SmartEntryLauncher />
     </div>
   );
 }

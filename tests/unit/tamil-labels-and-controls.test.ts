@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   controlClientUpdateMock: vi.fn(),
   controlAuditCreateMock: vi.fn(),
   controlTxMock: vi.fn(),
+  cookieGetMock: vi.fn(),
 }));
 
 vi.mock("next/navigation", () => ({
@@ -22,7 +23,7 @@ vi.mock("next/cache", () => ({
 }));
 
 vi.mock("next/headers", () => ({
-  cookies: vi.fn(async () => ({ get: vi.fn(), has: vi.fn(() => false), set: vi.fn(), delete: vi.fn() })),
+  cookies: vi.fn(async () => ({ get: mocks.cookieGetMock, has: vi.fn(() => false), set: vi.fn(), delete: vi.fn() })),
   headers: vi.fn(async () => new Headers()),
 }));
 
@@ -88,13 +89,20 @@ describe("Spoken Tamil Helper Labels & Per-Client Toggle", () => {
     resetSlidingWindowRateLimits();
   });
 
-  it("defaults tamilHelperLabels to false in DEFAULT_CLIENT_CONTROL and feature guard", async () => {
+  it("defaults tamilHelperLabels to false for tenants while Demo defaults ON with a cookie override", async () => {
     expect(DEFAULT_CLIENT_CONTROL.tamilHelperLabels).toBe(false);
 
     await runWithDbContext({ isDemo: false, clientId: "client_default" }, async () => {
       await expect(isTamilHelperLabelsEnabled()).resolves.toBe(false);
     });
 
+    // Demo workspaces default ON so helpers are visible while exploring.
+    await runWithDbContext({ isDemo: true, demoSessionId: "demo_1234567890abcdef1234" }, async () => {
+      await expect(isTamilHelperLabelsEnabled()).resolves.toBe(true);
+    });
+
+    // The demo header toggle persists OFF in a cookie (no database write).
+    mocks.cookieGetMock.mockReturnValueOnce({ value: "off" });
     await runWithDbContext({ isDemo: true, demoSessionId: "demo_1234567890abcdef1234" }, async () => {
       await expect(isTamilHelperLabelsEnabled()).resolves.toBe(false);
     });

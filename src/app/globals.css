@@ -3,57 +3,88 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* Circular ripple theme switch (View Transitions API) */
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+::view-transition-old(root) {
+  z-index: 1;
+}
+
+::view-transition-new(root) {
+  z-index: 9999;
+}
+
+html.theme-transitioning *,
+html.theme-transitioning *::before,
+html.theme-transitioning *::after {
+  transition: background-color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+              border-color 0.45s cubic-bezier(0.22, 1, 0.36, 1),
+              color 0.35s ease !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.theme-transitioning *,
+  html.theme-transitioning *::before,
+  html.theme-transitioning *::after {
+    transition: none !important;
+  }
+}
+
 :root {
-  --background: #f6fbf7;
-  --foreground: #051f20;
-  --card: #ffffff;
-  --card-foreground: #051f20;
-  --popover: #ffffff;
-  --popover-foreground: #051f20;
-  --primary: #235347;
-  --primary-foreground: #ffffff;
-  --secondary: #daf1de;
-  --secondary-foreground: #051f20;
-  --muted: #eef7f0;
-  --muted-foreground: #4a6b5d;
-  --accent: #daf1de;
-  --accent-foreground: #163832;
+  --background: #F0EDE5;
+  --foreground: #072422;
+  --card: #FAF8F4;
+  --card-foreground: #072422;
+  --popover: #FAF8F4;
+  --popover-foreground: #072422;
+  --primary: #004643;
+  --primary-foreground: #F0EDE5;
+  --secondary: #E5E0D4;
+  --secondary-foreground: #072422;
+  --muted: #E8E4D8;
+  --muted-foreground: #465B58;
+  --accent: #D6E4E1;
+  --accent-foreground: #004643;
   --destructive: #be123c;
   --destructive-foreground: #fff1f2;
-  --border: #d3e6d8;
-  --input: #b8d3bf;
-  --ring: #235347;
+  --border: #D5CFC2;
+  --input: #D5CFC2;
+  --ring: #004643;
   --radius: 0.75rem;
-  --sidebar: #eef7f0;
-  --sidebar-foreground: #163832;
-  --sidebar-muted: #4a6b5d;
-  --sidebar-active: #235347;
+  --sidebar: #004643;
+  --sidebar-foreground: #F0EDE5;
+  --sidebar-muted: #C7D8D5;
+  --sidebar-active: #F0EDE5;
 }
 
 .dark {
-  --background: #051f20;
-  --foreground: #daf1de;
-  --card: #0b2b26;
-  --card-foreground: #daf1de;
-  --popover: #0b2b26;
-  --popover-foreground: #daf1de;
-  --primary: #8eb69b;
-  --primary-foreground: #051f20;
-  --secondary: #163832;
-  --secondary-foreground: #daf1de;
-  --muted: #163832;
-  --muted-foreground: #8eb69b;
-  --accent: #163832;
-  --accent-foreground: #daf1de;
+  --background: #131314;
+  --foreground: #E3E3E3;
+  --card: #1E1F20;
+  --card-foreground: #E3E3E3;
+  --popover: #1E1F20;
+  --popover-foreground: #E3E3E3;
+  --primary: #F0EDE5;
+  --primary-foreground: #131314;
+  --secondary: #282A2C;
+  --secondary-foreground: #E3E3E3;
+  --muted: #282A2C;
+  --muted-foreground: #C4C7C5;
+  --accent: #282A2C;
+  --accent-foreground: #F0EDE5;
   --destructive: #fb7185;
   --destructive-foreground: #4c0519;
-  --border: #163832;
-  --input: #235347;
-  --ring: #8eb69b;
-  --sidebar: #0b2b26;
-  --sidebar-foreground: #daf1de;
-  --sidebar-muted: #8eb69b;
-  --sidebar-active: #235347;
+  --border: #333537;
+  --input: #333537;
+  --ring: #F0EDE5;
+  --sidebar: #1E1F20;
+  --sidebar-foreground: #E3E3E3;
+  --sidebar-muted: #C4C7C5;
+  --sidebar-active: #131314;
 }
 
 @theme inline {
@@ -133,13 +164,13 @@ textarea,
 }
 
 ::selection {
-  background: #daf1de;
-  color: #051f20;
+  background: #D6E4E1;
+  color: #072422;
 }
 
 .dark ::selection {
-  background: #235347;
-  color: #daf1de;
+  background: #282A2C;
+  color: #F0EDE5;
 }
 
 input[type="datetime-local"]::-webkit-calendar-picker-indicator,
@@ -383,6 +414,50 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   will-change: transform, opacity;
 }
 
+/* Login ambient motion: slow mountain drift, floating emblem, staggered entrance */
+@keyframes mountainDrift {
+  from {
+    transform: scale(1);
+  }
+  to {
+    transform: scale(1.06);
+  }
+}
+
+@keyframes iconLevitate {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes riseIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.mountain-drift {
+  animation: mountainDrift 24s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.icon-levitate {
+  animation: iconLevitate 5s ease-in-out infinite alternate;
+  will-change: transform;
+}
+
+.rise-in {
+  animation: riseIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 /* Native expandable sections (<details>/<summary>) for collapsed detail groups */
 summary {
   cursor: pointer;
@@ -419,7 +494,10 @@ details[open] > summary .details-chevron {
   .gs-logo-reveal,
   .vine-branch-sway,
   .vine-leaf-sway,
-  .ambient-breath {
+  .ambient-breath,
+  .mountain-drift,
+  .icon-levitate,
+  .rise-in {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;

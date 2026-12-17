@@ -725,13 +725,13 @@ export function PaymentForm({
           onToggle={(event) => setAdvancedOpen((event.currentTarget as HTMLDetailsElement).open)}
           className="card-surface px-4"
         >
-          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+          <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
             Advanced Options
             <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
           </summary>
           <div className="space-y-3 border-t border-border pb-4 pt-3">
             <FormField label="Payment date & time" htmlFor="paidAt" error={errors.paidAt?.message} required>
-              <Input id="paidAt" type="datetime-local" {...register("paidAt")} />
+              <Input id="paidAt" type="datetime-local" className="h-9 max-w-[200px] px-2.5 text-xs" {...register("paidAt")} />
             </FormField>
 
             <FormField label="Notes (optional)" htmlFor="notes" error={errors.notes?.message}>

@@ -276,6 +276,7 @@ async function postPaymentInTx(
           paidAt: paidAt.toISOString(),
           allocations: allocation.allocations.map((a) => ({ sequence: a.sequence, amount: a.amount })),
           completed,
+          source: input.source ?? "manual",
         },
         ipAddress: options.ipAddress,
       });
@@ -579,6 +580,7 @@ async function postPaymentInTx(
         newPrincipal: money(newRemainingPrincipal),
         newInterest,
         completed: isCompleted,
+        source: input.source ?? "manual",
       },
       ipAddress: options.ipAddress,
     });

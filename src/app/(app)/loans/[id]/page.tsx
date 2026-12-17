@@ -285,7 +285,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-amber-50 text-amber-700 dark:bg-amber-950/50 dark:text-amber-400 sm:flex">
                   <Wallet className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   Remaining balance
                 </span>
               </div>
@@ -313,10 +313,10 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
             <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B] sm:flex">
+                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D6E4E1] text-[#004643] dark:bg-[#282A2C] dark:text-[#C4C7C5] sm:flex">
                   <Landmark className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   Paid so far
                 </span>
               </div>
@@ -330,8 +330,8 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
                 <span className="num font-semibold text-foreground">{progress}%</span>{" "}
                 {isThavanai ? "collected" : "principal repaid"}
               </p>
-              <div className="h-1 overflow-hidden rounded-full bg-[#DAF1DE] dark:bg-[#163832]">
-                <div className="h-full rounded-full bg-[#235347] transition-all dark:bg-[#8EB69B]" style={{ width: `${progress}%` }} />
+              <div className="h-1 overflow-hidden rounded-full bg-[#D6E4E1] dark:bg-[#282A2C]">
+                <div className="h-full rounded-full bg-[#004643] dark:bg-[#F0EDE5]" style={{ width: `${progress}%` }} />
               </div>
               {!isThavanai ? (
                 <p className="num text-xs text-muted-foreground">
@@ -345,10 +345,10 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
             <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B] sm:flex">
+                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D6E4E1] text-[#004643] dark:bg-[#282A2C] dark:text-[#C4C7C5] sm:flex">
                   <TriangleAlert className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   Next due
                 </span>
               </div>
@@ -367,10 +367,10 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
           <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:bg-card sm:p-4 sm:shadow-sm">
             <div className="flex min-h-11 items-center justify-between gap-3 sm:min-h-0 sm:flex-col sm:items-stretch sm:gap-1">
               <div className="flex min-w-0 items-center gap-2">
-                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B] sm:flex">
+                <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D6E4E1] text-[#004643] dark:bg-[#282A2C] dark:text-[#C4C7C5] sm:flex">
                   <FileText className="h-4 w-4" />
                 </span>
-                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="min-w-0 text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   {isThavanai ? "Installments" : "Periods"}
                 </span>
               </div>
@@ -386,7 +386,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
       {/* 2b. Run Vati upfront deduction breakdown */}
       {isRunVati ? (
         <section aria-label="Upfront deduction" className="card-surface p-4">
-          <h2 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Upfront deduction</h2>
+          <h2 className="text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">Upfront deduction</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
             <div>
               <p className="text-xs text-muted-foreground">Sanctioned principal</p>
@@ -430,7 +430,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
 
       {/* 3. Schedule (open by default) */}
       <details open className="card-surface px-4">
-        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
           <span>
             {isThavanai ? "Installment schedule" : "Interest schedule"}{" "}
             <span className="num font-normal text-muted-foreground">
@@ -567,7 +567,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
 
       {/* 4. Payment history */}
       <details className="card-surface px-4">
-        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
           <span>
             Payment history{" "}
             <span className="num font-normal text-muted-foreground">({payments.length})</span>
@@ -671,7 +671,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
 
       {/* 5. Loan terms */}
       <details className="card-surface px-4">
-        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
           Loan terms
           <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
         </summary>
@@ -774,7 +774,7 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
       {/* 6. Notes */}
       {loan.terms || loan.notes ? (
         <details className="card-surface px-4">
-          <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+          <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
             Notes
             <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
           </summary>

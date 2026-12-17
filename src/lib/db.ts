@@ -236,7 +236,10 @@ export async function resolveActivePrisma(): Promise<PrismaClient> {
           active = await isDemoSessionActive(sessionId);
         } catch (err) {
           logServerError("db.resolveActivePrisma.demoStatus", err);
-          if (isDatabaseUnavailableError(err)) throw err;
+          await evictDemoPrisma(sessionId);
+          if (isDatabaseUnavailableError(err)) {
+            throw new DemoUnavailableError("Demo session is unavailable right now. Start a new demo.", err);
+          }
           throw new DemoUnavailableError("Could not verify demo session status.", err);
         }
         if (!active) {

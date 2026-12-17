@@ -84,7 +84,7 @@ export default async function PlatformClientsPage({
       </Card>
 
       {primaryEnvClient && !sp.q && (!sp.status || sp.status === "ACTIVE") ? (
-        <Card className="border-[#235347]/35 bg-[#F6FBF7] dark:border-[#8EB69B]/25 dark:bg-[#0B2B26]">
+        <Card className="border-[#004643]/35 bg-[#F0EDE5] dark:border-[#333537]/25 dark:bg-[#1E1F20]">
           <CardContent className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
             <div className="min-w-0 space-y-1">
               <div className="flex flex-wrap items-center gap-2">

@@ -36,7 +36,7 @@ export function TryDemoButton() {
         variant="outline"
         onClick={handleClick}
         disabled={isPending}
-        className="h-10 w-full rounded-full border border-[#8EB69B]/60 bg-[#F6FBF7]/60 font-medium text-[#163832] transition-colors hover:bg-[#EEF5F0] dark:bg-[#163832]/40 dark:text-[#DAF1DE] dark:hover:bg-[#163832]/60"
+        className="h-10 w-full rounded-full border border-[#D5CFC2]/60 bg-[#F0EDE5]/60 font-medium text-[#003634] transition-colors hover:bg-[#E5E0D4] dark:border-[#333537] dark:bg-[#282A2C]/40 dark:text-[#F0EDE5] dark:hover:bg-[#333537]"
       >
         {isPending ? (
           <>

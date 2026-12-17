@@ -194,10 +194,8 @@ export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
       active = Boolean(sessionId) && (await isDemoSessionActive(sessionId!));
     } catch (error) {
       logServerError("auth-guard.resolveActiveAdmin.demoCheck", error);
-      if (isDatabaseUnavailableError(error)) throw error;
-      throw new DemoUnavailableError("Demo session verification failed.", error);
-    }
-    if (!sessionId || !active) {
+      // A transient demo DB/WebSocket failure must not crash the page: drop the
+      // stale demo cookie and route the user to the demo-unavailable banner.
       try {
         const { cookies } = await import("next/headers");
         const cookieStore = await cookies();
@@ -205,7 +203,21 @@ export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
         cookieStore.delete("authjs.session-token");
         cookieStore.delete("__Secure-authjs.session-token");
       } catch {}
+      throw new DemoUnavailableError("Demo session is unavailable right now.", error);
+    }
+    if (!sessionId) {
       return null;
+    }
+    if (!active) {
+      try {
+        const { cookies } = await import("next/headers");
+        const cookieStore = await cookies();
+        cookieStore.delete("siva_demo_session");
+        cookieStore.delete("authjs.session-token");
+        cookieStore.delete("__Secure-authjs.session-token");
+      } catch {}
+      // Route to the login page's demo-unavailable banner instead of a 500 page.
+      throw new DemoUnavailableError("Demo session has expired. Start a new demo.");
     }
     try {
       const { cookies } = await import("next/headers");
@@ -216,7 +228,7 @@ export const resolveActiveAdmin = cache(async (): Promise<AdminUser | null> => {
           secure: process.env.NODE_ENV === "production",
           sameSite: "lax",
           path: "/",
-          maxAge: 3600,
+          maxAge: 8 * 60 * 60,
         });
       }
     } catch {}

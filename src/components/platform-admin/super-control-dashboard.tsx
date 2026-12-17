@@ -82,8 +82,8 @@ function HealthBadge({ health }: { health: FleetClientCardData["health"] }) {
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#8EB69B]/20 px-2.5 py-1 text-[11px] font-semibold text-[#163832] dark:text-[#DAF1DE]">
-      <span className="h-1.5 w-1.5 rounded-full bg-[#8EB69B]" />
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#C7D8D5]/20 px-2.5 py-1 text-xs font-semibold text-[#004643] dark:text-[#F0EDE5]">
+      <span className="h-1.5 w-1.5 rounded-full bg-[#004643] dark:bg-[#F0EDE5]" />
       Tap Ping
     </span>
   );
@@ -105,7 +105,7 @@ function SubscriptionPill({ sub }: { sub: FleetClientCardData["subscription"] })
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-[#DAF1DE] px-2.5 py-1 text-[11px] font-semibold text-[#163832] dark:bg-[#163832] dark:text-[#DAF1DE]">
+    <span className="inline-flex items-center gap-1 rounded-full bg-[#D6E4E1] px-2.5 py-1 text-[11px] font-semibold text-[#003634] dark:bg-[#282A2C] dark:text-[#F0EDE5]">
       {sub.label}
     </span>
   );
@@ -131,7 +131,7 @@ function ToggleButton({
       className={cn(
         "flex min-h-11 w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-colors",
         checked
-          ? "border-[#235347] bg-[#DAF1DE]/65 text-[#051F20] dark:border-[#8EB69B]/50 dark:bg-[#163832] dark:text-[#DAF1DE]"
+          ? "border-[#004643] bg-[#D6E4E1]/65 text-[#072422] dark:border-[#333537]/50 dark:bg-[#282A2C] dark:text-[#F0EDE5]"
           : "border-border bg-background text-foreground",
       )}
     >
@@ -142,12 +142,12 @@ function ToggleButton({
       <span
         className={cn(
           "relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors",
-          checked ? "bg-[#235347] dark:bg-[#8EB69B]" : "bg-muted-foreground/30",
+          checked ? "bg-[#004643] dark:bg-[#F0EDE5]" : "bg-muted-foreground/30",
         )}
       >
         <span
           className={cn(
-            "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform dark:bg-[#051F20]",
+            "inline-block h-4 w-4 transform rounded-full bg-white shadow transition-transform dark:bg-[#131314]",
             checked ? "translate-x-6" : "translate-x-1",
           )}
         />
@@ -266,16 +266,16 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
   return (
     <div className="space-y-5 overflow-x-hidden">
       {/* Mobile-First Forest Emerald Executive Header */}
-      <section className="rounded-3xl border border-[#8EB69B]/30 bg-linear-to-br from-[#051F20] via-[#0B2B26] to-[#163832] p-4 text-[#DAF1DE] shadow-lg sm:p-6">
+      <section className="rounded-3xl border border-[#D5CFC2]/30 bg-linear-to-br from-[#004643] via-[#003634] to-[#041E1D] p-4 text-[#F0EDE5] shadow-lg dark:from-[#1E1F20] dark:via-[#1E1F20] dark:to-[#131314] sm:p-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#8EB69B]/30 bg-[#163832] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#8EB69B]">
+            <div className="inline-flex items-center gap-1.5 rounded-full border border-[#D5CFC2]/30 bg-[#003634] px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#C7D8D5]">
               <ShieldCheck className="h-3 w-3" /> Read-Only Client Isolation
             </div>
             <h1 className="mt-2 text-lg font-bold tracking-tight text-white sm:text-2xl">
               Platform Super-Control
             </h1>
-            <p className="mt-1 text-xs leading-relaxed text-[#8EB69B]">
+            <p className="mt-1 text-xs leading-relaxed text-[#C7D8D5]">
               Live Neon compute health, storage telemetry, access locks, and safe DB governance across all workspaces.
             </p>
           </div>
@@ -283,7 +283,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
             <Button
               asChild
               variant="outline"
-              className="min-h-11 border-[#8EB69B]/35 bg-[#163832]/80 text-xs font-semibold text-[#DAF1DE] hover:bg-[#235347] hover:text-white"
+              className="min-h-11 border-[#D5CFC2]/35 bg-[#003634]/80 text-xs font-semibold text-[#F0EDE5] hover:bg-[#004643] hover:text-white"
             >
               <Link href="/platform-admin/clients/attach">
                 <Building2 className="h-4 w-4" /> Attach DB
@@ -291,7 +291,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
             </Button>
             <Button
               asChild
-              className="min-h-11 bg-[#DAF1DE] text-xs font-bold text-[#051F20] hover:bg-white"
+              className="min-h-11 bg-[#D6E4E1] text-xs font-bold text-[#072422] hover:bg-white"
             >
               <Link href="/platform-admin/clients/new">
                 <PlusCircle className="h-4 w-4" /> Create Client
@@ -302,28 +302,28 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
 
         {/* Live Fleet Summary Pills (2x2 on 360px phones, 4-col on sm+, zero horizontal scroll) */}
         <div className="mt-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-          <div className="rounded-2xl border border-[#8EB69B]/20 bg-[#051F20]/55 p-3">
-            <div className="flex items-center justify-between text-[11px] text-[#8EB69B]">
+          <div className="rounded-2xl border border-[#D5CFC2]/20 bg-[#072422]/55 p-3">
+            <div className="flex items-center justify-between text-[11px] text-[#C7D8D5]">
               <span>Total Clients</span>
               <Building2 className="h-3.5 w-3.5" />
             </div>
             <p className="num mt-1.5 text-xl font-bold text-white">{summary.totalClients}</p>
           </div>
-          <div className="rounded-2xl border border-emerald-400/25 bg-[#051F20]/55 p-3">
+          <div className="rounded-2xl border border-emerald-400/25 bg-[#072422]/55 p-3">
             <div className="flex items-center justify-between text-[11px] text-emerald-300">
               <span>Healthy DBs</span>
               <CheckCircle2 className="h-3.5 w-3.5" />
             </div>
             <p className="num mt-1.5 text-xl font-bold text-emerald-300">{summary.healthyDbs}</p>
           </div>
-          <div className="rounded-2xl border border-amber-400/25 bg-[#051F20]/55 p-3">
+          <div className="rounded-2xl border border-amber-400/25 bg-[#072422]/55 p-3">
             <div className="flex items-center justify-between text-[11px] text-amber-300">
               <span>Alerts / Errors</span>
               <AlertTriangle className="h-3.5 w-3.5" />
             </div>
             <p className="num mt-1.5 text-xl font-bold text-amber-300">{summary.activeAlerts}</p>
           </div>
-          <div className="rounded-2xl border border-rose-400/25 bg-[#051F20]/55 p-3">
+          <div className="rounded-2xl border border-rose-400/25 bg-[#072422]/55 p-3">
             <div className="flex items-center justify-between text-[11px] text-rose-300">
               <span>Billing Holds</span>
               <PauseCircle className="h-3.5 w-3.5" />
@@ -334,7 +334,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
       </section>
 
       {/* Collapsible Global Broadcast / Announcement Banner Control */}
-      <Card className="border-[#8EB69B]/35 bg-[#F6FBF7] dark:border-[#163832] dark:bg-[#0B2B26]">
+      <Card className="border-[#D5CFC2]/35 bg-[#F0EDE5] dark:border-[#333537] dark:bg-[#1E1F20]">
         <button
           type="button"
           onClick={() => setBroadcastOpen((v) => !v)}
@@ -342,17 +342,17 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
           aria-expanded={broadcastOpen}
         >
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#235347] text-[#DAF1DE]">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#004643] text-[#F0EDE5]">
               <Megaphone className="h-4 w-4" />
             </span>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <p className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Global Broadcast Banner</p>
+                <p className="text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">Global Broadcast Banner</p>
                 <Badge
                   variant={broadcast.active ? "default" : "secondary"}
                   className={cn(
                     "text-[10px]",
-                    broadcast.active ? "bg-[#235347] text-white" : "",
+                    broadcast.active ? "bg-[#004643] text-white" : "",
                   )}
                 >
                   {broadcast.active ? `Live · ${broadcast.severity}` : "Off"}
@@ -369,7 +369,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
         </button>
 
         {broadcastOpen ? (
-          <CardContent className="border-t border-[#8EB69B]/25 pt-4">
+          <CardContent className="border-t border-[#D5CFC2]/25 pt-4">
             <form onSubmit={handleSaveBroadcast} className="space-y-3.5">
               <ToggleButton
                 checked={broadcastActive}
@@ -395,7 +395,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
                       className={cn(
                         "min-h-11 rounded-xl border px-2 text-xs font-semibold transition-colors",
                         broadcastSeverity === item.key
-                          ? "border-[#235347] bg-[#235347] text-white"
+                          ? "border-[#004643] bg-[#004643] text-white"
                           : "border-border bg-background text-foreground hover:bg-muted",
                       )}
                     >
@@ -435,7 +435,7 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
                 <Button
                   type="submit"
                   disabled={broadcastSaving}
-                  className="min-h-11 bg-[#235347] px-5 text-white hover:bg-[#163832]"
+                  className="min-h-11 bg-[#004643] px-5 text-white hover:bg-[#003634]"
                 >
                   {broadcastSaving ? "Saving…" : "Save Broadcast"}
                 </Button>
@@ -448,10 +448,10 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
       {/* Per-Client Health, Storage & Controls Cards (Production Fleet Only) */}
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-bold uppercase tracking-wider text-[#163832] dark:text-[#8EB69B]">
+          <h2 className="text-sm font-bold uppercase tracking-wider text-[#003634] dark:text-[#C4C7C5]">
             Client Fleet ({clients.length})
           </h2>
-          <Link href="/platform-admin/clients" className="text-xs font-semibold text-[#235347] hover:underline dark:text-[#DAF1DE]">
+          <Link href="/platform-admin/clients" className="text-xs font-semibold text-[#004643] hover:underline dark:text-[#F0EDE5]">
             Directory View →
           </Link>
         </div>
@@ -478,10 +478,10 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
       {demoSandbox ? (
         <section className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-bold uppercase tracking-wider text-[#163832] dark:text-[#8EB69B]">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[#003634] dark:text-[#C4C7C5]">
               Demo Sandbox
             </h2>
-            <Badge variant="outline" className="border-[#8EB69B]/40 text-[10px]">
+            <Badge variant="outline" className="border-[#D5CFC2]/40 text-[10px]">
               Isolated Environment · Excluded from Fleet Count
             </Badge>
           </div>
@@ -502,10 +502,10 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
       ) : null}
 
       {/* Recent Admin Activity Timeline (Last 25 Actions) */}
-      <Card className="border-[#8EB69B]/35 dark:border-[#163832]">
+      <Card className="border-[#D5CFC2]/35 dark:border-[#333537]">
         <CardHeader className="pb-3">
           <CardTitle className="flex items-center gap-2 text-base">
-            <History className="h-4 w-4 text-[#235347] dark:text-[#8EB69B]" />
+            <History className="h-4 w-4 text-[#004643] dark:text-[#C4C7C5]" />
             Recent Admin Activity
           </CardTitle>
           <p className="text-xs text-muted-foreground">
@@ -575,12 +575,12 @@ function FleetClientCard({
 }) {
   const hasErrors = client.errorLogs.length > 0;
   return (
-    <Card className="min-w-0 overflow-hidden border-[#8EB69B]/35 bg-white shadow-sm dark:border-[#163832] dark:bg-[#0B2B26]">
+    <Card className="min-w-0 overflow-hidden border-[#D5CFC2]/35 bg-white shadow-sm dark:border-[#333537] dark:bg-[#1E1F20]">
       <CardHeader className="space-y-2.5 pb-3">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-1.5">
-              <CardTitle className="truncate text-base font-bold text-[#051F20] dark:text-white">
+              <CardTitle className="truncate text-base font-bold text-[#072422] dark:text-white">
                 {client.name}
               </CardTitle>
               <span className="rounded-md bg-muted px-1.5 py-0.5 font-mono text-[10px] text-muted-foreground">
@@ -588,7 +588,7 @@ function FleetClientCard({
               </span>
             </div>
             <p className="mt-1 truncate font-mono text-[11px] text-muted-foreground">
-              <Database className="mr-1 inline h-3 w-3 text-[#235347] dark:text-[#8EB69B]" />
+              <Database className="mr-1 inline h-3 w-3 text-[#004643] dark:text-[#C4C7C5]" />
               {client.maskedHost} · {client.schemaName}
             </p>
           </div>
@@ -612,7 +612,7 @@ function FleetClientCard({
             {client.isPrimaryEnvClient ? (
               <Badge
                 variant="outline"
-                className="border-[#235347]/40 text-[10px] text-[#163832] dark:border-[#8EB69B]/40 dark:text-[#DAF1DE]"
+                className="border-[#004643]/40 text-[10px] text-[#003634] dark:border-[#333537]/40 dark:text-[#F0EDE5]"
               >
                 Primary Workspace
               </Badge>
@@ -623,7 +623,7 @@ function FleetClientCard({
               </Badge>
             ) : null}
             {client.isDemoSandbox ? (
-              <Badge variant="outline" className="border-[#8EB69B]/40 text-[10px]">
+              <Badge variant="outline" className="border-[#D5CFC2]/40 text-[10px]">
                 Ephemeral Demo Sandbox
               </Badge>
             ) : null}
@@ -638,12 +638,12 @@ function FleetClientCard({
 
       <CardContent className="space-y-3.5 pt-0">
         {/* Neon Storage Usage Meter */}
-        <div className="rounded-2xl border border-[#8EB69B]/25 bg-[#F6FBF7] p-3 dark:border-[#163832] dark:bg-[#051F20]/70">
+        <div className="rounded-2xl border border-[#D5CFC2]/25 bg-[#F0EDE5] p-3 dark:border-[#333537] dark:bg-[#131314]/70">
           <div className="flex items-center justify-between gap-2 text-[11px]">
-            <span className="font-semibold text-[#163832] dark:text-[#DAF1DE]">Neon Storage</span>
+            <span className="font-semibold text-[#003634] dark:text-[#F0EDE5]">Neon Storage</span>
             <span className="num font-mono text-muted-foreground">{client.storage.label}</span>
           </div>
-          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#DAF1DE] dark:bg-[#163832]">
+          <div className="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-[#D6E4E1] dark:bg-[#282A2C]">
             <div
               className={cn(
                 "h-full rounded-full transition-all",
@@ -651,7 +651,7 @@ function FleetClientCard({
                   ? "bg-rose-500"
                   : client.storage.percent >= 65
                     ? "bg-amber-500"
-                    : "bg-[#235347] dark:bg-[#8EB69B]",
+                    : "bg-[#004643] dark:bg-[#F0EDE5]",
               )}
               style={{ width: `${Math.max(client.storage.usedMb > 0 ? 4 : 0, client.storage.percent)}%` }}
             />
@@ -661,30 +661,30 @@ function FleetClientCard({
           <div className="mt-2.5 grid grid-cols-3 gap-2 text-center">
             {client.isDemoSandbox ? (
               <>
-                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#0B2B26]">
+                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#1E1F20]">
                   <p className="text-[10px] text-muted-foreground">Active Demos</p>
                   <p className="num text-xs font-bold">{client.health.activeLoanCount ?? "—"}</p>
                 </div>
-                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#0B2B26]">
+                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#1E1F20]">
                   <p className="text-[10px] text-muted-foreground">Schema</p>
                   <p className="truncate font-mono text-[11px] font-semibold">public</p>
                 </div>
-                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#0B2B26]">
+                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#1E1F20]">
                   <p className="text-[10px] text-muted-foreground">Checked</p>
                   <p className="text-[11px] font-semibold">{client.health.checkedAt ? "Live" : "—"}</p>
                 </div>
               </>
             ) : (
               <>
-                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#0B2B26]">
+                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#1E1F20]">
                   <p className="text-[10px] text-muted-foreground">Customers</p>
                   <p className="num text-xs font-bold">{client.health.customerCount ?? "—"}</p>
                 </div>
-                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#0B2B26]">
+                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#1E1F20]">
                   <p className="text-[10px] text-muted-foreground">Active Loans</p>
                   <p className="num text-xs font-bold">{client.health.activeLoanCount ?? "—"}</p>
                 </div>
-                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#0B2B26]">
+                <div className="rounded-xl bg-white/80 px-2 py-1.5 dark:bg-[#1E1F20]">
                   <p className="text-[10px] text-muted-foreground">Payments</p>
                   <p className="num text-xs font-bold">{client.health.paymentCount ?? "—"}</p>
                 </div>
@@ -700,7 +700,7 @@ function FleetClientCard({
             variant="outline"
             disabled={isPinging}
             onClick={onRefreshPing}
-            className="min-h-11 border-[#8EB69B]/40 text-xs font-semibold hover:bg-[#DAF1DE]/60 dark:hover:bg-[#163832]"
+            className="min-h-11 border-[#D5CFC2]/40 text-xs font-semibold hover:bg-[#D6E4E1]/60 dark:hover:bg-[#003634]"
           >
             <RefreshCw className={cn("h-3.5 w-3.5", isPinging && "animate-spin")} />
             {isPinging ? "Waking…" : "Refresh & Wake DB"}
@@ -708,7 +708,7 @@ function FleetClientCard({
           <Button
             type="button"
             onClick={onManageControls}
-            className="min-h-11 bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
+            className="min-h-11 bg-[#004643] text-xs font-semibold text-white hover:bg-[#003634]"
           >
             <Sliders className="h-3.5 w-3.5" />
             Manage Controls
@@ -989,7 +989,7 @@ function ManageControlsSheet({
         </DialogHeader>
 
         {client.isDemoSandbox ? (
-          <div className="rounded-2xl border border-[#8EB69B]/35 bg-[#F6FBF7] p-4 text-xs text-[#163832] dark:bg-[#0B2B26] dark:text-[#DAF1DE]">
+          <div className="rounded-2xl border border-[#D5CFC2]/35 bg-[#F0EDE5] p-4 text-xs text-[#003634] dark:bg-[#1E1F20] dark:text-[#F0EDE5]">
             Demo Workspace runs in isolated ephemeral schemas under <span className="font-mono">DEMO_DATABASE_URL</span>.
             Use the card&apos;s <strong>Refresh &amp; Wake DB</strong> button to monitor compute health and active demo
             sessions.
@@ -998,7 +998,7 @@ function ManageControlsSheet({
           <div className="space-y-5 pt-2">
             {/* Rename Display Label (Control Store Only — Zero Live Client DB Write) */}
             <div className="space-y-2.5 rounded-2xl border border-border p-3.5">
-              <Label htmlFor="rename-display-label" className="text-xs font-bold uppercase tracking-wider text-[#235347] dark:text-[#8EB69B]">
+              <Label htmlFor="rename-display-label" className="text-xs font-bold uppercase tracking-wider text-[#004643] dark:text-[#C4C7C5]">
                 Rename Display Label
               </Label>
               <div className="flex flex-col gap-2 sm:flex-row">
@@ -1014,7 +1014,7 @@ function ManageControlsSheet({
                   type="button"
                   disabled={savingLabel}
                   onClick={handleSaveDisplayLabel}
-                  className="min-h-11 shrink-0 bg-[#235347] px-4 text-xs font-semibold text-white hover:bg-[#163832]"
+                  className="min-h-11 shrink-0 bg-[#004643] px-4 text-xs font-semibold text-white hover:bg-[#003634]"
                 >
                   {savingLabel ? "Saving…" : "Save Label"}
                 </Button>
@@ -1026,7 +1026,7 @@ function ManageControlsSheet({
 
             {/* Tenant Users & Password Reset (Super-Admin Only) */}
             <div className="space-y-3 rounded-2xl border border-border p-3.5">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#235347] dark:text-[#8EB69B]">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#004643] dark:text-[#C4C7C5]">
                 <KeyRound className="h-3.5 w-3.5" /> Tenant Users &amp; Password Reset
               </p>
               <ClientUsersResetSection
@@ -1045,7 +1045,7 @@ function ManageControlsSheet({
 
             {/* Section 1: Access & Billing Locks */}
             <div className="space-y-3 rounded-2xl border border-border p-3.5">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#235347] dark:text-[#8EB69B]">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#004643] dark:text-[#C4C7C5]">
                 <Lock className="h-3.5 w-3.5" /> Access &amp; Billing Locks
               </p>
 
@@ -1093,7 +1093,7 @@ function ManageControlsSheet({
                 type="button"
                 disabled={savingAccess}
                 onClick={handleSaveAccess}
-                className="min-h-11 w-full bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
+                className="min-h-11 w-full bg-[#004643] text-xs font-semibold text-white hover:bg-[#003634]"
               >
                 {savingAccess ? "Saving Locks…" : "Save Access & Billing Locks"}
               </Button>
@@ -1138,7 +1138,7 @@ function ManageControlsSheet({
 
             {/* Section 2: Feature & Run Vati Frequency Toggles */}
             <div className="space-y-3 rounded-2xl border border-border p-3.5">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#235347] dark:text-[#8EB69B]">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#004643] dark:text-[#C4C7C5]">
                 <Sliders className="h-3.5 w-3.5" /> Loan Modules &amp; Presets
               </p>
 
@@ -1179,7 +1179,7 @@ function ManageControlsSheet({
                         className={cn(
                           "min-h-11 rounded-xl border text-xs font-semibold transition-colors",
                           active
-                            ? "border-[#235347] bg-[#235347] text-white"
+                            ? "border-[#004643] bg-[#004643] text-white"
                             : "border-border bg-background text-muted-foreground",
                         )}
                       >
@@ -1221,7 +1221,7 @@ function ManageControlsSheet({
                 type="button"
                 disabled={savingModules}
                 onClick={handleSaveModules}
-                className="min-h-11 w-full bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
+                className="min-h-11 w-full bg-[#004643] text-xs font-semibold text-white hover:bg-[#003634]"
               >
                 {savingModules ? "Saving Modules…" : "Save Loan Modules & Presets"}
               </Button>
@@ -1229,7 +1229,7 @@ function ManageControlsSheet({
 
             {/* Section 3: Safe DB Rotation (Test & Save) + Snapshot Export */}
             <div className="space-y-3 rounded-2xl border border-border p-3.5">
-              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#235347] dark:text-[#8EB69B]">
+              <p className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#004643] dark:text-[#C4C7C5]">
                 <KeyRound className="h-3.5 w-3.5" /> Safe Neon DB Rotation &amp; Snapshot
               </p>
 
@@ -1288,7 +1288,7 @@ function ManageControlsSheet({
                   type="button"
                   disabled={!canSaveRotatedUrl || client.id === "__primary__"}
                   onClick={handleSaveNewDb}
-                  className="min-h-11 bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]"
+                  className="min-h-11 bg-[#004643] text-xs font-semibold text-white hover:bg-[#003634]"
                 >
                   {rotatingDb ? "Saving…" : "Save New DB URL"}
                 </Button>

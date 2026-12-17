@@ -506,7 +506,7 @@ export function LoanForm({
         <div className="min-w-0 space-y-5">
           {/* Essentials: 4-5 key fields per category */}
           <section className="card-surface p-4">
-            <h2 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Loan details</h2>
+            <h2 className="text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">Loan details</h2>
             <div className="mt-3 grid gap-3 sm:grid-cols-2">
               <FormField label="Customer" htmlFor="customerId" error={errors.customerId?.message} required className="sm:col-span-2">
                 <SelectNative id="customerId" disabled={isBusy} {...register("customerId")}>
@@ -889,7 +889,7 @@ export function LoanForm({
             onToggle={(event) => setAdvancedOpen((event.currentTarget as HTMLDetailsElement).open)}
             className="card-surface px-4"
           >
-            <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+            <summary className="flex min-h-11 cursor-pointer items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
               Advanced Options
               <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
             </summary>

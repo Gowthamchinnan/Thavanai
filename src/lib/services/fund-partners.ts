@@ -1,16 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { prisma } from "@/lib/db";
-import {
-  addDaysISO,
-  daysInMonth,
-  getIndiaTodayISO,
-  indiaDayRangeUTC,
-  isValidISODate,
-  toISODate,
-} from "@/lib/dates";
-import { D, money } from "@/lib/money";
+import { getIndiaTodayISO, isValidISODate } from "@/lib/dates";
+import { D } from "@/lib/money";
 import { sanitizeText } from "@/lib/security";
-import { isDatabaseUnavailableError, logServerError } from "@/lib/errors";
 import { resolveEffectiveDbContext } from "@/lib/effective-db-context";
 import {
   ConcurrentModificationError,
@@ -21,549 +12,384 @@ import {
 } from "@/lib/platform-control";
 import { assertFundPartnersEnabled } from "@/lib/services/feature-guard";
 import {
-  computeFundHealthMetrics,
-  computeMonthlyProfitSplit,
-  computePartnerSummaries,
-  computePortfolioFinanceFromRecords,
-  EMPTY_FUND_PARTNERS_STATE,
-  type CapitalEntryMode,
-  type CapitalEntryType,
-  type FundCapitalTransaction,
-  type FundHealthSummary,
-  type FundPartnerRecord,
-  type FundPartnersStoreState,
-  type PartnerComputedSummary,
-  type PartnerReturnModel,
-  type PartnerRole,
-  type PartnerStatus,
-  type ProfitSplitPreview,
-} from "@/lib/fund-partners-calc";
+  computeBorrowingSummary,
+  createDemoBorrowingsState,
+  EMPTY_BORROWINGS_STATE,
+  normalizeLenderName,
+  type BorrowingInstallmentFrequency,
+  type BorrowingLender,
+  type BorrowingPaymentMode,
+  type BorrowingRecord,
+  type BorrowingRepayment,
+  type BorrowingRepaymentKind,
+  type BorrowingRepaymentType,
+  type BorrowingStatus,
+  type BorrowingsStoreState,
+} from "@/lib/borrowings-calc";
 
-const STORE_NAMESPACE = "fund_partners";
+// Fresh namespace: old Fund & Partners JSON is never read, so it can't crash us.
+const STORE_NAMESPACE = "outside_borrowings";
 
-export class FundPartnersServiceError extends Error {
+export class BorrowingsServiceError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "ServiceError";
   }
 }
 
-export interface FundPartnersDashboardPayload {
+export interface BorrowingsDashboardPayload {
   isDemo: boolean;
-  selectedMonth: string;
-  health: FundHealthSummary;
-  partners: PartnerComputedSummary[];
-  transactions: FundCapitalTransaction[];
-  profitSplit: ProfitSplitPreview;
+  today: string;
+  lenders: BorrowingLender[];
+  borrowings: BorrowingRecord[];
+  repayments: BorrowingRepayment[];
 }
 
-export function resolveFundPartnersScopeKey(ctx?: {
+export interface BorrowingInput {
+  lenderId?: string;
+  lenderName?: string;
+  phone?: string;
+  amount: string;
+  borrowedDate?: string;
+  reason?: string;
+  repaymentType: BorrowingRepaymentType;
+  interestRatePercent?: string;
+  fixedInterestAmount?: string;
+  installmentFrequency?: BorrowingInstallmentFrequency | null;
+  installmentAmount?: string;
+  dueDate?: string;
+}
+
+export interface BorrowingLenderInput {
+  name: string;
+  phone?: string;
+}
+
+export interface BorrowingRepaymentInput {
+  borrowingId: string;
+  amount: string;
+  type: BorrowingRepaymentKind;
+  mode: BorrowingPaymentMode;
+  paidDate?: string;
+  note?: string;
+}
+
+export function resolveBorrowingsScopeKey(ctx?: {
   isDemo?: boolean;
   demoSessionId?: string;
   clientId?: string;
 }): string {
-  if (ctx?.isDemo) {
-    return `demo:${ctx.demoSessionId?.trim() || "invalid"}`;
-  }
-  if (ctx?.clientId) {
-    return `client:${ctx.clientId.trim()}`;
-  }
+  if (ctx?.isDemo) return `demo:${ctx.demoSessionId?.trim() || "invalid"}`;
+  if (ctx?.clientId) return `client:${ctx.clientId.trim()}`;
   return `primary:${PRIMARY_VIRTUAL_CLIENT_ID}`;
 }
 
 async function getCurrentTenantScope(): Promise<{ scopeKey: string; isDemo: boolean }> {
   const ctx = await resolveEffectiveDbContext();
+  return { scopeKey: resolveBorrowingsScopeKey(ctx), isDemo: Boolean(ctx?.isDemo) };
+}
+
+function normalizeStore(value: Partial<BorrowingsStoreState> | null | undefined): BorrowingsStoreState {
   return {
-    scopeKey: resolveFundPartnersScopeKey(ctx),
-    isDemo: Boolean(ctx?.isDemo),
+    initialized: Boolean(value?.initialized),
+    version: typeof value?.version === "number" ? value.version : 0,
+    updatedAt: value?.updatedAt ?? null,
+    lenders: Array.isArray(value?.lenders) ? value.lenders : [],
+    borrowings: Array.isArray(value?.borrowings) ? value.borrowings : [],
+    repayments: Array.isArray(value?.repayments) ? value.repayments : [],
   };
 }
 
-function createDemoSeedState(): FundPartnersStoreState {
-  const today = getIndiaTodayISO();
-  const prevMonthDate = addDaysISO(today, -32);
-  const nowIso = new Date().toISOString();
+async function readStore(scopeKey: string, isDemo: boolean): Promise<BorrowingsStoreState> {
+  const existing = normalizeStore(
+    await readTenantScopedValue<BorrowingsStoreState>(STORE_NAMESPACE, scopeKey, EMPTY_BORROWINGS_STATE),
+  );
+  if (existing.initialized || !isDemo) return existing;
 
-  const ownerId = `ptr_demo_owner`;
-  const partnerId = `ptr_demo_partner`;
-
-  const partners: FundPartnerRecord[] = [
-    {
-      id: ownerId,
-      name: "Siva (Managing Owner)",
-      phone: "98422 11001",
-      role: "OWNER",
-      returnModel: "PROFIT_SHARE",
-      ratePercent: "60",
-      status: "ACTIVE",
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    },
-    {
-      id: partnerId,
-      name: "Karthik (Capital Partner)",
-      phone: "98422 22002",
-      role: "PARTNER",
-      returnModel: "PROFIT_SHARE",
-      ratePercent: "40",
-      status: "ACTIVE",
-      createdAt: nowIso,
-      updatedAt: nowIso,
-    },
-  ];
-
-  const transactions: FundCapitalTransaction[] = [
-    {
-      id: `ftx_demo_3`,
-      partnerId: partnerId,
-      type: "PROFIT_PAYOUT",
-      amount: "8000.00",
-      mode: "UPI",
-      entryDate: today,
-      note: "Monthly profit share settlement",
-      createdAt: nowIso,
-      createdBy: "demo@thavanai.local",
-    },
-    {
-      id: `ftx_demo_2`,
-      partnerId: partnerId,
-      type: "CAPITAL_IN",
-      amount: "300000.00",
-      mode: "BANK_TRANSFER",
-      entryDate: prevMonthDate,
-      note: "Partner opening capital contribution",
-      createdAt: nowIso,
-      createdBy: "demo@thavanai.local",
-    },
-    {
-      id: `ftx_demo_1`,
-      partnerId: ownerId,
-      type: "CAPITAL_IN",
-      amount: "500000.00",
-      mode: "BANK_TRANSFER",
-      entryDate: prevMonthDate,
-      note: "Owner base capital deposit",
-      createdAt: nowIso,
-      createdBy: "demo@thavanai.local",
-    },
-  ];
-
-  return {
-    initialized: true,
-    partners,
-    transactions,
-    updatedAt: nowIso,
-  };
-}
-
-async function readStore(
-  scopeKey: string,
-  isDemo: boolean,
-  options?: { fresh?: boolean },
-): Promise<FundPartnersStoreState> {
-  const existing = options?.fresh
-    ? await readTenantScopedValueFresh<FundPartnersStoreState>(STORE_NAMESPACE, scopeKey, EMPTY_FUND_PARTNERS_STATE)
-    : await readTenantScopedValue<FundPartnersStoreState>(STORE_NAMESPACE, scopeKey, EMPTY_FUND_PARTNERS_STATE);
-  if (!existing.initialized && isDemo) {
-    const seeded = createDemoSeedState();
-    try {
-      return await writeTenantScopedValueCas(STORE_NAMESPACE, scopeKey, 0, seeded);
-    } catch (err) {
-      if (err instanceof ConcurrentModificationError) {
-        const latest = await readTenantScopedValueFresh<FundPartnersStoreState>(
-          STORE_NAMESPACE,
-          scopeKey,
-          EMPTY_FUND_PARTNERS_STATE,
-        );
-        return {
-          initialized: latest.initialized ?? false,
-          partners: Array.isArray(latest.partners) ? latest.partners : [],
-          transactions: Array.isArray(latest.transactions) ? latest.transactions : [],
-          updatedAt: latest.updatedAt ?? null,
-          version: typeof latest.version === "number" ? latest.version : 0,
-        };
-      }
-      throw err;
+  const seeded = createDemoBorrowingsState(getIndiaTodayISO());
+  try {
+    return normalizeStore(await writeTenantScopedValueCas(STORE_NAMESPACE, scopeKey, 0, seeded));
+  } catch (error) {
+    if (error instanceof ConcurrentModificationError) {
+      return normalizeStore(
+        await readTenantScopedValueFresh<BorrowingsStoreState>(STORE_NAMESPACE, scopeKey, EMPTY_BORROWINGS_STATE),
+      );
     }
+    throw error;
   }
-  return {
-    initialized: existing.initialized ?? false,
-    partners: Array.isArray(existing.partners) ? existing.partners : [],
-    transactions: Array.isArray(existing.transactions) ? existing.transactions : [],
-    updatedAt: existing.updatedAt ?? null,
-    version: typeof existing.version === "number" ? existing.version : 0,
-  };
 }
 
 async function saveStore(
   scopeKey: string,
-  state: FundPartnersStoreState,
+  state: BorrowingsStoreState,
   expectedVersion: number,
-): Promise<FundPartnersStoreState> {
-  return writeTenantScopedValueCas(STORE_NAMESPACE, scopeKey, expectedVersion, {
-    ...state,
-    initialized: true,
-    updatedAt: new Date().toISOString(),
-  });
+): Promise<BorrowingsStoreState> {
+  return normalizeStore(
+    await writeTenantScopedValueCas(STORE_NAMESPACE, scopeKey, expectedVersion, {
+      ...state,
+      initialized: true,
+      updatedAt: new Date().toISOString(),
+    }),
+  );
 }
 
-export function resolveMonthWindowIndia(monthParam?: string | null): {
-  selectedMonth: string;
-  monthStart: Date;
-  monthEnd: Date;
-} {
-  const fallbackMonth = getIndiaTodayISO().slice(0, 7);
-  const candidate = monthParam?.trim() ?? "";
-  let selectedMonth = fallbackMonth;
-
-  if (/^\d{4}-(0[1-9]|1[0-2])$/.test(candidate)) {
-    selectedMonth = candidate;
+function parsePositiveMoney(value: string | undefined, label: string): string {
+  const raw = (value ?? "").trim();
+  if (!/^\d{1,11}(\.\d{1,2})?$/.test(raw)) {
+    throw new BorrowingsServiceError(`Enter a valid ${label}.`);
   }
+  const amount = D(raw);
+  if (amount.lte(0)) throw new BorrowingsServiceError(`Enter a valid ${label}.`);
+  return amount.toFixed(2);
+}
 
-  const [yStr, mStr] = selectedMonth.split("-");
-  const year = Number(yStr);
-  const month = Number(mStr);
-  const from = toISODate(year, month, 1);
-  const to = toISODate(year, month, daysInMonth(year, month));
+function parseDate(value: string | undefined, fallback: string): string {
+  const raw = (value ?? "").trim();
+  if (!raw) return fallback;
+  if (!isValidISODate(raw)) throw new BorrowingsServiceError("Enter a valid date.");
+  return raw;
+}
+
+function buildBorrowingRecord(
+  id: string,
+  input: BorrowingInput,
+  lender: BorrowingLender,
+  createdAt: string,
+): BorrowingRecord {
+  const today = getIndiaTodayISO();
+  const isInterest = input.repaymentType === "INTEREST";
+  const isInstallment = input.repaymentType === "INSTALLMENT";
+
   return {
-    selectedMonth,
-    monthStart: indiaDayRangeUTC(from).start,
-    monthEnd: indiaDayRangeUTC(to).end,
+    id,
+    lenderId: lender.id,
+    lenderName: lender.name,
+    phone: lender.phone,
+    amount: parsePositiveMoney(input.amount, "borrowed amount"),
+    borrowedDate: parseDate(input.borrowedDate, today),
+    reason: sanitizeText(input.reason ?? "").trim().slice(0, 200),
+    repaymentType: input.repaymentType,
+    interestRatePercent: isInterest ? (input.interestRatePercent ?? "").trim().slice(0, 6) : "",
+    fixedInterestAmount: isInterest ? (input.fixedInterestAmount ?? "").trim().slice(0, 20) : "",
+    installmentFrequency: isInstallment ? (input.installmentFrequency ?? "WEEKLY") : null,
+    installmentAmount: isInstallment ? (input.installmentAmount ?? "").trim().slice(0, 20) : "",
+    dueDate: parseDate(input.dueDate, ""),
+    status: "ACTIVE",
+    createdAt,
+    updatedAt: createdAt,
   };
 }
 
-async function fetchTenantPortfolioMetrics(selectedMonth?: string | null): Promise<{
-  selectedMonth: string;
-  deployedInMarket: string;
-  totalCollectedInterestProfit: string;
-  monthCollectedInterestProfit: string;
-}> {
-  const { selectedMonth: monthKey, monthStart, monthEnd } = resolveMonthWindowIndia(selectedMonth);
-
-  try {
-    const [loans, payments, writtenOffLoans] = await Promise.all([
-      prisma.loan.findMany({
-        where: { status: { in: ["ACTIVE", "COMPLETED"] } },
-        select: {
-          id: true,
-          category: true,
-          status: true,
-          nominalAmount: true,
-          netDisbursed: true,
-          deductionAmount: true,
-          totalRepayment: true,
-        },
-      }),
-      prisma.payment.findMany({
-        where: {
-          status: "POSTED",
-          loan: { status: { in: ["ACTIVE", "COMPLETED"] } },
-        },
-        select: {
-          loanId: true,
-          amount: true,
-          principalAmount: true,
-          interestAmount: true,
-          paidAt: true,
-        },
-      }),
-      typeof prisma.writtenOffLoanArchive?.findMany === "function"
-        ? prisma.writtenOffLoanArchive.findMany({
-            select: {
-              category: true,
-              nominalAmount: true,
-              netDisbursed: true,
-              totalCollected: true,
-              principalPaid: true,
-              interestPaid: true,
-              remainingAtWriteOff: true,
-              writtenOffAt: true,
-              paymentsArchive: true,
-            },
-          })
-        : Promise.resolve([]),
-    ]);
-
-    const metrics = computePortfolioFinanceFromRecords({
-      loans,
-      payments,
-      monthStart,
-      monthEnd,
-      writtenOffLoans,
-    });
-
-    return {
-      selectedMonth: monthKey,
-      ...metrics,
-    };
-  } catch (error) {
-    if (isDatabaseUnavailableError(error)) throw error;
-    logServerError("fund-partners.fetchTenantPortfolioMetrics", error);
-    return {
-      selectedMonth: monthKey,
-      deployedInMarket: "0.00",
-      totalCollectedInterestProfit: "0.00",
-      monthCollectedInterestProfit: "0.00",
-    };
-  }
-}
-
-function validateProfitShareCapacity(
-  partners: FundPartnerRecord[],
-  candidateModel: PartnerReturnModel,
-  candidateRatePercent: string,
-  excludePartnerId?: string,
-): void {
-  if (candidateModel !== "PROFIT_SHARE") return;
-  const currentActiveShare = partners
-    .filter((p) => p.status === "ACTIVE" && p.returnModel === "PROFIT_SHARE" && p.id !== excludePartnerId)
-    .reduce((acc, p) => acc.plus(D(p.ratePercent)), D(0));
-
-  if (currentActiveShare.plus(D(candidateRatePercent)).gt(100)) {
-    throw new FundPartnersServiceError(
-      `Total active Profit Share percentage cannot exceed 100% (currently ${currentActiveShare.toFixed(1)}% allocated).`,
-    );
-  }
-}
-
-export async function getFundPartnersDashboardData(options?: {
-  month?: string | null;
-  customProfitOverride?: string | null;
-}): Promise<FundPartnersDashboardPayload> {
-  await assertFundPartnersEnabled();
+export async function getBorrowingsDashboardData(): Promise<BorrowingsDashboardPayload> {
   const { scopeKey, isDemo } = await getCurrentTenantScope();
-
-  const [store, portfolio] = await Promise.all([
-    readStore(scopeKey, isDemo),
-    fetchTenantPortfolioMetrics(options?.month),
-  ]);
-
-  const partnerSummaries = computePartnerSummaries(store.partners, store.transactions);
-  const health = computeFundHealthMetrics({
-    partnerSummaries,
-    transactions: store.transactions,
-    deployedInMarket: portfolio.deployedInMarket,
-    totalCollectedInterestProfit: portfolio.totalCollectedInterestProfit,
-  });
-  const profitSplit = computeMonthlyProfitSplit({
-    selectedMonth: portfolio.selectedMonth,
-    collectedProfitForMonth: portfolio.monthCollectedInterestProfit,
-    distributableProfitOverride: options?.customProfitOverride ?? null,
-    partnerSummaries,
-  });
-
-  const sortedTransactions = [...store.transactions].sort((a, b) => {
-    if (a.entryDate !== b.entryDate) return a.entryDate < b.entryDate ? 1 : -1;
-    return a.createdAt < b.createdAt ? 1 : -1;
-  });
-
-  return {
-    isDemo,
-    selectedMonth: portfolio.selectedMonth,
-    health,
-    partners: partnerSummaries,
-    transactions: sortedTransactions,
-    profitSplit,
-  };
+  const store = await readStore(scopeKey, isDemo);
+  return { isDemo, today: getIndiaTodayISO(), lenders: store.lenders, borrowings: store.borrowings, repayments: store.repayments };
 }
 
-export async function createFundPartner(
-  input: {
-    name: string;
-    phone?: string;
-    role: PartnerRole;
-    returnModel: PartnerReturnModel;
-    ratePercent: string | number;
-    initialCapital?: string;
-    initialMode?: CapitalEntryMode;
-  },
-  actorEmail: string,
-): Promise<{ partner: FundPartnerRecord; openingTransaction: FundCapitalTransaction | null }> {
-  await assertFundPartnersEnabled();
-  const { scopeKey, isDemo } = await getCurrentTenantScope();
-  const store = await readStore(scopeKey, isDemo, { fresh: true });
+function resolveLender(
+  lenders: BorrowingLender[],
+  input: { lenderId?: string; lenderName?: string; phone?: string },
+): { lender: BorrowingLender; lenders: BorrowingLender[] } {
+  const byId = input.lenderId ? lenders.find((lender) => lender.id === input.lenderId) : undefined;
+  if (byId) return { lender: byId, lenders };
 
-  const cleanName = sanitizeText(input.name).slice(0, 80);
-  if (cleanName.length < 2) {
-    throw new FundPartnersServiceError("Partner name must be at least 2 characters.");
-  }
-  const cleanPhone = input.phone ? sanitizeText(input.phone).slice(0, 20) : "";
-
-  const rate = Number(input.ratePercent);
-  if (!Number.isFinite(rate) || rate < 0.1 || rate > 100) {
-    throw new FundPartnersServiceError("Share/rate percentage must be between 0.1% and 100%.");
-  }
-  const normalizedRate = Number(rate.toFixed(2)).toString();
-
-  validateProfitShareCapacity(store.partners, input.returnModel, normalizedRate);
+  const name = sanitizeText(input.lenderName ?? "").trim().slice(0, 120);
+  if (!name) throw new BorrowingsServiceError("Lender name is required.");
+  const normalized = normalizeLenderName(name);
+  const byName = lenders.find((lender) => normalizeLenderName(lender.name) === normalized);
+  if (byName) return { lender: byName, lenders };
 
   const nowIso = new Date().toISOString();
-  const partner: FundPartnerRecord = {
-    id: `ptr_${randomUUID().slice(0, 12)}`,
-    name: cleanName,
-    phone: cleanPhone,
-    role: input.role,
-    returnModel: input.returnModel,
-    ratePercent: normalizedRate,
-    status: "ACTIVE",
+  const lender: BorrowingLender = {
+    id: randomUUID(),
+    name,
+    phone: sanitizeText(input.phone ?? "").trim().slice(0, 20),
     createdAt: nowIso,
     updatedAt: nowIso,
   };
+  return { lender, lenders: [...lenders, lender] };
+}
 
-  let openingTransaction: FundCapitalTransaction | null = null;
-  const initialAmtStr = input.initialCapital?.trim() ?? "";
-  if (initialAmtStr && D(initialAmtStr).gt(0)) {
-    openingTransaction = {
-      id: `ftx_${randomUUID().slice(0, 12)}`,
-      partnerId: partner.id,
-      type: "CAPITAL_IN",
-      amount: money(initialAmtStr),
-      mode: input.initialMode ?? "BANK_TRANSFER",
-      entryDate: getIndiaTodayISO(),
-      note: `Opening capital by ${cleanName}`,
-      createdAt: nowIso,
-      createdBy: sanitizeText(actorEmail).slice(0, 120),
-    };
-  }
+export async function createBorrowing(input: BorrowingInput): Promise<BorrowingRecord> {
+  await assertFundPartnersEnabled();
+  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const store = await readStore(scopeKey, isDemo);
+  const { lender, lenders } = resolveLender(store.lenders, input);
+  const record = buildBorrowingRecord(randomUUID(), input, lender, new Date().toISOString());
+  await saveStore(scopeKey, { ...store, lenders, borrowings: [record, ...store.borrowings] }, store.version ?? 0);
+  return record;
+}
 
+export async function updateBorrowing(id: string, input: BorrowingInput): Promise<BorrowingRecord> {
+  await assertFundPartnersEnabled();
+  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const store = await readStore(scopeKey, isDemo);
+  const existing = store.borrowings.find((borrowing) => borrowing.id === id);
+  if (!existing) throw new BorrowingsServiceError("Borrowing not found.");
+
+  const { lender, lenders } = resolveLender(store.lenders, {
+    lenderId: input.lenderId ?? existing.lenderId,
+    lenderName: input.lenderName ?? existing.lenderName,
+    phone: input.phone ?? existing.phone,
+  });
+  const rebuilt = buildBorrowingRecord(existing.id, input, lender, existing.createdAt);
+  const updated: BorrowingRecord = { ...rebuilt, status: existing.status, updatedAt: new Date().toISOString() };
   await saveStore(
     scopeKey,
     {
       ...store,
-      partners: [partner, ...store.partners],
-      transactions: openingTransaction ? [openingTransaction, ...store.transactions] : store.transactions,
+      lenders,
+      borrowings: store.borrowings.map((borrowing) => (borrowing.id === id ? updated : borrowing)),
     },
     store.version ?? 0,
   );
-
-  return { partner, openingTransaction };
+  return updated;
 }
 
-export async function setFundPartnerStatus(
-  partnerId: string,
-  status: PartnerStatus,
-): Promise<FundPartnerRecord> {
+export async function createBorrowingLender(input: BorrowingLenderInput): Promise<BorrowingLender> {
   await assertFundPartnersEnabled();
   const { scopeKey, isDemo } = await getCurrentTenantScope();
-  const store = await readStore(scopeKey, isDemo, { fresh: true });
+  const store = await readStore(scopeKey, isDemo);
+  const name = sanitizeText(input.name).trim().slice(0, 120);
+  if (!name) throw new BorrowingsServiceError("Lender name is required.");
+  const normalized = normalizeLenderName(name);
+  const existing = store.lenders.find((lender) => normalizeLenderName(lender.name) === normalized);
+  if (existing) return existing;
 
-  const target = store.partners.find((p) => p.id === partnerId);
-  if (!target) {
-    throw new FundPartnersServiceError("Partner not found in this business workspace.");
-  }
+  const nowIso = new Date().toISOString();
+  const lender: BorrowingLender = {
+    id: randomUUID(),
+    name,
+    phone: sanitizeText(input.phone ?? "").trim().slice(0, 20),
+    createdAt: nowIso,
+    updatedAt: nowIso,
+  };
+  // Adopt legacy rows with the same name so their history moves under the profile.
+  const borrowings = store.borrowings.map((borrowing) =>
+    !borrowing.lenderId && normalizeLenderName(borrowing.lenderName) === normalized
+      ? { ...borrowing, lenderId: lender.id, lenderName: lender.name, phone: borrowing.phone || lender.phone }
+      : borrowing,
+  );
+  await saveStore(scopeKey, { ...store, lenders: [...store.lenders, lender], borrowings }, store.version ?? 0);
+  return lender;
+}
 
-  if (status === "ACTIVE" && target.status !== "ACTIVE") {
-    validateProfitShareCapacity(store.partners, target.returnModel, target.ratePercent, target.id);
-  }
+export async function updateBorrowingLender(id: string, input: BorrowingLenderInput): Promise<BorrowingLender> {
+  await assertFundPartnersEnabled();
+  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const store = await readStore(scopeKey, isDemo);
+  const existing = store.lenders.find((lender) => lender.id === id);
+  if (!existing) throw new BorrowingsServiceError("Lender not found.");
+  const name = sanitizeText(input.name).trim().slice(0, 120);
+  if (!name) throw new BorrowingsServiceError("Lender name is required.");
 
-  const updatedPartner: FundPartnerRecord = {
-    ...target,
-    status,
+  const updated: BorrowingLender = {
+    ...existing,
+    name,
+    phone: sanitizeText(input.phone ?? existing.phone).trim().slice(0, 20),
     updatedAt: new Date().toISOString(),
   };
+  const borrowings = store.borrowings.map((borrowing) =>
+    borrowing.lenderId === id
+      ? { ...borrowing, lenderName: updated.name, phone: updated.phone, updatedAt: updated.updatedAt }
+      : borrowing,
+  );
+  await saveStore(
+    scopeKey,
+    { ...store, lenders: store.lenders.map((lender) => (lender.id === id ? updated : lender)), borrowings },
+    store.version ?? 0,
+  );
+  return updated;
+}
 
+export async function deleteBorrowing(
+  id: string,
+  options: { confirmCascade?: boolean } = {},
+): Promise<{ deletedRepayments: number }> {
+  await assertFundPartnersEnabled();
+  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const store = await readStore(scopeKey, isDemo);
+  if (!store.borrowings.some((borrowing) => borrowing.id === id)) {
+    throw new BorrowingsServiceError("Borrowing not found.");
+  }
+  const linked = store.repayments.filter((repayment) => repayment.borrowingId === id);
+  if (linked.length > 0 && !options.confirmCascade) {
+    throw new BorrowingsServiceError(
+      `This borrowing has ${linked.length} repayment(s). Delete them too to remove the borrowing.`,
+    );
+  }
   await saveStore(
     scopeKey,
     {
       ...store,
-      partners: store.partners.map((p) => (p.id === partnerId ? updatedPartner : p)),
+      borrowings: store.borrowings.filter((borrowing) => borrowing.id !== id),
+      repayments: store.repayments.filter((repayment) => repayment.borrowingId !== id),
     },
     store.version ?? 0,
   );
-
-  return updatedPartner;
+  return { deletedRepayments: linked.length };
 }
 
-export async function recordFundCapitalTransaction(
-  input: {
-    partnerId: string;
-    type: CapitalEntryType;
-    amount: string;
-    mode: CapitalEntryMode;
-    entryDate: string;
-    note?: string;
-  },
-  actorEmail: string,
-): Promise<FundCapitalTransaction> {
+export async function setBorrowingStatus(id: string, status: BorrowingStatus): Promise<BorrowingRecord> {
   await assertFundPartnersEnabled();
   const { scopeKey, isDemo } = await getCurrentTenantScope();
-  const store = await readStore(scopeKey, isDemo, { fresh: true });
+  const store = await readStore(scopeKey, isDemo);
+  const existing = store.borrowings.find((borrowing) => borrowing.id === id);
+  if (!existing) throw new BorrowingsServiceError("Borrowing not found.");
+  const updated: BorrowingRecord = { ...existing, status, updatedAt: new Date().toISOString() };
+  await saveStore(
+    scopeKey,
+    {
+      ...store,
+      borrowings: store.borrowings.map((borrowing) => (borrowing.id === id ? updated : borrowing)),
+    },
+    store.version ?? 0,
+  );
+  return updated;
+}
 
-  const partner = store.partners.find((p) => p.id === input.partnerId);
-  if (!partner) {
-    throw new FundPartnersServiceError("Selected partner was not found in this workspace.");
+export async function recordBorrowingRepayment(input: BorrowingRepaymentInput): Promise<BorrowingRepayment> {
+  await assertFundPartnersEnabled();
+  const { scopeKey, isDemo } = await getCurrentTenantScope();
+  const store = await readStore(scopeKey, isDemo);
+  if (!store.borrowings.some((borrowing) => borrowing.id === input.borrowingId)) {
+    throw new BorrowingsServiceError("Borrowing not found.");
   }
-  if (!isValidISODate(input.entryDate)) {
-    throw new FundPartnersServiceError("Enter a valid entry date (YYYY-MM-DD).");
-  }
-
-  const amt = D(input.amount);
-  if (!amt.isFinite() || amt.lte(0)) {
-    throw new FundPartnersServiceError("Amount must be greater than zero.");
-  }
-
-  if (input.type === "CAPITAL_OUT") {
-    const summaries = computePartnerSummaries(store.partners, store.transactions);
-    const partnerSummary = summaries.find((s) => s.partner.id === partner.id);
-    const availableNet = D(partnerSummary?.netInvestedCapital ?? "0.00");
-    if (amt.gt(availableNet)) {
-      throw new FundPartnersServiceError(
-        `Withdrawal of ₹${money(amt)} exceeds ${partner.name}'s net invested capital of ₹${money(availableNet)}.`,
-      );
-    }
-  }
-
-  const tx: FundCapitalTransaction = {
-    id: `ftx_${randomUUID().slice(0, 12)}`,
-    partnerId: partner.id,
+  const repayment: BorrowingRepayment = {
+    id: randomUUID(),
+    borrowingId: input.borrowingId,
+    amount: parsePositiveMoney(input.amount, "repayment amount"),
     type: input.type,
-    amount: money(amt),
     mode: input.mode,
-    entryDate: input.entryDate,
-    note: input.note ? sanitizeText(input.note).slice(0, 300) : "",
+    paidDate: parseDate(input.paidDate, getIndiaTodayISO()),
+    note: sanitizeText(input.note ?? "").trim().slice(0, 300),
     createdAt: new Date().toISOString(),
-    createdBy: sanitizeText(actorEmail).slice(0, 120),
   };
-
-  await saveStore(
-    scopeKey,
-    {
-      ...store,
-      transactions: [tx, ...store.transactions],
-    },
-    store.version ?? 0,
-  );
-
-  return tx;
+  const nextRepayments = [repayment, ...store.repayments];
+  const borrowing = store.borrowings.find((record) => record.id === input.borrowingId)!;
+  const summary = computeBorrowingSummary(borrowing, nextRepayments);
+  // Auto-settle once the principal balance is cleared.
+  const borrowings = D(summary.balanceRemaining).lte(0)
+    ? store.borrowings.map((record) =>
+        record.id === borrowing.id
+          ? { ...record, status: "SETTLED" as const, updatedAt: new Date().toISOString() }
+          : record,
+      )
+    : store.borrowings;
+  await saveStore(scopeKey, { ...store, borrowings, repayments: nextRepayments }, store.version ?? 0);
+  return repayment;
 }
 
-export async function deleteFundCapitalTransaction(transactionId: string): Promise<void> {
+export async function deleteBorrowingRepayment(id: string): Promise<void> {
   await assertFundPartnersEnabled();
   const { scopeKey, isDemo } = await getCurrentTenantScope();
-  const store = await readStore(scopeKey, isDemo, { fresh: true });
-
-  const target = store.transactions.find((t) => t.id === transactionId);
-  if (!target) {
-    throw new FundPartnersServiceError("Ledger entry not found in this workspace.");
+  const store = await readStore(scopeKey, isDemo);
+  if (!store.repayments.some((repayment) => repayment.id === id)) {
+    throw new BorrowingsServiceError("Repayment not found.");
   }
-
-  const remaining = store.transactions.filter((t) => t.id !== transactionId);
-  if (target.type === "CAPITAL_IN") {
-    const afterSummaries = computePartnerSummaries(store.partners, remaining);
-    const afterPartner = afterSummaries.find((s) => s.partner.id === target.partnerId);
-    if (afterPartner && D(afterPartner.netInvestedCapital).lt(0)) {
-      throw new FundPartnersServiceError(
-        "Cannot delete this Capital In entry because subsequent Capital Out withdrawals rely on it.",
-      );
-    }
-  }
-
   await saveStore(
     scopeKey,
-    {
-      ...store,
-      transactions: remaining,
-    },
+    { ...store, repayments: store.repayments.filter((repayment) => repayment.id !== id) },
     store.version ?? 0,
   );
 }

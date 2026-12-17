@@ -460,11 +460,11 @@ export async function writeTenantScopedValueCas<T extends { version?: number }>(
 
   if (expectedVersion === 0) {
     affected = await control.$executeRawUnsafe(
-      `INSERT INTO public."_platform_control_config" ("key", "value_json", "updated_at")
+      `INSERT INTO public."_platform_control_config" AS cfg ("key", "value_json", "updated_at")
        VALUES ($1, $2::jsonb, now())
        ON CONFLICT ("key") DO UPDATE
        SET "value_json" = EXCLUDED."value_json", "updated_at" = now()
-       WHERE COALESCE(("value_json"->>'version')::int, 0) = $3`,
+       WHERE COALESCE((cfg."value_json"->>'version')::int, 0) = $3`,
       key,
       jsonPayload,
       expectedVersion,

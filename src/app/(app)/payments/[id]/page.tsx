@@ -170,7 +170,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
           </Card>
 
           <details open className="card-surface px-4">
-            <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+            <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
               <span>{isVatti ? "Interest Allocation" : "Allocation"}</span>
               <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
             </summary>
@@ -207,7 +207,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
 
           {isVatti && payment.newPrincipal != null ? (
             <details className="card-surface px-4">
-              <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+              <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
                 Balance snapshot
                 <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
               </summary>
@@ -226,7 +226,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
 
           {payment.notes ? (
             <details className="card-surface px-4">
-              <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+              <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
                 Payment notes
                 <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
               </summary>
@@ -287,7 +287,7 @@ export default async function PaymentDetailPage({ params }: { params: Promise<{ 
           </Card>
 
           <details className="card-surface px-4">
-            <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+            <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
               Correction policy
               <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
             </summary>

@@ -1259,7 +1259,7 @@ export function PaymentCorrectDialog({
                   </SelectNative>
                 </FormField>
                 <FormField label="Payment date & time" htmlFor="correct-pay-date" required>
-                  <Input id="correct-pay-date" type="datetime-local" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} required />
+                  <Input id="correct-pay-date" type="datetime-local" className="h-9 max-w-[200px] px-2.5 text-xs" value={paidAt} onChange={(e) => setPaidAt(e.target.value)} required />
                 </FormField>
               </div>
 

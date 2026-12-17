@@ -30,6 +30,23 @@ export const TAMIL_HELPER_LABELS = {
   sendReminder: "நினைவூட்டல் அனுப்பு",
   shareReceipt: "ரசீது அனுப்பு",
   undoPayment: "ரத்து செய்",
+  outsideBorrowings: "வெளிய வாங்கியது",
+  totalBorrowed: "மொத்த வாங்கியது",
+  returned: "திருப்பி கொடுத்தது",
+  balanceToPay: "கொடுக்க வேண்டிய பாக்கி",
+  interestPaid: "கட்டிய வட்டி",
+  handLoan: "கைமாத்து",
+  forInterest: "வட்டிக்கு",
+  forInstallment: "தவணைக்கு",
+  repaymentPrincipal: "அசல்",
+  repaymentInterest: "வட்டி",
+  fullSettlement: "முழு தீர்வு",
+  addBorrowing: "புதிய பதிவு",
+  recordReturn: "திருப்பி கொடு",
+  borrowingActive: "நிலுவை",
+  borrowingSettled: "முடிந்தது",
+  borrowAgain: "மீண்டும் வாங்கு",
+  totalEntries: "மொத்த பதிவுகள்",
 } as const;
 
 export type TamilHelperKey = keyof typeof TAMIL_HELPER_LABELS;

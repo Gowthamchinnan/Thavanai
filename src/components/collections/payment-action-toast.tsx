@@ -121,7 +121,7 @@ function PaymentActionToastBody({
 
       <div className="mt-3 flex flex-wrap items-center gap-2">
         {waUrl ? (
-          <Button asChild size="sm" className="min-h-11 flex-1 bg-[#235347] text-xs font-semibold text-white hover:bg-[#163832]">
+          <Button asChild size="sm" className="min-h-11 flex-1 bg-[#004643] text-xs font-semibold text-[#F0EDE5] hover:bg-[#003634]">
             <a href={waUrl} target="_blank" rel="noopener noreferrer">
               <Share2 className="h-3.5 w-3.5" />
               {payload.tamilHelperLabels ? "WhatsApp ரசீது" : "Share Receipt"}

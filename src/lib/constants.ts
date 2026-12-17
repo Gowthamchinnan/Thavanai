@@ -20,8 +20,8 @@ export const LOAN_CATEGORY_DESCRIPTIONS: Record<string, string> = {
 };
 
 export const LOAN_CATEGORY_TONES: Record<string, string> = {
-  THAVANAI: "bg-[#DAF1DE] text-[#235347] border-[#8EB69B]/60 dark:bg-[#163832] dark:text-[#DAF1DE] dark:border-[#235347]",
-  MONTHLY_VATTI: "bg-[#EEF7F0] text-[#163832] border-[#8EB69B]/55 dark:bg-[#0B2B26] dark:text-[#8EB69B] dark:border-[#235347]",
+  THAVANAI: "bg-[#D6E4E1] text-[#004643] border-[#004643]/40 dark:bg-[#282A2C] dark:text-[#F0EDE5] dark:border-[#F0EDE5]/30",
+  MONTHLY_VATTI: "bg-[#FAF8F4] text-[#004643] border-[#D5CFC2] dark:bg-[#1E1F20] dark:text-[#F0EDE5] dark:border-[#333537]",
   WEEKLY_RUN_VATI: "bg-[#FFFBEB] text-[#B45309] border-[#FDE68A] dark:bg-amber-950/50 dark:text-amber-400 dark:border-amber-800/70",
 };
 
@@ -107,18 +107,18 @@ export const INSTALLMENT_STATUS_LABELS: Record<string, string> = {
 };
 
 export const LOAN_STATUS_TONES: Record<string, string> = {
-  DRAFT: "bg-[#EEF7F0] text-[#4A6B5D] dark:bg-[#163832] dark:text-[#8EB69B]",
-  ACTIVE: "bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#DAF1DE]",
-  COMPLETED: "bg-[#051F20]/10 text-[#051F20] dark:bg-[#235347] dark:text-[#DAF1DE]",
+  DRAFT: "bg-muted text-muted-foreground",
+  ACTIVE: "bg-[#D6E4E1] text-[#004643] dark:bg-[#282A2C] dark:text-[#F0EDE5]",
+  COMPLETED: "bg-muted text-foreground dark:bg-[#282A2C] dark:text-[#F0EDE5]",
   CANCELLED: "bg-zinc-100 text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300",
   WRITTEN_OFF: "bg-[#FFFBEB] text-[#B45309] dark:bg-amber-950/50 dark:text-amber-400",
 };
 
 export const INSTALLMENT_STATUS_TONES: Record<string, string> = {
-  UPCOMING: "bg-[#EEF7F0] text-[#4A6B5D] dark:bg-[#163832] dark:text-[#8EB69B]",
-  DUE_TODAY: "bg-[#051F20]/10 text-[#051F20] dark:bg-[#235347] dark:text-[#DAF1DE]",
+  UPCOMING: "bg-muted text-muted-foreground",
+  DUE_TODAY: "bg-[#D6E4E1] text-[#004643] dark:bg-[#282A2C] dark:text-[#F0EDE5]",
   PARTIALLY_PAID: "bg-[#FFFBEB] text-[#B45309] dark:bg-amber-950/50 dark:text-amber-400",
-  PAID: "bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]",
+  PAID: "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300",
   OVERDUE: "bg-[#FFF1F2] text-[#BE123C] dark:bg-rose-950/50 dark:text-rose-400",
 };
 
@@ -137,7 +137,7 @@ export const NAV_ITEMS = [
   { href: "/dashboard", label: "Dashboard", icon: "LayoutDashboard" },
   { href: "/customers", label: "Customers", icon: "Users" },
   { href: "/loans", label: "Loans", icon: "Wallet" },
-  { href: "/fund-partners", label: "Fund & Partners", icon: "Landmark" },
+  { href: "/fund-partners", label: "Borrowings", icon: "Landmark" },
   { href: "/collections", label: "Collect", icon: "CalendarClock" },
   { href: "/collections/today", label: "Due today", icon: "CalendarClock" },
   { href: "/collections/overdue", label: "Overdue", icon: "TriangleAlert" },

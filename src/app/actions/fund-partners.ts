@@ -2,45 +2,27 @@
 
 import { revalidatePath } from "next/cache";
 import { requireAdmin } from "@/lib/auth-guard";
-import { actionError, fieldErrorsFromZod, type ActionResult } from "@/lib/action-result";
+import { actionError, type ActionResult } from "@/lib/action-result";
 import { getActionIp } from "@/lib/request-ip";
 import { checkWriteRateLimit } from "@/lib/rate-limit";
 import { assertTenantWritable, resolveTenantControlScopeKey } from "@/lib/platform-control";
 import { assertFundPartnersEnabled } from "@/lib/services/feature-guard";
 import {
-  createFundPartnerSchema,
-  recordFundTransactionSchema,
-  toggleFundPartnerStatusSchema,
-  type CreateFundPartnerInput,
-  type RecordFundTransactionInput,
-} from "@/lib/validation";
-import {
-  createFundPartner,
-  deleteFundCapitalTransaction,
-  getFundPartnersDashboardData,
-  recordFundCapitalTransaction,
-  setFundPartnerStatus,
-  type FundPartnersDashboardPayload,
+  createBorrowing,
+  createBorrowingLender,
+  deleteBorrowing,
+  deleteBorrowingRepayment,
+  recordBorrowingRepayment,
+  setBorrowingStatus,
+  updateBorrowing,
+  updateBorrowingLender,
+  type BorrowingInput,
+  type BorrowingLenderInput,
+  type BorrowingRepaymentInput,
 } from "@/lib/services/fund-partners";
-import type { PartnerStatus } from "@/lib/fund-partners-calc";
+import type { BorrowingStatus } from "@/lib/borrowings-calc";
 
-export async function loadFundPartnersMonthAction(
-  month: string,
-  customProfitOverride?: string | null,
-): Promise<(ActionResult & { data?: FundPartnersDashboardPayload })> {
-  try {
-    await requireAdmin();
-    await assertFundPartnersEnabled();
-    const data = await getFundPartnersDashboardData({ month, customProfitOverride });
-    return { ok: true, data };
-  } catch (error) {
-    return actionError("loadFundPartnersMonthAction", error, "Could not load profit split preview.");
-  }
-}
-
-export async function createFundPartnerAction(
-  values: CreateFundPartnerInput,
-): Promise<ActionResult> {
+export async function createBorrowingAction(values: BorrowingInput): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
     await assertFundPartnersEnabled();
@@ -50,31 +32,91 @@ export async function createFundPartnerAction(
     }
     await assertTenantWritable(resolveTenantControlScopeKey(admin));
 
-    const parsed = createFundPartnerSchema.safeParse(values);
-    if (!parsed.success) {
-      return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
-    }
-
-    const { partner, openingTransaction } = await createFundPartner(parsed.data, admin.email);
+    const record = await createBorrowing(values);
     revalidatePath("/fund-partners");
-    revalidatePath("/dashboard");
+    return { ok: true, id: record.id, message: `${record.lenderName} borrowing added.` };
+  } catch (error) {
+    return actionError("createBorrowingAction", error, "Could not add the borrowing.");
+  }
+}
 
+export async function updateBorrowingAction(id: string, values: BorrowingInput): Promise<ActionResult> {
+  try {
+    const admin = await requireAdmin();
+    await assertFundPartnersEnabled();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
+
+    const record = await updateBorrowing(id, values);
+    revalidatePath("/fund-partners");
+    return { ok: true, id: record.id, message: `${record.lenderName} borrowing updated.` };
+  } catch (error) {
+    return actionError("updateBorrowingAction", error, "Could not update the borrowing.");
+  }
+}
+
+export async function createBorrowingLenderAction(values: BorrowingLenderInput): Promise<ActionResult> {
+  try {
+    const admin = await requireAdmin();
+    await assertFundPartnersEnabled();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
+
+    const lender = await createBorrowingLender(values);
+    revalidatePath("/fund-partners");
+    return { ok: true, id: lender.id, message: `${lender.name} saved as a lender.` };
+  } catch (error) {
+    return actionError("createBorrowingLenderAction", error, "Could not add the lender.");
+  }
+}
+
+export async function updateBorrowingLenderAction(id: string, values: BorrowingLenderInput): Promise<ActionResult> {
+  try {
+    const admin = await requireAdmin();
+    await assertFundPartnersEnabled();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
+
+    const lender = await updateBorrowingLender(id, values);
+    revalidatePath("/fund-partners");
+    return { ok: true, id: lender.id, message: `${lender.name} updated.` };
+  } catch (error) {
+    return actionError("updateBorrowingLenderAction", error, "Could not update the lender.");
+  }
+}
+
+export async function deleteBorrowingAction(id: string, confirmCascade = false): Promise<ActionResult> {
+  try {
+    const admin = await requireAdmin();
+    await assertFundPartnersEnabled();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("tenant-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+    await assertTenantWritable(resolveTenantControlScopeKey(admin));
+
+    const { deletedRepayments } = await deleteBorrowing(id, { confirmCascade });
+    revalidatePath("/fund-partners");
     return {
       ok: true,
-      id: partner.id,
-      message: openingTransaction
-        ? `${partner.name} added with ₹${openingTransaction.amount} opening capital.`
-        : `${partner.name} added to Fund & Partners.`,
+      id,
+      message: deletedRepayments > 0 ? `Borrowing and ${deletedRepayments} repayment(s) deleted.` : "Borrowing deleted.",
     };
   } catch (error) {
-    return actionError("createFundPartnerAction", error, "Could not add partner.");
+    return actionError("deleteBorrowingAction", error, "Could not delete the borrowing.");
   }
 }
 
-export async function toggleFundPartnerStatusAction(
-  partnerId: string,
-  status: PartnerStatus,
-): Promise<ActionResult> {
+export async function toggleBorrowingStatusAction(id: string, status: BorrowingStatus): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
     await assertFundPartnersEnabled();
@@ -84,27 +126,19 @@ export async function toggleFundPartnerStatusAction(
     }
     await assertTenantWritable(resolveTenantControlScopeKey(admin));
 
-    const parsed = toggleFundPartnerStatusSchema.safeParse({ partnerId, status });
-    if (!parsed.success) {
-      return { ok: false, message: "Invalid partner status update." };
-    }
-
-    const updated = await setFundPartnerStatus(parsed.data.partnerId, parsed.data.status);
+    const record = await setBorrowingStatus(id, status);
     revalidatePath("/fund-partners");
-
     return {
       ok: true,
-      id: updated.id,
-      message: `${updated.name} marked as ${updated.status === "ACTIVE" ? "Active" : "Settled"}.`,
+      id: record.id,
+      message: `${record.lenderName} marked ${record.status === "ACTIVE" ? "active" : "settled"}.`,
     };
   } catch (error) {
-    return actionError("toggleFundPartnerStatusAction", error, "Could not update partner status.");
+    return actionError("toggleBorrowingStatusAction", error, "Could not update the borrowing status.");
   }
 }
 
-export async function recordFundTransactionAction(
-  values: RecordFundTransactionInput,
-): Promise<ActionResult> {
+export async function recordBorrowingRepaymentAction(values: BorrowingRepaymentInput): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
     await assertFundPartnersEnabled();
@@ -114,28 +148,15 @@ export async function recordFundTransactionAction(
     }
     await assertTenantWritable(resolveTenantControlScopeKey(admin));
 
-    const parsed = recordFundTransactionSchema.safeParse(values);
-    if (!parsed.success) {
-      return { ok: false, message: "Check the highlighted fields.", fieldErrors: fieldErrorsFromZod(parsed.error) };
-    }
-
-    const tx = await recordFundCapitalTransaction(parsed.data, admin.email);
+    const repayment = await recordBorrowingRepayment(values);
     revalidatePath("/fund-partners");
-    revalidatePath("/dashboard");
-
-    const label =
-      tx.type === "CAPITAL_IN"
-        ? "Capital In"
-        : tx.type === "CAPITAL_OUT"
-          ? "Capital Out"
-          : "Profit Payout";
-    return { ok: true, id: tx.id, message: `${label} of ₹${tx.amount} recorded.` };
+    return { ok: true, id: repayment.id, message: "Return recorded." };
   } catch (error) {
-    return actionError("recordFundTransactionAction", error, "Could not record capital transaction.");
+    return actionError("recordBorrowingRepaymentAction", error, "Could not record the return.");
   }
 }
 
-export async function deleteFundTransactionAction(transactionId: string): Promise<ActionResult> {
+export async function deleteBorrowingRepaymentAction(id: string): Promise<ActionResult> {
   try {
     const admin = await requireAdmin();
     await assertFundPartnersEnabled();
@@ -145,16 +166,10 @@ export async function deleteFundTransactionAction(transactionId: string): Promis
     }
     await assertTenantWritable(resolveTenantControlScopeKey(admin));
 
-    const cleanId = transactionId.trim();
-    if (!cleanId || cleanId.length > 80) {
-      return { ok: false, message: "Invalid transaction identifier." };
-    }
-
-    await deleteFundCapitalTransaction(cleanId);
+    await deleteBorrowingRepayment(id);
     revalidatePath("/fund-partners");
-    revalidatePath("/dashboard");
-    return { ok: true, id: cleanId, message: "Ledger entry removed." };
+    return { ok: true, id, message: "Repayment deleted." };
   } catch (error) {
-    return actionError("deleteFundTransactionAction", error, "Could not remove ledger entry.");
+    return actionError("deleteBorrowingRepaymentAction", error, "Could not delete the repayment.");
   }
 }

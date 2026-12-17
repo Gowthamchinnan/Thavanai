@@ -45,23 +45,23 @@ export function DashboardView({
         {/* Today's collection */}
         <Link
           href="/collections/today"
-          className="card-surface group flex flex-col justify-between border-l-[3px] border-l-[#235347] p-4 transition-colors duration-150 hover:border-[#8EB69B] dark:border-l-[#8EB69B] dark:hover:border-[#235347]"
+          className="card-surface group flex flex-col justify-between border-l-[3px] border-l-[#004643] p-4 transition-colors duration-150 hover:border-[#004643] dark:border-l-[#F0EDE5] dark:hover:border-[#F0EDE5]"
         >
           <div className="flex items-start justify-between gap-2">
             <div className="min-w-0">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+              <span className="text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                 Today&apos;s collection
               </span>
               <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.collected} />
             </div>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#8EB69B]">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D6E4E1] text-[#004643] dark:bg-[#282A2C] dark:text-[#C4C7C5]">
               <ReceiptIndianRupee className="h-4 w-4" />
             </span>
           </div>
           <div className="mt-2.5">
             <CurrencyDisplay amount={overall.todayCollection} tone="emerald" size="xl" />
           </div>
-          <p className="mt-2.5 flex flex-wrap items-center gap-x-2 border-t border-[#D3E6D8]/60 pt-2 text-xs text-[#4A6B5D] dark:border-[#163832] dark:text-[#8EB69B]">
+          <p className="mt-2.5 flex flex-wrap items-center gap-x-2 border-t border-[#D3E6D8]/60 pt-2 text-xs text-[#465B58] dark:border-[#333537] dark:text-[#C4C7C5]">
             <span>
               Week <CurrencyDisplay amount={overall.weekCollection} size="xs" showDecimals={false} />
             </span>
@@ -77,11 +77,11 @@ export function DashboardView({
           {/* Total balance to collect */}
           <Link
             href="/loans?status=ACTIVE"
-            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-amber-600 sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:border-[#8EB69B] dark:hover:border-[#235347]"
+            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-amber-600 sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:border-[#D5CFC2] dark:hover:border-[#004643]"
           >
             <div className="flex min-w-0 items-start justify-between gap-2 sm:w-full">
               <div className="min-w-0">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   Total balance to collect
                 </span>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.balance} />
@@ -96,14 +96,14 @@ export function DashboardView({
               tone="gold"
               size="xl"
             />
-            <div className="hidden w-full space-y-1.5 sm:mt-2.5 sm:block sm:border-t sm:border-[#D3E6D8]/60 sm:pt-2 dark:border-[#163832]">
-              <div className="flex items-center justify-between gap-2 text-xs text-[#4A6B5D] dark:text-[#8EB69B]">
+            <div className="hidden w-full space-y-1.5 sm:mt-2.5 sm:block sm:border-t sm:border-[#D3E6D8]/60 sm:pt-2 dark:border-[#333537]">
+              <div className="flex items-center justify-between gap-2 text-xs text-[#465B58] dark:text-[#C4C7C5]">
                 <span>Collected so far</span>
                 <span className="num font-semibold">{collectionProgress}%</span>
               </div>
-              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#DAF1DE] dark:bg-[#163832]">
+              <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#D6E4E1] dark:bg-[#282A2C]">
                 <div
-                  className="h-full rounded-full bg-[#235347] dark:bg-[#8EB69B]"
+                  className="h-full rounded-full bg-[#004643] dark:bg-[#F0EDE5]"
                   style={{ width: `${collectionProgress}%` }}
                 />
               </div>
@@ -113,11 +113,11 @@ export function DashboardView({
           {/* Overdue */}
           <Link
             href="/collections/overdue"
-            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-rose-700 sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:border-[#8EB69B] dark:hover:border-[#235347]"
+            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-rose-700 sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:border-[#D5CFC2] dark:hover:border-[#004643]"
           >
             <div className="flex min-w-0 items-start justify-between gap-2 sm:w-full">
               <div className="min-w-0">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   Overdue
                 </span>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.overdue} />
@@ -132,11 +132,11 @@ export function DashboardView({
               tone={hasOverdue ? "rose" : "default"}
               size="xl"
             />
-            <div className="hidden w-full text-xs sm:mt-2.5 sm:block sm:border-t sm:border-[#D3E6D8]/60 sm:pt-2 dark:border-[#163832]">
+            <div className="hidden w-full text-xs sm:mt-2.5 sm:block sm:border-t sm:border-[#D3E6D8]/60 sm:pt-2 dark:border-[#333537]">
               {hasOverdue ? (
                 <span className="font-semibold text-[#BE123C] dark:text-rose-400">Review overdue →</span>
               ) : (
-                <span className="text-[#4A6B5D] dark:text-[#8EB69B]">None</span>
+                <span className="text-[#465B58] dark:text-[#C4C7C5]">None</span>
               )}
             </div>
           </Link>
@@ -144,22 +144,22 @@ export function DashboardView({
           {/* Given on active loans */}
           <Link
             href="/loans"
-            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-[#051F20] sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:border-[#8EB69B] dark:border-l-[#DAF1DE] dark:hover:border-[#235347]"
+            className="flex min-h-11 items-center justify-between gap-2 py-2.5 transition-colors sm:flex-col sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-[#072422] sm:bg-card sm:p-4 sm:shadow-sm sm:duration-150 sm:hover:border-[#004643] dark:border-l-[#F0EDE5] dark:hover:border-[#F0EDE5]"
           >
             <div className="flex min-w-0 items-start justify-between gap-2 sm:w-full">
               <div className="min-w-0">
-                <span className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">
                   Given on active loans
                 </span>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.netDisbursed} />
               </div>
-              <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE]/70 text-[#051F20] sm:flex dark:bg-[#163832] dark:text-[#DAF1DE]">
+              <span className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D6E4E1]/70 text-[#072422] sm:flex dark:bg-[#282A2C] dark:text-[#F0EDE5]">
                 <Landmark className="h-4 w-4" />
               </span>
             </div>
             <CurrencyDisplay className="shrink-0 sm:mt-2.5" amount={overall.cashDisbursed} size="xl" />
-            <div className="hidden w-full text-xs text-[#4A6B5D] sm:mt-2.5 sm:block sm:border-t sm:border-[#D3E6D8]/60 sm:pt-2 dark:border-[#163832] dark:text-[#8EB69B]">
-              <span className="num font-semibold text-[#051F20] dark:text-[#DAF1DE]">{overall.activeLoans}</span>{" "}
+            <div className="hidden w-full text-xs text-[#465B58] sm:mt-2.5 sm:block sm:border-t sm:border-[#D3E6D8]/60 sm:pt-2 dark:border-[#333537] dark:text-[#C4C7C5]">
+              <span className="num font-semibold text-[#072422] dark:text-[#F0EDE5]">{overall.activeLoans}</span>{" "}
               active loans
             </div>
           </Link>
@@ -170,8 +170,8 @@ export function DashboardView({
       <section className="card-surface min-w-0" aria-label="Due today">
         <div className="flex items-center justify-between gap-2 border-b border-border px-4 py-3">
           <div className="min-w-0">
-            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
-              <CalendarClock className="h-4 w-4 shrink-0 text-[#235347] dark:text-[#8EB69B]" /> Due today
+            <h2 className="flex items-center gap-1.5 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
+              <CalendarClock className="h-4 w-4 shrink-0 text-[#004643] dark:text-[#C4C7C5]" /> Due today
             </h2>
             <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.dueToday} />
           </div>
@@ -207,7 +207,7 @@ export function DashboardView({
                     <CurrencyDisplay amount={item.outstanding} size="sm" tone="indigo" />
                     <Link
                       href={`/loans/${item.loan.id}?pay=1`}
-                      className="text-xs font-semibold text-[#235347] hover:underline dark:text-[#8EB69B]"
+                      className="text-xs font-semibold text-[#004643] hover:underline dark:text-[#C4C7C5]"
                     >
                       Pay →
                     </Link>
@@ -221,7 +221,7 @@ export function DashboardView({
 
       {/* Secondary analytics behind one collapsed group */}
       <details className="card-surface px-4">
-        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">
+        <summary className="flex min-h-11 items-center justify-between gap-2 py-2 text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">
           View details
           <ChevronDown className="details-chevron h-4 w-4 shrink-0 text-muted-foreground transition-transform" />
         </summary>
@@ -229,24 +229,24 @@ export function DashboardView({
         <div className="space-y-5 border-t border-border pb-4 pt-4">
           {/* Loan categories */}
           <section aria-label="Loan categories" className="space-y-1">
-            <h3 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Loan categories</h3>
+            <h3 className="text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">Loan categories</h3>
             {showThavanai ? (
               <Link
                 href="/loans?category=THAVANAI"
                 className="flex items-center justify-between gap-2 rounded-lg px-1 py-2.5 transition-colors hover:bg-muted/50"
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#DAF1DE] text-[#235347] dark:bg-[#163832] dark:text-[#DAF1DE]">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#D6E4E1] text-[#004643] dark:bg-[#282A2C] dark:text-[#F0EDE5]">
                     <ReceiptIndianRupee className="h-4 w-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Thavanai</p>
+                    <p className="truncate text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">Thavanai</p>
                     <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.thavanai} />
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
                   <CurrencyDisplay amount={thavanai.remainingBalance} size="sm" />
-                  <p className="num text-xs text-[#4A6B5D] dark:text-[#8EB69B]">{thavanai.totalLoans} active</p>
+                  <p className="num text-xs text-[#465B58] dark:text-[#C4C7C5]">{thavanai.totalLoans} active</p>
                 </div>
               </Link>
             ) : null}
@@ -257,17 +257,17 @@ export function DashboardView({
                 className="flex items-center justify-between gap-2 rounded-lg px-1 py-2.5 transition-colors hover:bg-muted/50"
               >
                 <div className="flex min-w-0 items-center gap-2">
-                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF7F0] text-[#163832] dark:bg-[#163832] dark:text-[#8EB69B]">
+                  <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#EEF7F0] text-[#003634] dark:bg-[#282A2C] dark:text-[#C4C7C5]">
                     <Percent className="h-4 w-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Vatti</p>
+                    <p className="truncate text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">Vatti</p>
                     <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.monthlyVatti} />
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
                   <CurrencyDisplay amount={monthlyVatti.totalOutstanding} size="sm" />
-                  <p className="num text-xs text-[#4A6B5D] dark:text-[#8EB69B]">{monthlyVatti.activeLoans} active</p>
+                  <p className="num text-xs text-[#465B58] dark:text-[#C4C7C5]">{monthlyVatti.activeLoans} active</p>
                 </div>
               </Link>
             ) : null}
@@ -282,13 +282,13 @@ export function DashboardView({
                     <Coins className="h-4 w-4" />
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Run Vati</p>
+                    <p className="truncate text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">Run Vati</p>
                     <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.runVati} />
                   </div>
                 </div>
                 <div className="shrink-0 text-right">
                   <CurrencyDisplay amount={runVati.totalOutstanding} size="sm" />
-                  <p className="num text-xs text-[#4A6B5D] dark:text-[#8EB69B]">{runVati.activeLoans} active</p>
+                  <p className="num text-xs text-[#465B58] dark:text-[#C4C7C5]">{runVati.activeLoans} active</p>
                 </div>
               </Link>
             ) : null}
@@ -297,7 +297,7 @@ export function DashboardView({
           {/* Recent collections */}
           <section aria-label="Recent collections" className="border-t border-border pt-3">
             <div className="flex items-center justify-between gap-2">
-              <h3 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Recent collections</h3>
+              <h3 className="text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">Recent collections</h3>
               <Button asChild variant="ghost" size="sm" className="shrink-0">
                 <Link href="/payments">
                   All <ArrowRight className="h-3.5 w-3.5" />
@@ -330,7 +330,7 @@ export function DashboardView({
           <section aria-label="Net profit" className="border-t border-border pt-3">
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <h3 className="text-sm font-semibold text-[#051F20] dark:text-[#DAF1DE]">Net profit</h3>
+                <h3 className="text-sm font-semibold text-[#072422] dark:text-[#F0EDE5]">Net profit</h3>
                 <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.netProfit} />
               </div>
               <CurrencyDisplay amount={netProfit.totalProfit} tone="emerald" size="xl" />
@@ -338,21 +338,21 @@ export function DashboardView({
             <div className="mt-2 divide-y divide-border border-t border-border">
               <div className="flex items-center justify-between gap-3 py-2">
                 <div className="min-w-0">
-                  <p className="text-xs text-[#4A6B5D] dark:text-[#8EB69B]">Thavanai</p>
+                  <p className="text-xs text-[#465B58] dark:text-[#C4C7C5]">Thavanai</p>
                   <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.thavanai} />
                 </div>
                 <CurrencyDisplay amount={netProfit.thavanaiProfit} size="sm" />
               </div>
               <div className="flex items-center justify-between gap-3 py-2">
                 <div className="min-w-0">
-                  <p className="text-xs text-[#4A6B5D] dark:text-[#8EB69B]">Monthly Vatti</p>
+                  <p className="text-xs text-[#465B58] dark:text-[#C4C7C5]">Monthly Vatti</p>
                   <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.monthlyVatti} />
                 </div>
                 <CurrencyDisplay amount={netProfit.monthlyVattiProfit} size="sm" />
               </div>
               <div className="flex items-center justify-between gap-3 py-2">
                 <div className="min-w-0">
-                  <p className="text-xs text-[#4A6B5D] dark:text-[#8EB69B]">Run Vati</p>
+                  <p className="text-xs text-[#465B58] dark:text-[#C4C7C5]">Run Vati</p>
                   <TamilSubLabel show={tamilHelperLabels} text={TAMIL_HELPER_LABELS.runVati} />
                 </div>
                 <CurrencyDisplay amount={netProfit.runVatiProfit} size="sm" />

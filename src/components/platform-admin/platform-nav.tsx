@@ -70,8 +70,8 @@ export function PlatformNav({
             className={cn(
               "flex min-h-11 items-center gap-3 rounded-xl px-3.5 py-2.5 text-sm font-medium transition-colors",
               active
-                ? "bg-[#DAF1DE] text-[#051F20] font-semibold shadow-sm"
-                : "text-[#DAF1DE]/85 hover:bg-[#163832] hover:text-white",
+                ? "bg-[#D6E4E1] text-[#072422] font-semibold shadow-sm"
+                : "text-[#F0EDE5]/85 hover:bg-[#003634] hover:text-white",
             )}
           >
             <Icon className="h-4 w-4 shrink-0" />
@@ -85,14 +85,14 @@ export function PlatformNav({
   return (
     <>
       {/* Desktop Sidebar */}
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[#8EB69B]/20 bg-linear-to-b from-[#163832] via-[#0B2B26] to-[#051F20] text-[#DAF1DE] lg:flex">
-        <div className="flex h-16 items-center gap-3 border-b border-[#8EB69B]/15 px-5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F6FBF7] p-1">
+      <aside className="fixed inset-y-0 left-0 z-30 hidden w-64 flex-col border-r border-[#D5CFC2]/20 bg-linear-to-b from-[#1E1F20] via-[#1E1F20] to-[#131314] text-[#F0EDE5] lg:flex">
+        <div className="flex h-16 items-center gap-3 border-b border-[#D5CFC2]/15 px-5">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0EDE5] p-1">
             <BrandLogo size="md" className="h-7 w-7 rounded-lg" />
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-white">{APP_NAME}</p>
-            <p className="flex items-center gap-1 text-[11px] font-medium text-[#8EB69B]">
+            <p className="flex items-center gap-1 text-[11px] font-medium text-[#C7D8D5]">
               <ShieldCheck className="h-3 w-3" /> Super-Control
             </p>
           </div>
@@ -100,17 +100,17 @@ export function PlatformNav({
 
         {navList}
 
-        <div className="border-t border-[#8EB69B]/15 p-4">
-          <div className="mb-3 rounded-xl bg-[#163832]/70 px-3 py-2">
+        <div className="border-t border-[#D5CFC2]/15 p-4">
+          <div className="mb-3 rounded-xl bg-[#003634]/70 px-3 py-2">
             <p className="truncate text-xs font-semibold text-white">{admin.name}</p>
-            <p className="truncate text-[11px] text-[#8EB69B]">{admin.email}</p>
+            <p className="truncate text-[11px] text-[#C7D8D5]">{admin.email}</p>
           </div>
           <form action={logoutAction}>
             <Button
               type="submit"
               variant="outline"
               size="sm"
-              className="min-h-11 w-full justify-start border-[#8EB69B]/30 bg-transparent text-[#DAF1DE] hover:bg-[#163832] hover:text-white"
+              className="min-h-11 w-full justify-start border-[#D5CFC2]/30 bg-transparent text-[#F0EDE5] hover:bg-[#003634] hover:text-white"
             >
               <LogOut className="h-4 w-4" />
               Logout
@@ -120,14 +120,14 @@ export function PlatformNav({
       </aside>
 
       {/* Sticky Mobile Top Bar */}
-      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#8EB69B]/20 bg-[#051F20]/95 px-3 text-white backdrop-blur-md lg:hidden">
+      <header className="sticky top-0 z-30 flex h-14 items-center justify-between border-b border-[#D5CFC2]/20 bg-[#072422]/95 px-3 text-white backdrop-blur-md lg:hidden">
         <div className="flex min-w-0 items-center gap-2.5">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F6FBF7] p-1">
+          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F0EDE5] p-1">
             <BrandLogo size="sm" className="h-7 w-7 rounded-lg" />
           </div>
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold leading-tight text-white">{APP_NAME}</p>
-            <p className="flex items-center gap-1 text-[10px] font-medium text-[#8EB69B]">
+            <p className="flex items-center gap-1 text-[10px] font-medium text-[#C7D8D5]">
               <ShieldCheck className="h-3 w-3 shrink-0" /> Platform Super-Control
             </p>
           </div>
@@ -136,7 +136,7 @@ export function PlatformNav({
           type="button"
           aria-label={mobileOpen ? "Close navigation menu" : "Open navigation menu"}
           onClick={() => setMobileOpen((v) => !v)}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#8EB69B]/25 bg-[#0B2B26] text-[#DAF1DE] active:scale-95"
+          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-[#D5CFC2]/25 bg-[#1E1F20] text-[#F0EDE5] active:scale-95"
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
@@ -144,17 +144,17 @@ export function PlatformNav({
 
       {/* Mobile Drawer */}
       {mobileOpen ? (
-        <div className="fixed inset-x-0 top-14 bottom-0 z-40 flex flex-col bg-[#051F20] text-[#DAF1DE] lg:hidden">
+        <div className="fixed inset-x-0 top-14 bottom-0 z-40 flex flex-col bg-[#072422] text-[#F0EDE5] lg:hidden">
           {navList}
-          <div className="border-t border-[#8EB69B]/15 p-4">
-            <p className="mb-2.5 text-xs text-[#8EB69B]">
+          <div className="border-t border-[#D5CFC2]/15 p-4">
+            <p className="mb-2.5 text-xs text-[#C7D8D5]">
               Signed in as <span className="font-medium text-white">{admin.email}</span>
             </p>
             <form action={logoutAction}>
               <Button
                 type="submit"
                 variant="outline"
-                className="min-h-11 w-full justify-start border-[#8EB69B]/30 bg-[#0B2B26] text-[#DAF1DE] hover:bg-[#163832] hover:text-white"
+                className="min-h-11 w-full justify-start border-[#D5CFC2]/30 bg-[#1E1F20] text-[#F0EDE5] hover:bg-[#282A2C] hover:text-white"
               >
                 <LogOut className="h-4 w-4" />
                 Logout

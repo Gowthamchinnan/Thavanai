@@ -66,23 +66,23 @@ export default async function PaymentsPage({
 
       <section aria-label="Payments summary" className="mb-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="card-surface divide-y divide-border px-4 sm:contents sm:divide-y-0">
-          <div className="flex min-h-11 items-center justify-between gap-2 py-2.5 sm:flex-col sm:items-stretch sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-[#051F20] sm:bg-card sm:p-4 sm:shadow-sm dark:sm:border-l-[#DAF1DE]">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Matching entries</p>
-            <p className="num shrink-0 text-xl font-semibold text-[#051F20] dark:text-[#DAF1DE] sm:mt-1.5">{result.total}</p>
+          <div className="flex min-h-11 items-center justify-between gap-2 py-2.5 sm:flex-col sm:items-stretch sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-[#072422] sm:bg-card sm:p-4 sm:shadow-sm dark:sm:border-l-[#F0EDE5]">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">Matching entries</p>
+            <p className="num shrink-0 text-xl font-semibold text-[#072422] dark:text-[#F0EDE5] sm:mt-1.5">{result.total}</p>
           </div>
-          <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-[#235347] sm:bg-card sm:p-4 sm:shadow-sm dark:sm:border-l-[#8EB69B]">
+          <div className="py-2.5 sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-[#004643] sm:bg-card sm:p-4 sm:shadow-sm dark:sm:border-l-[#F0EDE5]">
             <div className="flex min-h-11 items-center justify-between gap-2 sm:min-h-0 sm:flex-col sm:items-stretch sm:justify-between">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Total Posted</p>
+              <p className="text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">Total Posted</p>
               <div className="shrink-0 sm:mt-1.5">
                 <CurrencyDisplay amount={result.summary.postedAmount} tone="emerald" size="xl" />
               </div>
             </div>
-            <p className="num mt-1 text-xs text-[#4A6B5D] dark:text-[#8EB69B]">
+            <p className="num mt-1 text-xs text-[#465B58] dark:text-[#C4C7C5]">
               Prin: {formatINR(result.summary.principalAmount)} | Int: {formatINR(result.summary.interestAmount)}
             </p>
           </div>
           <div className="flex min-h-11 items-center justify-between gap-2 py-2.5 sm:flex-col sm:items-stretch sm:justify-between sm:rounded-xl sm:border sm:border-border sm:border-l-[3px] sm:border-l-rose-700 sm:bg-card sm:p-4 sm:shadow-sm">
-            <p className="text-xs font-semibold uppercase tracking-wider text-[#4A6B5D] dark:text-[#8EB69B]">Voided entries</p>
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#465B58] dark:text-[#C4C7C5]">Voided entries</p>
             <p className="num shrink-0 text-xl font-semibold text-[#BE123C] dark:text-rose-400 sm:mt-1.5">{result.summary.voidedCount}</p>
           </div>
         </div>

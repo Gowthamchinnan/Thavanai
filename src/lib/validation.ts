@@ -322,6 +322,8 @@ export const paymentInputSchema = z
       (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
       z.enum(["INSTALLMENT", "INTEREST_ONLY", "PRINCIPAL_ONLY", "COMBINED", "FULL_SETTLEMENT"]).optional(),
     ),
+    /** Where the payment was captured from (e.g. "smart_voice"); audit metadata only. */
+    source: z.string().trim().max(40).optional(),
   })
   .superRefine((val, ctx) => {
     const total = toDecimalOrNull(val.amount);

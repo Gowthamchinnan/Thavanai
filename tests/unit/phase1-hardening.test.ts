@@ -17,11 +17,6 @@ import { buildWeeklyInterestSchedule } from "@/lib/run-vati-engine";
 import { buildMonthlyInterestSchedule } from "@/lib/vatti-engine";
 import { computeLoanProfitBreakdown, writtenOffArchiveToProfitInput } from "@/lib/profit";
 import {
-  computeFundHealthMetrics,
-  computePartnerSummaries,
-  computePortfolioFinanceFromRecords,
-} from "@/lib/fund-partners-calc";
-import {
   ConcurrentModificationError,
   readTenantScopedValueFresh,
   resetPlatformControlMemoryStore,
@@ -216,103 +211,6 @@ describe("Phase 1 Hardening — Pure Financial, Horizon, IST & Concurrency", () 
       // 1500 - 8000 = -6500.00
       expect(breakdown.monthlyVattiProfit).toBe("-6500.00");
       expect(breakdown.totalProfit).toBe("-10500.00");
-    });
-
-    it("preserves collected cash and reflects write-off principal loss in availableCashInHand", () => {
-      const partners = [
-        {
-          id: "p1",
-          name: "Owner",
-          phone: "",
-          role: "OWNER" as const,
-          returnModel: "PROFIT_SHARE" as const,
-          ratePercent: "100",
-          status: "ACTIVE" as const,
-          createdAt: "2026-12-01T00:00:00.000Z",
-          updatedAt: "2026-12-01T00:00:00.000Z",
-        },
-      ];
-      const txs = [
-        {
-          id: "tx1",
-          partnerId: "p1",
-          type: "CAPITAL_IN" as const,
-          amount: "100000.00",
-          mode: "CASH" as const,
-          entryDate: "2026-12-01",
-          note: "",
-          createdAt: "2026-12-01T00:00:00.000Z",
-          createdBy: "admin",
-        },
-      ];
-      const summaries = computePartnerSummaries(partners, txs);
-
-      // Before write-off: ₹9,000 disbursed on ₹10,000 Thavanai, ₹4,000 collected -> ₹95,000 cash in hand
-      const before = computePortfolioFinanceFromRecords({
-        loans: [
-          {
-            id: "l1",
-            category: "THAVANAI",
-            status: "ACTIVE",
-            nominalAmount: "10000.00",
-            netDisbursed: "9000.00",
-            deductionAmount: "1000.00",
-            totalRepayment: "10000.00",
-          },
-        ],
-        payments: [
-          {
-            loanId: "l1",
-            amount: "4000.00",
-            principalAmount: "4000.00",
-            interestAmount: "0.00",
-            paidAt: new Date("2026-12-05T10:00:00.000Z"),
-          },
-        ],
-        monthStart: new Date("2026-11-30T18:30:00.000Z"),
-        monthEnd: new Date("2026-12-31T18:30:00.000Z"),
-      });
-      const healthBefore = computeFundHealthMetrics({
-        partnerSummaries: summaries,
-        transactions: txs,
-        deployedInMarket: before.deployedInMarket,
-        totalCollectedInterestProfit: before.totalCollectedInterestProfit,
-      });
-      expect(healthBefore.availableCashInHand).toBe("95000.00");
-
-      // After write-off: operational loan & payment deleted, archive passed in -> cash-in-hand MUST still be ₹95,000.00!
-      const after = computePortfolioFinanceFromRecords({
-        loans: [],
-        payments: [],
-        writtenOffLoans: [
-          {
-            category: "THAVANAI",
-            nominalAmount: "10000.00",
-            netDisbursed: "9000.00",
-            totalCollected: "4000.00",
-            principalPaid: "4000.00",
-            interestPaid: "0.00",
-            remainingAtWriteOff: "6000.00",
-            writtenOffAt: new Date("2026-12-10T10:00:00.000Z"),
-            paymentsArchive: [
-              { status: "POSTED", amount: "4000.00", paidAt: "2026-12-05T10:00:00.000Z" },
-            ],
-          },
-        ],
-        monthStart: new Date("2026-11-30T18:30:00.000Z"),
-        monthEnd: new Date("2026-12-31T18:30:00.000Z"),
-      });
-      expect(after.deployedInMarket).toBe("0.00");
-      expect(after.totalCollectedInterestProfit).toBe("-5000.00");
-      expect(after.monthCollectedInterestProfit).toBe("-5000.00");
-
-      const healthAfter = computeFundHealthMetrics({
-        partnerSummaries: summaries,
-        transactions: txs,
-        deployedInMarket: after.deployedInMarket,
-        totalCollectedInterestProfit: after.totalCollectedInterestProfit,
-      });
-      expect(healthAfter.availableCashInHand).toBe("95000.00");
     });
   });
 
