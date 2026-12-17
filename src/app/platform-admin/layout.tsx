@@ -9,6 +9,7 @@ export const metadata: Metadata = {
     default: `Platform Admin | ${APP_NAME}`,
     template: `%s | ${APP_NAME}`,
   },
+  robots: { index: false, follow: false },
 };
 
 export const dynamic = "force-dynamic";

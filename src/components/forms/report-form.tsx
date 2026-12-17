@@ -46,7 +46,7 @@ export function ReportDownloadForm({
       const blob = await response.blob();
       const disposition = response.headers.get("content-disposition") ?? "";
       const match = /filename="([^"]+)"/.exec(disposition);
-      const filename = match?.[1] ?? `siva-thul-${type}.xlsx`;
+      const filename = match?.[1] ?? `gs-finance-${type}.xlsx`;
 
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");

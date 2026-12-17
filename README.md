@@ -1,4 +1,4 @@
-# Siva Thul Finance
+# GS Finance
 
 A private, mobile-first loan and finance management platform supporting **Three Independent Loan Categories**:
 1. **THAVANAI** (Installment Loan — Daily / Weekly / Monthly fixed installments)

@@ -1,6 +1,6 @@
 export const APP_NAME = "THAINOVA Technologies";
 /** Tenant-facing product name used in browser titles. */
-export const APP_DISPLAY_NAME = "Siva Thul Finance";
+export const APP_DISPLAY_NAME = "GS Finance";
 export const PAGE_SIZE = 20;
 
 export const LOAN_CATEGORIES = ["THAVANAI", "MONTHLY_VATTI", "WEEKLY_RUN_VATI"] as const;

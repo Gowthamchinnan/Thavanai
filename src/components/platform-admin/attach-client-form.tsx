@@ -93,10 +93,10 @@ export function AttachClientForm() {
             </CardHeader>
             <CardContent className="space-y-4">
               <FormField label="Business name" htmlFor="attachBusinessName" error={formState.errors.businessName?.message} required>
-                <Input id="attachBusinessName" placeholder="e.g. Siva Thul Finance" {...register("businessName")} />
+                <Input id="attachBusinessName" placeholder="e.g. GS Finance" {...register("businessName")} />
               </FormField>
               <FormField label="Workspace slug (optional)" htmlFor="attachSlug" error={formState.errors.slug?.message}>
-                <Input id="attachSlug" placeholder="siva-thul-finance" {...register("slug")} />
+                <Input id="attachSlug" placeholder="gs-finance" {...register("slug")} />
               </FormField>
               <div className="grid gap-4 sm:grid-cols-2">
                 <FormField label="Support phone" htmlFor="attachPhone" error={formState.errors.supportPhone?.message}>

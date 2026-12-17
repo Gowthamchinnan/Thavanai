@@ -267,7 +267,7 @@ export function LoginExperience({
             <span className="icon-levitate block">
               <Image
                 src="/icon.png"
-                alt="Thavanai icon"
+                alt="GS Finance icon"
                 width={128}
                 height={128}
                 priority
@@ -407,7 +407,7 @@ export function LoginExperience({
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
               src="/icon.png"
-              alt="Thavanai icon"
+              alt="GS Finance icon"
               width={80}
               height={80}
               className="h-full w-full object-contain drop-shadow-[0_10px_24px_rgba(7,36,34,0.18)] dark:drop-shadow-[0_10px_24px_rgba(0,0,0,0.45)]"

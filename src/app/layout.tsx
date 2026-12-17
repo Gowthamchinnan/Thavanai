@@ -21,15 +21,36 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://financelender.vercel.app"),
   title: {
-    default: APP_DISPLAY_NAME,
-    template: `%s | ${APP_DISPLAY_NAME}`,
+    default: "GS Finance – Lending & Daily Collection App",
+    template: "%s | GS Finance",
   },
-  description: "Private loan and installment collection management for a single lender. Manual cash collections, schedules, statements and reports.",
+  description:
+    "GS Finance is a lending management software, loan tracking app, and microfinance portal for daily collection, weekly finance, and vasool management across Tamil Nadu.",
+  keywords: [
+    "GS Finance",
+    "lending management software",
+    "loan tracking app",
+    "microfinance portal",
+    "finance collection app",
+    "daily collection app",
+    "weekly finance software",
+    "vasool management app",
+    "finance portal Tamil Nadu",
+  ],
+  openGraph: {
+    title: "GS Finance – Lending & Daily Collection App",
+    description:
+      "Lending management software, loan tracking app, and daily/weekly vasool collection portal for Tamil Nadu finance businesses.",
+    url: "https://financelender.vercel.app",
+    siteName: "GS Finance",
+    type: "website",
+  },
   appleWebApp: {
     capable: true,
     statusBarStyle: "default",
-    title: "Siva Thul",
+    title: APP_DISPLAY_NAME,
   },
   icons: {
     icon: [
@@ -44,7 +65,7 @@ export const metadata: Metadata = {
       { url: "/icons/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
     ],
   },
-  robots: { index: false, follow: false },
+  robots: { index: true, follow: true },
 };
 
 export const viewport: Viewport = {

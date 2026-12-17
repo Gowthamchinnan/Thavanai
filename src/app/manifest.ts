@@ -4,7 +4,7 @@ import { APP_DISPLAY_NAME } from "@/lib/constants";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: APP_DISPLAY_NAME,
-    short_name: "Siva Thul",
+    short_name: "GS Finance",
     description: "Lending and collection management app",
     start_url: "/",
     scope: "/",

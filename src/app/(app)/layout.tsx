@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { requireAdmin } from "@/lib/auth-guard";
 import { getSettings } from "@/lib/services/settings";
 import {
@@ -13,6 +14,10 @@ import {
   TenantGlobalBroadcastBanner,
   TenantMaintenanceScreen,
 } from "@/components/layout/tenant-banners";
+
+export const metadata: Metadata = {
+  robots: { index: false, follow: false },
+};
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const admin = await requireAdmin();
