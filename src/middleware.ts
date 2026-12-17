@@ -44,6 +44,7 @@ export function middleware(request: NextRequest) {
     pathname === "/sw.js" ||
     pathname === "/robots.txt" ||
     pathname === "/sitemap.xml" ||
+    pathname === "/googleb869bcf8e8404ea5.html" ||
     pathname.startsWith("/icons/")
   ) {
     return NextResponse.next();
@@ -64,8 +65,8 @@ export const config = {
   matcher: [
     /*
      * App pages + API routes only. Static assets (_next/*, favicon.ico, icon.png,
-     * PWA manifest/sw/icons, SEO robots.txt/sitemap.xml, images) and the public /track link never pay middleware cost.
+     * PWA manifest/sw/icons, SEO robots.txt/sitemap.xml, Google verification HTML, images) and the public /track link never pay middleware cost.
      */
-    "/((?!_next|favicon.ico|icon.png|manifest.webmanifest|sw.js|robots.txt|sitemap.xml|icons/|track/|.*\\.(?:svg|png|jpe?g|webp|gif|avif|ico)$).*)",
+    "/((?!_next|favicon.ico|icon.png|manifest.webmanifest|sw.js|robots.txt|sitemap.xml|googleb869bcf8e8404ea5\\.html|icons/|track/|.*\\.(?:svg|png|jpe?g|webp|gif|avif|ico)$).*)",
   ],
 };
