@@ -7,6 +7,7 @@ import { searchCustomers } from "@/lib/services/customers";
 import {
   getActiveLoanCategoryPermissions,
   isRunVatiFlexibleDaysEnabled,
+  isSmartVoiceEnabled,
   isTamilHelperLabelsEnabled,
 } from "@/lib/services/feature-guard";
 import { getIndiaTodayISO } from "@/lib/dates";
@@ -31,7 +32,7 @@ export default async function LoansPage({
   await requireAdmin();
   const sp = await searchParams;
   const today = getIndiaTodayISO();
-  const [result, customers, permissions, runVatiFlexibleDays, tamilHelperLabels] = await Promise.all([
+  const [result, customers, permissions, runVatiFlexibleDays, tamilHelperLabels, smartVoiceEnabled] = await Promise.all([
     listLoans({
       q: sp.q,
       category: sp.category ?? "ALL",
@@ -43,6 +44,7 @@ export default async function LoansPage({
     getActiveLoanCategoryPermissions(),
     isRunVatiFlexibleDaysEnabled(),
     isTamilHelperLabelsEnabled(),
+    isSmartVoiceEnabled(),
   ]);
 
   const activeLoansCount = result.summary.statusCounts.ACTIVE ?? 0;
@@ -355,7 +357,7 @@ export default async function LoansPage({
           />
         </>
       )}
-      <SmartEntryLauncher />
+      {smartVoiceEnabled ? <SmartEntryLauncher /> : null}
     </div>
   );
 }

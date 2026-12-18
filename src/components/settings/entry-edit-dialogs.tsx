@@ -61,6 +61,7 @@ export const AUDIT_ACTION_LABELS: Record<string, string> = {
   LOAN_UPDATED: "Loan Terms Corrected",
   LOAN_METADATA_UPDATED: "Loan Dates / Notes Updated",
   LOAN_WRITTEN_OFF: "Loan Closed",
+  LOAN_DELETED: "Loan Deleted",
   PAYMENT_RECORDED: "Payment Recorded",
   PAYMENT_VOIDED: "Payment Voided",
   PAYMENT_CORRECTED: "Payment Corrected",

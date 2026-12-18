@@ -741,6 +741,169 @@ export async function writeOffLoan(
   );
 }
 
+export interface DeleteLoanResult {
+  loanId: string;
+  reference: string;
+  customerId: string;
+  statusAtDelete: LoanStatus;
+  deletedPaymentsCount: number;
+  deletedInstallmentsCount: number;
+  deletedInterestPeriodsCount: number;
+  trackingRevoked: boolean;
+}
+
+/**
+ * Permanently deletes a mistaken or duplicate loan (of any status, including WRITTEN_OFF)
+ * and all dependent schedule/payment/reversal rows inside a Serializable transaction.
+ * Records a LOAN_DELETED audit log and revokes customer tracking if no active/completed
+ * loans remain.
+ */
+export async function deleteLoan(
+  id: string,
+  reason: string,
+  adminId: string,
+  ipAddress?: string | null,
+  options?: { confirmReference?: string },
+): Promise<DeleteLoanResult> {
+  const cleanReason = reason.trim();
+
+  return withDbRetry(
+    () =>
+      prisma.$transaction(
+        async (tx) => {
+          const locked = await tx.$queryRaw<{ id: string }[]>`
+            SELECT "id" FROM "Loan" WHERE "id" = ${id} FOR UPDATE
+          `;
+          if (!locked[0]) throw new ServiceError("Loan not found.");
+
+          const loan = await tx.loan.findUnique({
+            where: { id },
+            include: {
+              customer: { select: { id: true, code: true, fullName: true } },
+              installments: { select: { id: true } },
+              interestPeriods: { select: { id: true } },
+              payments: {
+                select: {
+                  id: true,
+                  receiptNumber: true,
+                  status: true,
+                  amount: true,
+                  principalAmount: true,
+                  interestAmount: true,
+                },
+              },
+            },
+          });
+          if (!loan) throw new ServiceError("Loan not found.");
+
+          if (
+            options?.confirmReference !== undefined &&
+            options.confirmReference.trim().toUpperCase() !== loan.reference.toUpperCase()
+          ) {
+            throw new ServiceError(`Confirmation reference does not match "${loan.reference}".`);
+          }
+
+          const deletedAt = new Date();
+          const postedPayments = loan.payments.filter((p) => p.status === "POSTED");
+          const totalCollected = money(sumMoney(postedPayments.map((p) => p.amount)));
+          const principalPaid = money(sumMoney(postedPayments.map((p) => p.principalAmount)));
+          const interestPaid = money(sumMoney(postedPayments.map((p) => p.interestAmount)));
+          const deletedReceipts = loan.payments.map((p) => p.receiptNumber);
+
+          const archiveModel = (
+            tx as unknown as {
+              writtenOffLoanArchive?: {
+                deleteMany?: (args: { where: { originalLoanId: string } }) => Promise<{ count: number }>;
+              };
+            }
+          ).writtenOffLoanArchive;
+
+          // Delete dependent operational records in strict FK-safe order (PaymentReversal -> Payment -> Loan)
+          await Promise.all([
+            tx.paymentReversal.deleteMany({ where: { payment: { loanId: loan.id } } }),
+            tx.paymentAllocation.deleteMany({ where: { payment: { loanId: loan.id } } }),
+            tx.interestAllocation.deleteMany({ where: { payment: { loanId: loan.id } } }),
+          ]);
+          await Promise.all([
+            tx.payment.deleteMany({ where: { loanId: loan.id } }),
+            tx.installment.deleteMany({ where: { loanId: loan.id } }),
+            tx.interestPeriod.deleteMany({ where: { loanId: loan.id } }),
+            typeof archiveModel?.deleteMany === "function"
+              ? archiveModel.deleteMany({ where: { originalLoanId: loan.id } })
+              : Promise.resolve({ count: 0 }),
+          ]);
+          await tx.loan.delete({ where: { id: loan.id } });
+
+          await writeAudit(tx, {
+            actorId: adminId,
+            action: "LOAN_DELETED",
+            entityType: "Loan",
+            entityId: loan.id,
+            summary: `Loan ${loan.reference} (${loan.customer.fullName}, ${loan.status}) permanently deleted: ${cleanReason}`,
+            metadata: {
+              reason: cleanReason,
+              loanId: loan.id,
+              loanReference: loan.reference,
+              customerId: loan.customerId,
+              customerCode: loan.customer.code,
+              customerName: loan.customer.fullName,
+              category: loan.category,
+              statusAtDelete: loan.status,
+              nominalAmount: money(loan.nominalAmount),
+              netDisbursed: money(loan.netDisbursed),
+              totalCollected,
+              principalPaid,
+              interestPaid,
+              deletedPaymentsCount: loan.payments.length,
+              deletedInstallmentsCount: loan.installments.length,
+              deletedInterestPeriodsCount: loan.interestPeriods.length,
+              deletedReceipts,
+              deletedAt: deletedAt.toISOString(),
+            },
+            ipAddress,
+          });
+
+          // Revoke customer tracking link if no operational tracked loans remain
+          const remainingTrackedLoans = await tx.loan.count({
+            where: { customerId: loan.customerId, status: { in: ["ACTIVE", "COMPLETED"] } },
+          });
+          let trackingRevoked = false;
+          if (remainingTrackedLoans === 0) {
+            const revoked = await tx.customerTrackingLink.updateMany({
+              where: { customerId: loan.customerId, status: "ACTIVE" },
+              data: { status: "REVOKED", revokedAt: deletedAt },
+            });
+            if (revoked.count > 0) {
+              trackingRevoked = true;
+              await writeAudit(tx, {
+                actorId: adminId,
+                action: "TRACKING_LINK_REVOKED",
+                entityType: "Customer",
+                entityId: loan.customerId,
+                summary: `Public tracking link automatically revoked after deletion of ${loan.reference} (${loan.customer.code})`,
+                metadata: { loanId: loan.id, loanReference: loan.reference, reason: cleanReason },
+                ipAddress,
+              });
+            }
+          }
+
+          return {
+            loanId: loan.id,
+            reference: loan.reference,
+            customerId: loan.customerId,
+            statusAtDelete: loan.status,
+            deletedPaymentsCount: loan.payments.length,
+            deletedInstallmentsCount: loan.installments.length,
+            deletedInterestPeriodsCount: loan.interestPeriods.length,
+            trackingRevoked,
+          };
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 45_000 },
+      ),
+    { context: "deleteLoan" },
+  );
+}
+
 export async function updateLoan(
   input: LoanUpdateInput,
   adminId: string,

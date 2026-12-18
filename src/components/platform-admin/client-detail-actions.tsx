@@ -240,6 +240,10 @@ export function ClientFeaturesForm({
         <span>Enable Weekly Run Vati</span>
       </label>
       <label className="flex items-center gap-2.5 text-sm">
+        <input type="checkbox" {...register("smartVoiceEnabled")} className="h-4 w-4 rounded border-border" />
+        <span>Enable Smart Voice (Smart Entry)</span>
+      </label>
+      <label className="flex items-center gap-2.5 text-sm">
         <input type="checkbox" {...register("enableCapitalLedger")} className="h-4 w-4 rounded border-border" />
         <span>Enable Fund &amp; Partners</span>
       </label>

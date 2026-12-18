@@ -14,6 +14,7 @@ import { correctPayment, recordPayment, voidPayment } from "@/lib/services/payme
 import { getActionIp } from "@/lib/request-ip";
 import { checkWriteRateLimit } from "@/lib/rate-limit";
 import { assertTenantWritable, resolveTenantControlScopeKey } from "@/lib/platform-control";
+import { assertSmartVoiceEnabled } from "@/lib/services/feature-guard";
 
 export type PaymentActionResult =
   | {
@@ -49,6 +50,9 @@ export async function recordPaymentAction(values: PaymentInput): Promise<Payment
     const parsed = paymentInputSchema.safeParse(values);
     if (!parsed.success) {
       return { ok: false, message: "Check the payment details.", fieldErrors: fieldErrorsFromZod(parsed.error) };
+    }
+    if (parsed.data.source === "smart_voice") {
+      await assertSmartVoiceEnabled();
     }
 
     const result = await recordPayment(parsed.data, admin.id, ip);

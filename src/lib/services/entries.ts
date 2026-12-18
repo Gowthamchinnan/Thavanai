@@ -288,6 +288,7 @@ export async function getEntryManagementData(query: EntryManagementQuery) {
             "LOAN_UPDATED",
             "LOAN_METADATA_UPDATED",
             "LOAN_WRITTEN_OFF",
+            "LOAN_DELETED",
             "PAYMENT_RECORDED",
             "PAYMENT_VOIDED",
             "PAYMENT_CORRECTED",

@@ -118,6 +118,7 @@ export interface ActiveClientContextInfo {
   enableThavanai: boolean;
   enableMonthlyVatti: boolean;
   enableWeeklyRunVati: boolean;
+  smartVoiceEnabled: boolean;
   branding: {
     businessDisplayName: string;
     primaryColor: string;
@@ -154,6 +155,7 @@ export async function getActiveClientMetadata(clientId: string): Promise<ActiveC
       enableThavanai: true,
       enableMonthlyVatti: true,
       enableWeeklyRunVati: true,
+      smartVoiceEnabled: true,
       branding: {
         select: {
           businessDisplayName: true,

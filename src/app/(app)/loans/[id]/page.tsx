@@ -245,7 +245,13 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
               fileName={`${loan.reference}-statement.pdf`}
               label="Share statement"
             />
-            <LoanActionButtons loanId={loan.id} reference={loan.reference} status={loan.status} customerId={customer.id} />
+            <LoanActionButtons
+              loanId={loan.id}
+              reference={loan.reference}
+              status={loan.status}
+              customerId={customer.id}
+              paymentsCount={payments.length}
+            />
             <Button asChild variant="ghost" size="sm">
               <Link href="/loans">
                 <ArrowLeft className="h-4 w-4" /> Back

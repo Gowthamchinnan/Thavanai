@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { Input, SelectNative } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { ClientStatusBadge } from "@/components/platform-admin/client-status-badge";
+import { SmartVoiceSwitch } from "@/components/platform-admin/smart-voice-switch";
 
 export const metadata: Metadata = { title: "Clients" };
 export const dynamic = "force-dynamic";
@@ -101,6 +102,12 @@ export default async function PlatformClientsPage({
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
+              <SmartVoiceSwitch
+                clientId={primaryEnvClient.id}
+                clientName={primaryEnvClient.name}
+                enabled={primaryEnvClient.smartVoiceEnabled}
+                compact
+              />
               <Button asChild size="sm" variant="outline">
                 <Link href="/platform-admin/clients/attach">Attach to Vault</Link>
               </Button>
@@ -183,7 +190,13 @@ export default async function PlatformClientsPage({
                   </div>
                 </div>
 
-                <div className="flex shrink-0 items-center gap-2">
+                <div className="flex shrink-0 flex-wrap items-center gap-2">
+                  <SmartVoiceSwitch
+                    clientId={client.id}
+                    clientName={client.branding?.businessDisplayName || client.legalName}
+                    enabled={client.smartVoiceEnabled}
+                    compact
+                  />
                   <Button asChild size="sm" variant="outline">
                     <Link href={`/platform-admin/clients/${client.id}`}>
                       Client Details <ArrowRight className="h-4 w-4" />

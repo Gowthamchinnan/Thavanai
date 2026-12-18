@@ -424,6 +424,13 @@ export const writeOffSchema = z.object({
   reason: sanitizedRequiredText(5, "Give a clear reason (at least 5 characters)", 500),
 });
 
+export const deleteLoanSchema = z.object({
+  loanId: z.string().trim().min(1, "Loan is required").max(100),
+  confirmReference: z.string().trim().min(1, "Type the loan reference to confirm").max(100),
+  reason: sanitizedRequiredText(5, "Give a clear reason (at least 5 characters)", 500),
+});
+export type DeleteLoanInput = z.infer<typeof deleteLoanSchema>;
+
 export const settingsSchema = z.object({
   businessName: sanitizedRequiredText(2, "Business display name is required", 100),
   receiptHeader: optionalText(500),
@@ -567,6 +574,7 @@ export const updateClientFeaturesSchema = z
     enableThavanai: z.boolean(),
     enableMonthlyVatti: z.boolean(),
     enableWeeklyRunVati: z.boolean(),
+    smartVoiceEnabled: z.boolean().optional(),
     enableCapitalLedger: z.boolean().optional(),
     tamilHelperLabels: z.boolean().optional(),
   })
@@ -574,6 +582,10 @@ export const updateClientFeaturesSchema = z
     (v) => v.enableThavanai || v.enableMonthlyVatti || v.enableWeeklyRunVati,
     { path: ["enableThavanai"], message: "Keep at least one loan category enabled." },
   );
+
+export const updateSmartVoiceSchema = z.object({
+  smartVoiceEnabled: z.boolean(),
+});
 
 export const updateClientBrandingSchema = z.object({
   businessDisplayName: sanitizedRequiredText(2, "Display name is required", 120),

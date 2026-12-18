@@ -67,6 +67,7 @@ export interface FleetClientCardData {
   enableThavanai: boolean;
   enableMonthlyVatti: boolean;
   enableWeeklyRunVati: boolean;
+  smartVoiceEnabled: boolean;
   controls: ClientControlConfig;
   health: ClientHealthSnapshot;
   storage: ReturnType<typeof formatNeonStorageMb>;
@@ -376,6 +377,7 @@ export async function getPlatformSuperControlData(options?: {
         enableThavanai: true,
         enableMonthlyVatti: true,
         enableWeeklyRunVati: true,
+        smartVoiceEnabled: true,
         ownerIndex: { select: { emailNormalized: true, ownerName: true } },
         branding: { select: { businessDisplayName: true } },
         databaseCredential: {
@@ -461,6 +463,7 @@ export async function getPlatformSuperControlData(options?: {
           enableThavanai: c.enableThavanai,
           enableMonthlyVatti: c.enableMonthlyVatti,
           enableWeeklyRunVati: c.enableWeeklyRunVati,
+          smartVoiceEnabled: Boolean(c.smartVoiceEnabled),
           controls,
           health,
           storage: formatNeonStorageMb(health.usedBytes),
@@ -500,6 +503,7 @@ export async function getPlatformSuperControlData(options?: {
       enableThavanai: primaryControls.enableThavanai ?? true,
       enableMonthlyVatti: primaryControls.enableMonthlyVatti ?? true,
       enableWeeklyRunVati: primaryControls.enableWeeklyRunVati ?? true,
+      smartVoiceEnabled: Boolean(primaryControls.smartVoiceEnabled),
       controls: primaryControls,
       health: primaryHealth,
       storage: formatNeonStorageMb(primaryHealth.usedBytes),
@@ -566,6 +570,7 @@ export async function getPlatformSuperControlData(options?: {
       enableThavanai: true,
       enableMonthlyVatti: true,
       enableWeeklyRunVati: true,
+      smartVoiceEnabled: true,
       controls: demoControls,
       health: demoHealth,
       storage: formatNeonStorageMb(demoHealth.usedBytes),
@@ -877,6 +882,7 @@ export async function exportSafeClientSnapshot(clientId: string) {
       enableThavanai: boolean;
       enableMonthlyVatti: boolean;
       enableWeeklyRunVati: boolean;
+      smartVoiceEnabled: boolean;
     };
   };
   let tenantPrisma: typeof productionPrisma;
@@ -897,6 +903,7 @@ export async function exportSafeClientSnapshot(clientId: string) {
         enableThavanai: controls.enableThavanai ?? true,
         enableMonthlyVatti: controls.enableMonthlyVatti ?? true,
         enableWeeklyRunVati: controls.enableWeeklyRunVati ?? true,
+        smartVoiceEnabled: Boolean(controls.smartVoiceEnabled),
       },
     };
     tenantPrisma = productionPrisma;
@@ -912,6 +919,7 @@ export async function exportSafeClientSnapshot(clientId: string) {
         enableThavanai: true,
         enableMonthlyVatti: true,
         enableWeeklyRunVati: true,
+        smartVoiceEnabled: true,
         branding: { select: { businessDisplayName: true } },
       },
     });
@@ -925,6 +933,7 @@ export async function exportSafeClientSnapshot(clientId: string) {
         enableThavanai: clientRow.enableThavanai,
         enableMonthlyVatti: clientRow.enableMonthlyVatti,
         enableWeeklyRunVati: clientRow.enableWeeklyRunVati,
+        smartVoiceEnabled: Boolean(clientRow.smartVoiceEnabled),
       },
     };
     tenantPrisma = await getClientPrisma(clientId);

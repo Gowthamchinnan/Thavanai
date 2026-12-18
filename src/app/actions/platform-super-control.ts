@@ -33,6 +33,7 @@ import {
   rotateClientDatabaseUrl,
   testClientDatabaseConnection,
 } from "@/lib/services/platform-fleet";
+import { setClientSmartVoiceEnabled } from "@/lib/services/platform-clients";
 import type { formatNeonStorageMb } from "@/lib/platform-control";
 
 const broadcastSchema = z.object({
@@ -65,6 +66,7 @@ const modulePresetsSchema = z
     enableThavanai: z.boolean(),
     enableMonthlyVatti: z.boolean(),
     enableWeeklyRunVati: z.boolean(),
+    smartVoiceEnabled: z.boolean().optional(),
     enableCapitalLedger: z.boolean(),
     runVatiFlexibleDays: z.boolean(),
     tamilHelperLabels: z.boolean().optional(),
@@ -424,6 +426,7 @@ export async function updateClientModulePresetsAction(
     enableThavanai: boolean;
     enableMonthlyVatti: boolean;
     enableWeeklyRunVati: boolean;
+    smartVoiceEnabled?: boolean;
     enableCapitalLedger: boolean;
     runVatiFlexibleDays: boolean;
     tamilHelperLabels?: boolean;
@@ -458,6 +461,9 @@ export async function updateClientModulePresetsAction(
             enableThavanai: parsed.data.enableThavanai,
             enableMonthlyVatti: parsed.data.enableMonthlyVatti,
             enableWeeklyRunVati: parsed.data.enableWeeklyRunVati,
+            ...(parsed.data.smartVoiceEnabled !== undefined
+              ? { smartVoiceEnabled: parsed.data.smartVoiceEnabled }
+              : {}),
           },
         }),
         control.platformAuditLog.create({
@@ -480,6 +486,9 @@ export async function updateClientModulePresetsAction(
             enableThavanai: parsed.data.enableThavanai,
             enableMonthlyVatti: parsed.data.enableMonthlyVatti,
             enableWeeklyRunVati: parsed.data.enableWeeklyRunVati,
+            ...(parsed.data.smartVoiceEnabled !== undefined
+              ? { smartVoiceEnabled: parsed.data.smartVoiceEnabled }
+              : {}),
           }
         : {}),
       enableCapitalLedger: parsed.data.enableCapitalLedger,
@@ -515,6 +524,38 @@ export async function updateClientModulePresetsAction(
     return { ok: true, controls, message: "Loan modules & Run Vati presets saved." };
   } catch (error) {
     return actionError("updateClientModulePresetsAction", error, "Could not update loan modules.");
+  }
+}
+
+export async function toggleClientSmartVoiceAction(
+  clientId: string,
+  smartVoiceEnabled: boolean,
+): Promise<ActionResult & { smartVoiceEnabled?: boolean }> {
+  try {
+    const admin = await requirePlatformAdmin();
+    const ip = await getActionIp();
+    if (checkWriteRateLimit("platform-write", admin.id, ip).limited) {
+      return { ok: false, message: "Too many requests. Please wait a moment and try again." };
+    }
+
+    const res = await setClientSmartVoiceEnabled(clientId, Boolean(smartVoiceEnabled), admin, ip);
+    if (!res.ok) {
+      return { ok: false, message: res.message };
+    }
+
+    revalidatePath("/platform-admin");
+    revalidatePath("/platform-admin/clients");
+    revalidatePath(`/platform-admin/clients/${clientId}`);
+    revalidatePath("/dashboard");
+    revalidatePath("/loans");
+
+    return {
+      ok: true,
+      smartVoiceEnabled: res.smartVoiceEnabled,
+      message: `Smart Voice turned ${res.smartVoiceEnabled ? "ON" : "OFF"} for ${res.clientName}.`,
+    };
+  } catch (error) {
+    return actionError("toggleClientSmartVoiceAction", error, "Could not update Smart Voice toggle.");
   }
 }
 

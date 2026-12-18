@@ -2,6 +2,7 @@
 
 import { requireAdmin } from "@/lib/auth-guard";
 import { toSafeErrorMessage } from "@/lib/errors";
+import { assertSmartVoiceEnabled } from "@/lib/services/feature-guard";
 import { getSmartEntryContext, type SmartEntryContext } from "@/lib/services/smart-entry";
 
 export type SmartEntryContextResult =
@@ -12,6 +13,7 @@ export type SmartEntryContextResult =
 export async function getSmartEntryContextAction(): Promise<SmartEntryContextResult> {
   try {
     await requireAdmin();
+    await assertSmartVoiceEnabled();
     return { ok: true, data: await getSmartEntryContext() };
   } catch (error) {
     return { ok: false, message: toSafeErrorMessage(error, "Could not load customers for smart entry.") };

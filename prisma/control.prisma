@@ -108,6 +108,7 @@ model Client {
   enableThavanai             Boolean          @default(true)
   enableMonthlyVatti         Boolean          @default(true)
   enableWeeklyRunVati        Boolean          @default(true)
+  smartVoiceEnabled          Boolean          @default(false)
   isLegacyProduction         Boolean          @default(false)
   createdAt                  DateTime         @default(now())
   updatedAt                  DateTime         @updatedAt

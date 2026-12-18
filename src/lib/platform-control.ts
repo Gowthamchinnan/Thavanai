@@ -26,6 +26,7 @@ export interface ClientControlConfig {
   enableThavanai?: boolean;
   enableMonthlyVatti?: boolean;
   enableWeeklyRunVati?: boolean;
+  smartVoiceEnabled?: boolean;
   enableCapitalLedger: boolean;
   /** Admin gate: expose per-day Run Vati rate + paid/pending day tracking. */
   runVatiFlexibleDays: boolean;
@@ -108,6 +109,7 @@ export const DEFAULT_CLIENT_CONTROL: ClientControlConfig = {
   enableThavanai: true,
   enableMonthlyVatti: true,
   enableWeeklyRunVati: true,
+  smartVoiceEnabled: false,
   enableCapitalLedger: false,
   runVatiFlexibleDays: false,
   tamilHelperLabels: false,

@@ -3,7 +3,11 @@ import Link from "next/link";
 import { UserPlus, Wallet, ReceiptIndianRupee } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { getDashboardData } from "@/lib/services/dashboard";
-import { getActiveLoanCategoryPermissions, isTamilHelperLabelsEnabled } from "@/lib/services/feature-guard";
+import {
+  getActiveLoanCategoryPermissions,
+  isSmartVoiceEnabled,
+  isTamilHelperLabelsEnabled,
+} from "@/lib/services/feature-guard";
 import { PageHeader } from "@/components/shared/page-header";
 import { Button } from "@/components/ui/button";
 import { DashboardView } from "@/components/dashboard/dashboard-view";
@@ -14,10 +18,11 @@ export const dynamic = "force-dynamic";
 
 export default async function DashboardPage() {
   await requireAdmin();
-  const [data, permissions, tamilHelperLabels] = await Promise.all([
+  const [data, permissions, tamilHelperLabels, smartVoiceEnabled] = await Promise.all([
     getDashboardData(),
     getActiveLoanCategoryPermissions(),
     isTamilHelperLabelsEnabled(),
+    isSmartVoiceEnabled(),
   ]);
   const anyLoanModuleEnabled =
     permissions.enableThavanai || permissions.enableMonthlyVatti || permissions.enableWeeklyRunVati;
@@ -51,7 +56,7 @@ export default async function DashboardPage() {
       />
 
       <DashboardView data={data} permissions={permissions} tamilHelperLabels={tamilHelperLabels} />
-      <SmartEntryLauncher />
+      {smartVoiceEnabled ? <SmartEntryLauncher /> : null}
     </div>
   );
 }

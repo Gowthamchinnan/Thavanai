@@ -16,26 +16,14 @@ import { Input, SelectNative, Textarea } from "@/components/ui/input";
 import { getSmartEntryContextAction } from "@/app/actions/smart-entry";
 import { recordPaymentAction } from "@/app/actions/payments";
 import { parseSmartEntry, scoreCustomerMatch, type SmartEntryKind } from "@/lib/smart-entry/parser";
+import {
+  detectSpeechEnvironment,
+  formatSpeechErrorMessage,
+  getSpeechRecognitionCtor,
+  type SpeechRecognitionLike,
+} from "@/lib/smart-entry/speech";
 import { D, formatINR, money } from "@/lib/money";
 import type { SmartEntryContext, SmartEntryCustomerOption } from "@/lib/services/smart-entry";
-
-type SpeechRecognitionEventLike = {
-  resultIndex: number;
-  results: ArrayLike<ArrayLike<{ transcript: string }>>;
-};
-
-type SpeechRecognitionLike = {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  start: () => void;
-  stop: () => void;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: ((event: { error?: string }) => void) | null;
-  onend: (() => void) | null;
-};
-
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
 
 type PaymentModeOption = "CASH" | "UPI" | "BANK_TRANSFER" | "OTHER";
 
@@ -59,34 +47,6 @@ const KIND_LABELS: Record<SmartEntryKind, string> = {
   MISSED: "Not paid / follow up",
   BALANCE_CHECK: "Balance check",
 };
-
-function speechRecognitionCtor(): SpeechRecognitionCtor | null {
-  if (typeof window === "undefined") return null;
-  const w = window as unknown as {
-    SpeechRecognition?: SpeechRecognitionCtor;
-    webkitSpeechRecognition?: SpeechRecognitionCtor;
-  };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
-}
-
-/** Human-readable mic error that keeps the raw SpeechRecognition code for debugging. */
-function micErrorMessage(code: string | undefined): string {
-  const detail = code ? ` (error: ${code})` : "";
-  switch (code) {
-    case "not-allowed":
-      return `Microphone access was denied. Allow microphone permission in your browser and try again${detail}.`;
-    case "service-not-allowed":
-      return `Speech recognition is blocked by browser or system settings. Enable it or type the entry instead${detail}.`;
-    case "audio-capture":
-      return `No microphone was found, or it is busy in another app. Check your device and try again${detail}.`;
-    case "network":
-      return `Speech recognition needs a network connection. Check your connection or type the entry instead${detail}.`;
-    case "no-speech":
-      return `No speech was detected. Try again and speak a bit closer to the microphone${detail}.`;
-    default:
-      return `Voice input failed. You can type the entry instead${detail}.`;
-  }
-}
 
 function rankCustomers(query: string | null, customers: SmartEntryCustomerOption[]) {
   if (!query) return [];
@@ -134,13 +94,59 @@ export function SmartEntryLauncher() {
   const [listening, setListening] = React.useState(false);
   const [micError, setMicError] = React.useState<string | null>(null);
   const [speechSupported, setSpeechSupported] = React.useState(false);
+  const [isSecureOrigin, setIsSecureOrigin] = React.useState(true);
   const [drafts, setDrafts] = React.useState<DraftEntry[]>([]);
   const [saving, setSaving] = React.useState(false);
   const recognitionRef = React.useRef<SpeechRecognitionLike | null>(null);
+  const textareaRef = React.useRef<HTMLTextAreaElement | null>(null);
+  const braveConfirmedRef = React.useRef(false);
+
+  const focusManualInput = React.useCallback(() => {
+    if (typeof window === "undefined") return;
+    window.requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+    });
+  }, []);
+
+  const cleanupRecognition = React.useCallback((abort = true) => {
+    const active = recognitionRef.current;
+    recognitionRef.current = null;
+    if (active) {
+      active.onresult = null;
+      active.onerror = null;
+      active.onend = null;
+      try {
+        if (abort && typeof active.abort === "function") {
+          active.abort();
+        } else {
+          active.stop();
+        }
+      } catch {
+        // Ignore InvalidStateError if recognition already stopped/aborted
+      }
+    }
+    setListening(false);
+  }, []);
 
   React.useEffect(() => {
-    setSpeechSupported(Boolean(speechRecognitionCtor()));
-  }, []);
+    const env = detectSpeechEnvironment(braveConfirmedRef.current);
+    setSpeechSupported(env.hasSpeechRecognition);
+    setIsSecureOrigin(env.isSecureContext);
+
+    const brave = (navigator as Navigator & { brave?: { isBrave?: () => Promise<boolean> } }).brave;
+    if (typeof brave?.isBrave === "function") {
+      brave
+        .isBrave()
+        .then((result) => {
+          braveConfirmedRef.current = Boolean(result);
+        })
+        .catch(() => {});
+    }
+
+    return () => {
+      cleanupRecognition(true);
+    };
+  }, [cleanupRecognition]);
 
   const loadContext = React.useCallback(async () => {
     setLoadingContext(true);
@@ -175,9 +181,24 @@ export function SmartEntryLauncher() {
   }, [transcript, context]);
 
   function startListening() {
-    const Ctor = speechRecognitionCtor();
-    if (!Ctor) return;
+    const env = detectSpeechEnvironment(braveConfirmedRef.current);
+    const Ctor = getSpeechRecognitionCtor();
+    if (!Ctor) {
+      setSpeechSupported(false);
+      setMicError("Voice input isn't supported in this browser. Type the entry below instead.");
+      focusManualInput();
+      return;
+    }
+    if (!env.isSecureContext) {
+      setIsSecureOrigin(false);
+      setMicError(formatSpeechErrorMessage("insecure-context", env));
+      focusManualInput();
+      return;
+    }
+
+    cleanupRecognition(true);
     setMicError(null);
+
     const recognition = new Ctor();
     recognition.lang = language;
     recognition.continuous = false;
@@ -192,18 +213,44 @@ export function SmartEntryLauncher() {
       if (clean) setTranscript((previous) => `${previous} ${clean}`.trim());
     };
     recognition.onerror = (event) => {
-      setListening(false);
-      setMicError(micErrorMessage(event.error));
+      cleanupRecognition(true);
+      const currentEnv = detectSpeechEnvironment(braveConfirmedRef.current);
+      setMicError(formatSpeechErrorMessage(event.error, currentEnv));
+      if (
+        event.error === "service-not-allowed" ||
+        event.error === "not-allowed" ||
+        event.error === "audio-capture"
+      ) {
+        focusManualInput();
+      }
     };
-    recognition.onend = () => setListening(false);
-    recognition.start();
+    recognition.onend = () => {
+      recognition.onresult = null;
+      recognition.onerror = null;
+      recognition.onend = null;
+      if (recognitionRef.current === recognition) {
+        recognitionRef.current = null;
+      }
+      setListening(false);
+    };
+
     recognitionRef.current = recognition;
-    setListening(true);
+    try {
+      // Trigger .start() synchronously inside the click/tap handler to preserve user activation (Safari/iOS).
+      recognition.start();
+      setListening(true);
+    } catch (error) {
+      cleanupRecognition(true);
+      const errName = error instanceof Error ? error.name : "";
+      const code =
+        errName === "NotAllowedError" || errName === "SecurityError" ? "service-not-allowed" : undefined;
+      setMicError(formatSpeechErrorMessage(code, detectSpeechEnvironment(braveConfirmedRef.current)));
+      focusManualInput();
+    }
   }
 
   function stopListening() {
-    recognitionRef.current?.stop();
-    setListening(false);
+    cleanupRecognition(false);
   }
 
   function updateDraft(id: string, patch: Partial<DraftEntry>) {
@@ -273,7 +320,13 @@ export function SmartEntryLauncher() {
         <Mic className="h-4 w-4 text-[#004643] dark:text-[#F0EDE5]" /> Smart Entry
       </button>
 
-      <Dialog open={open} onOpenChange={setOpen}>
+      <Dialog
+        open={open}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen) cleanupRecognition(true);
+          setOpen(nextOpen);
+        }}
+      >
         <DialogContent className="max-h-[90dvh] overflow-y-auto sm:max-w-lg">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
@@ -308,7 +361,7 @@ export function SmartEntryLauncher() {
                 size="sm"
                 variant={listening ? "destructive" : "outline"}
                 onClick={listening ? stopListening : startListening}
-                disabled={!speechSupported}
+                disabled={!speechSupported || !isSecureOrigin}
                 className="min-h-9"
               >
                 {listening ? <MicOff className="h-4 w-4" /> : <Mic className="h-4 w-4" />}
@@ -319,6 +372,10 @@ export function SmartEntryLauncher() {
               <p className="text-xs text-amber-700 dark:text-amber-400">
                 Voice input isn&apos;t supported in this browser. Type the entry below instead.
               </p>
+            ) : !isSecureOrigin ? (
+              <p className="text-xs text-amber-700 dark:text-amber-400">
+                Voice input requires a secure HTTPS connection (or localhost). Type the entry below instead.
+              </p>
             ) : null}
             {micError ? (
               <p role="alert" className="text-xs text-rose-600 dark:text-rose-400">
@@ -327,6 +384,7 @@ export function SmartEntryLauncher() {
             ) : null}
 
             <Textarea
+              ref={textareaRef}
               rows={2}
               value={transcript}
               onChange={(event) => setTranscript(event.target.value)}

@@ -59,6 +59,32 @@ export async function isTamilHelperLabelsEnabled(): Promise<boolean> {
   return Boolean(control.tamilHelperLabels);
 }
 
+/**
+ * Admin-controlled gate for Smart Voice / Smart Entry quick collection launcher & endpoints.
+ * Disabled (`false`) by default; toggled per tenant in /platform-admin.
+ */
+export async function isSmartVoiceEnabled(): Promise<boolean> {
+  const ctx = await resolveEffectiveDbContext();
+  if (ctx?.isDemo) {
+    return true;
+  }
+  if (!ctx?.clientId) {
+    const primary = await getClientControlConfig(PRIMARY_VIRTUAL_CLIENT_ID);
+    return Boolean(primary.smartVoiceEnabled);
+  }
+  const meta = await getActiveClientMetadata(ctx.clientId);
+  return Boolean(meta?.smartVoiceEnabled);
+}
+
+export async function assertSmartVoiceEnabled(): Promise<void> {
+  const enabled = await isSmartVoiceEnabled();
+  if (!enabled) {
+    throw new FeatureDisabledError(
+      "Smart Voice is disabled for this business workspace. Contact your Platform Administrator.",
+    );
+  }
+}
+
 export async function getActiveLoanCategoryPermissions(): Promise<LoanCategoryPermissions> {
   const ctx = await resolveEffectiveDbContext();
   if (ctx?.isDemo) {

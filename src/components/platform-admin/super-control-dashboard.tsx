@@ -32,6 +32,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { ClientUsersResetSection } from "@/components/platform-admin/client-users-reset-section";
+import { SmartVoiceSwitch } from "@/components/platform-admin/smart-voice-switch";
 import { formatDateTimeIndia } from "@/lib/dates";
 import { cn } from "@/lib/utils";
 import type {
@@ -469,6 +470,13 @@ export function SuperControlDashboard({ initialData }: { initialData: PlatformSu
               onRefreshPing={() => handleRefreshPing(client.id)}
               onManageControls={() => setSelectedClientId(client.id)}
               onClearErrors={() => handleClearErrors(client.id)}
+              onSmartVoiceChanged={(next) =>
+                patchClientState(client.id, (prev) => ({
+                  ...prev,
+                  smartVoiceEnabled: next,
+                  controls: { ...prev.controls, smartVoiceEnabled: next },
+                }))
+              }
             />
           ))}
         </div>
@@ -564,6 +572,7 @@ function FleetClientCard({
   onRefreshPing,
   onManageControls,
   onClearErrors,
+  onSmartVoiceChanged,
 }: {
   client: FleetClientCardData;
   isPinging: boolean;
@@ -572,6 +581,7 @@ function FleetClientCard({
   onRefreshPing: () => void;
   onManageControls: () => void;
   onClearErrors: () => void;
+  onSmartVoiceChanged?: (next: boolean) => void;
 }) {
   const hasErrors = client.errorLogs.length > 0;
   return (
@@ -602,7 +612,8 @@ function FleetClientCard({
         client.isPrimaryEnvClient ||
         client.controls.maintenanceMode ||
         client.isDemoSandbox ||
-        client.controls.enableCapitalLedger ? (
+        client.controls.enableCapitalLedger ||
+        client.smartVoiceEnabled ? (
           <div className="flex flex-wrap gap-1.5">
             {client.status !== "ACTIVE" ? (
               <Badge variant="outline" className="border-rose-400/50 text-[10px] text-rose-700 dark:text-rose-300">
@@ -630,6 +641,11 @@ function FleetClientCard({
             {client.controls.enableCapitalLedger ? (
               <Badge variant="secondary" className="text-[10px]">
                 Fund &amp; Partners
+              </Badge>
+            ) : null}
+            {client.smartVoiceEnabled ? (
+              <Badge variant="secondary" className="text-[10px]">
+                Smart Voice ON
               </Badge>
             ) : null}
           </div>
@@ -692,6 +708,16 @@ function FleetClientCard({
             )}
           </div>
         </div>
+
+        {/* Per-tenant Smart Voice quick toggle */}
+        {!client.isDemoSandbox ? (
+          <SmartVoiceSwitch
+            clientId={client.id}
+            clientName={client.name}
+            enabled={Boolean(client.smartVoiceEnabled)}
+            onChanged={onSmartVoiceChanged}
+          />
+        ) : null}
 
         {/* Action Buttons (min 44px tap targets) */}
         <div className="grid grid-cols-2 gap-2">
@@ -794,6 +820,7 @@ function ManageControlsSheet({
   const [enableThavanai, setEnableThavanai] = React.useState(client.enableThavanai);
   const [enableMonthlyVatti, setEnableMonthlyVatti] = React.useState(client.enableMonthlyVatti);
   const [enableWeeklyRunVati, setEnableWeeklyRunVati] = React.useState(client.enableWeeklyRunVati);
+  const [smartVoiceEnabled, setSmartVoiceEnabled] = React.useState(Boolean(client.smartVoiceEnabled));
   const [enableCapitalLedger, setEnableCapitalLedger] = React.useState(client.controls.enableCapitalLedger);
   const [runVatiFlexibleDays, setRunVatiFlexibleDays] = React.useState(client.controls.runVatiFlexibleDays);
   const [tamilHelperLabels, setTamilHelperLabels] = React.useState(Boolean(client.controls.tamilHelperLabels));
@@ -901,6 +928,7 @@ function ManageControlsSheet({
         enableThavanai,
         enableMonthlyVatti,
         enableWeeklyRunVati,
+        smartVoiceEnabled,
         enableCapitalLedger,
         runVatiFlexibleDays,
         tamilHelperLabels,
@@ -917,6 +945,7 @@ function ManageControlsSheet({
         enableThavanai,
         enableMonthlyVatti,
         enableWeeklyRunVati,
+        smartVoiceEnabled,
         controls: res.controls ?? prev.controls,
       }));
       toast.success(res.message ?? "Modules & presets updated.");
@@ -1146,6 +1175,12 @@ function ManageControlsSheet({
                 <ToggleButton checked={enableThavanai} onChange={setEnableThavanai} label="Thavanai Loans" />
                 <ToggleButton checked={enableMonthlyVatti} onChange={setEnableMonthlyVatti} label="Monthly Vatti Loans" />
                 <ToggleButton checked={enableWeeklyRunVati} onChange={setEnableWeeklyRunVati} label="Run Vati Loans" />
+                <ToggleButton
+                  checked={smartVoiceEnabled}
+                  onChange={setSmartVoiceEnabled}
+                  label="Smart Voice (Smart Entry)"
+                  description="Enable the Smart Voice / Smart Entry launcher and endpoints for this workspace."
+                />
                 <ToggleButton
                   checked={enableCapitalLedger}
                   onChange={setEnableCapitalLedger}

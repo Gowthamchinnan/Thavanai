@@ -205,6 +205,7 @@ export default async function PlatformClientDetailPage({
                   enableThavanai: client.enableThavanai,
                   enableMonthlyVatti: client.enableMonthlyVatti,
                   enableWeeklyRunVati: client.enableWeeklyRunVati,
+                  smartVoiceEnabled: client.smartVoiceEnabled,
                   enableCapitalLedger: clientControl.enableCapitalLedger,
                   tamilHelperLabels: clientControl.tamilHelperLabels,
                 }}

@@ -13,6 +13,7 @@ import {
   PRIMARY_VIRTUAL_CLIENT_ID,
   recordPlatformAdminActivity,
   resolvePrimaryDisplayName,
+  updateClientControlConfig,
 } from "@/lib/platform-control";
 import type { ValidatedClientLogo } from "@/lib/branding-logo";
 import type { ClientStatus } from "@prisma/control-client";
@@ -40,6 +41,7 @@ export async function getPlatformDashboardData() {
         enableThavanai: true,
         enableMonthlyVatti: true,
         enableWeeklyRunVati: true,
+        smartVoiceEnabled: true,
         createdAt: true,
         provisionedAt: true,
         ownerIndex: { select: { emailNormalized: true, ownerName: true } },
@@ -125,6 +127,7 @@ export async function listPlatformClients(filters: { q?: string; status?: string
       enableThavanai: true,
       enableMonthlyVatti: true,
       enableWeeklyRunVati: true,
+      smartVoiceEnabled: true,
       createdAt: true,
       provisionedAt: true,
       ownerIndex: { select: { emailNormalized: true, ownerName: true, reservationStatus: true } },
@@ -158,6 +161,7 @@ export async function getPlatformClientDetail(clientId: string) {
         enableThavanai: true,
         enableMonthlyVatti: true,
         enableWeeklyRunVati: true,
+        smartVoiceEnabled: true,
         isLegacyProduction: true,
         createdAt: true,
         updatedAt: true,
@@ -283,7 +287,12 @@ export async function updateClientStatus(
 
 export async function updateClientFeatureFlags(
   clientId: string,
-  flags: { enableThavanai: boolean; enableMonthlyVatti: boolean; enableWeeklyRunVati: boolean },
+  flags: {
+    enableThavanai: boolean;
+    enableMonthlyVatti: boolean;
+    enableWeeklyRunVati: boolean;
+    smartVoiceEnabled?: boolean;
+  },
   platformAdminId: string,
   ipAddress?: string | null,
 ) {
@@ -295,6 +304,7 @@ export async function updateClientFeatureFlags(
         enableThavanai: flags.enableThavanai,
         enableMonthlyVatti: flags.enableMonthlyVatti,
         enableWeeklyRunVati: flags.enableWeeklyRunVati,
+        ...(flags.smartVoiceEnabled !== undefined ? { smartVoiceEnabled: flags.smartVoiceEnabled } : {}),
       },
     }),
     control.platformAuditLog.create({
@@ -309,6 +319,88 @@ export async function updateClientFeatureFlags(
   ]);
   evictClientPrismaPool(clientId);
   invalidateSettingsCache(clientId);
+}
+
+/**
+ * Updates per-tenant Smart Voice access in Control DB (or Primary Virtual Client config)
+ * and records both PlatformAuditLog and Recent Admin Activity entries.
+ */
+export async function setClientSmartVoiceEnabled(
+  clientId: string,
+  smartVoiceEnabled: boolean,
+  actor: { id: string; email: string; name: string },
+  ipAddress?: string | null,
+): Promise<
+  | { ok: true; smartVoiceEnabled: boolean; clientName: string }
+  | { ok: false; status: number; message: string }
+> {
+  if (!clientId.trim()) {
+    return { ok: false, status: 400, message: "Client ID is required." };
+  }
+  if (clientId === "__demo__") {
+    return { ok: false, status: 400, message: "Demo Sandbox does not persist tenant feature toggles." };
+  }
+
+  if (clientId === PRIMARY_VIRTUAL_CLIENT_ID) {
+    const [controls, health] = await Promise.all([
+      updateClientControlConfig(PRIMARY_VIRTUAL_CLIENT_ID, { smartVoiceEnabled }),
+      getClientHealthSnapshot(PRIMARY_VIRTUAL_CLIENT_ID),
+    ]);
+    const clientName = resolvePrimaryDisplayName(controls.displayNameOverride, health.businessName);
+    await recordPlatformAdminActivity({
+      actorEmail: actor.email,
+      actorName: actor.name,
+      targetClientId: null,
+      targetClientName: clientName,
+      action: "CLIENT_SMART_VOICE_UPDATED",
+      summary: `Smart Voice turned ${smartVoiceEnabled ? "ON" : "OFF"}`,
+    });
+    return { ok: true, smartVoiceEnabled, clientName };
+  }
+
+  if (!isControlDbConfigured()) {
+    return { ok: false, status: 503, message: "Platform Control DB is not configured." };
+  }
+
+  const control = getControlPrisma();
+  const existing = await control.client.findUnique({
+    where: { id: clientId },
+    select: { id: true, legalName: true, branding: { select: { businessDisplayName: true } } },
+  });
+  if (!existing) {
+    return { ok: false, status: 404, message: "Client not found." };
+  }
+
+  await control.$transaction([
+    control.client.update({
+      where: { id: clientId },
+      data: { smartVoiceEnabled },
+    }),
+    control.platformAuditLog.create({
+      data: {
+        platformAdminId: actor.id,
+        targetClientId: clientId,
+        action: "CLIENT_FEATURES_UPDATED",
+        metadata: { event: "SMART_VOICE_TOGGLED", smartVoiceEnabled },
+        ipAddress: ipAddress ?? null,
+      },
+    }),
+  ]);
+
+  evictClientPrismaPool(clientId);
+  invalidateSettingsCache(clientId);
+
+  const clientName = existing.branding?.businessDisplayName || existing.legalName;
+  await recordPlatformAdminActivity({
+    actorEmail: actor.email,
+    actorName: actor.name,
+    targetClientId: clientId,
+    targetClientName: clientName,
+    action: "CLIENT_SMART_VOICE_UPDATED",
+    summary: `Smart Voice turned ${smartVoiceEnabled ? "ON" : "OFF"}`,
+  });
+
+  return { ok: true, smartVoiceEnabled, clientName };
 }
 
 export async function updateClientBranding(
