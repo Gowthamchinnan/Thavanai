@@ -458,6 +458,78 @@ input[type="date"]::-webkit-calendar-picker-indicator {
   animation: riseIn 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+/* Login card 3D: flip-in entrance, rim pulse, invalid-credential shake, specular glare */
+@keyframes card3dEnter {
+  from {
+    opacity: 0;
+    transform: rotateX(10deg) translateY(20px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: rotateX(0deg) translateY(0) scale(1);
+  }
+}
+
+@keyframes emeraldRimPulse {
+  0%,
+  100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.85;
+  }
+}
+
+@keyframes loginShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  15% {
+    transform: translateX(-8px);
+  }
+  30% {
+    transform: translateX(8px);
+  }
+  45% {
+    transform: translateX(-5px);
+  }
+  60% {
+    transform: translateX(5px);
+  }
+  75% {
+    transform: translateX(-2px);
+  }
+}
+
+.card3d-enter {
+  animation: card3dEnter 0.55s cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.emerald-rim-glow {
+  animation: emeraldRimPulse 4.2s ease-in-out infinite;
+}
+
+.login-shake {
+  animation: loginShake 0.45s ease-in-out;
+}
+
+.login-card-glare {
+  background: radial-gradient(
+    340px circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgba(255, 255, 255, 0.7),
+    transparent 70%
+  );
+}
+
+.dark .login-card-glare {
+  background: radial-gradient(
+    340px circle at var(--glare-x, 50%) var(--glare-y, 50%),
+    rgba(16, 185, 129, 0.18),
+    transparent 70%
+  );
+}
+
 /* Native expandable sections (<details>/<summary>) for collapsed detail groups */
 summary {
   cursor: pointer;
@@ -497,7 +569,10 @@ details[open] > summary .details-chevron {
   .ambient-breath,
   .mountain-drift,
   .icon-levitate,
-  .rise-in {
+  .rise-in,
+  .card3d-enter,
+  .emerald-rim-glow,
+  .login-shake {
     animation: none !important;
     opacity: 1 !important;
     transform: none !important;

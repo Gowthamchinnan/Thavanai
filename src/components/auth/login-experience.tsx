@@ -24,6 +24,113 @@ function HelpButton({ onClick }: { onClick: () => void }) {
   );
 }
 
+function LoginCard3D({
+  open,
+  onBack,
+  children,
+}: {
+  open: boolean;
+  onBack: () => void;
+  children: React.ReactNode;
+}) {
+  const [canTilt, setCanTilt] = React.useState(false);
+  const [tilt, setTilt] = React.useState({ x: 0, y: 0 });
+  const [glare, setGlare] = React.useState({ x: 50, y: 50, active: false });
+
+  React.useEffect(() => {
+    const mq = window.matchMedia("(hover: hover) and (pointer: fine)");
+    const update = () => setCanTilt(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, []);
+
+  React.useEffect(() => {
+    if (!open) {
+      setTilt({ x: 0, y: 0 });
+      setGlare((prev) => ({ ...prev, active: false }));
+    }
+  }, [open]);
+
+  const handlePointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (!canTilt || event.pointerType !== "mouse") return;
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const rect = event.currentTarget.getBoundingClientRect();
+    if (rect.width === 0 || rect.height === 0) return;
+    const x = (event.clientX - rect.left) / rect.width;
+    const y = (event.clientY - rect.top) / rect.height;
+    setTilt({ x: (0.5 - y) * 10, y: (x - 0.5) * 10 });
+    setGlare({ x: x * 100, y: y * 100, active: true });
+  };
+
+  const resetTilt = () => {
+    setTilt({ x: 0, y: 0 });
+    setGlare((prev) => ({ ...prev, active: false }));
+  };
+
+  return (
+    <div
+      onClick={(event) => event.stopPropagation()}
+      className={`w-full max-w-md transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-4 scale-[0.95] opacity-0"
+        }`}
+    >
+      <div className="perspective-[1200px] [transform-style:preserve-3d]">
+        <div
+          onPointerMove={handlePointerMove}
+          onPointerLeave={resetTilt}
+          className={`relative [transform-style:preserve-3d] transition-transform ease-out will-change-transform motion-reduce:transition-none ${glare.active ? "duration-100" : "duration-500"
+            } ${open ? "card3d-enter" : ""}`}
+          style={{ transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` }}
+        >
+          {/* Glass surface */}
+          <div
+            aria-hidden="true"
+            className="absolute inset-0 rounded-3xl border border-white/60 bg-white/70 shadow-[0_20px_50px_-15px_rgba(15,23,42,0.18),inset_0_1px_0_0_rgba(255,255,255,0.85)] backdrop-blur-2xl dark:border-white/15 dark:bg-[#0B1220]/70 dark:shadow-[0_20px_50px_-15px_rgba(0,0,0,0.65),inset_0_1px_0_0_rgba(255,255,255,0.12)]"
+          />
+          {/* Pulsing rim light */}
+          <div
+            aria-hidden="true"
+            className="emerald-rim-glow pointer-events-none absolute inset-0 rounded-3xl border border-white/50 dark:border-[#10B981]/30"
+          />
+          {/* Top rim highlight */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent dark:via-[#10B981]/70"
+          />
+          {/* Cursor-following specular glare */}
+          <div
+            aria-hidden="true"
+            className="login-card-glare pointer-events-none absolute inset-0 rounded-3xl transition-opacity duration-300"
+            style={
+              {
+                opacity: glare.active ? 1 : 0,
+                "--glare-x": `${glare.x}%`,
+                "--glare-y": `${glare.y}%`,
+              } as React.CSSProperties
+            }
+          />
+          <div className="relative p-8 [transform-style:preserve-3d]">
+            <div className="flex items-start justify-between gap-3 [transform:translateZ(16px)]">
+              <div>
+                <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Welcome Back</h2>
+                <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Sign in to open your ledger.</p>
+              </div>
+              <button
+                type="button"
+                onClick={onBack}
+                className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-medium text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100"
+              >
+                ← Back
+              </button>
+            </div>
+            <div className="mt-4 [transform-style:preserve-3d]">{children}</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function LoginExperience({
   dbUnavailable = false,
   demoUnavailable = false,
@@ -84,7 +191,7 @@ export function LoginExperience({
   const errorBanner = errorMessage ? (
     <div
       role="alert"
-      className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-3.5 py-2.5 text-xs text-amber-800 dark:text-amber-200"
+      className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-300"
     >
       {errorMessage}
     </div>
@@ -93,11 +200,13 @@ export function LoginExperience({
   const credentialsPanel = (
     <>
       {errorBanner}
-      <LoginForm />
+      <div className="[transform:translateZ(16px)]">
+        <LoginForm />
+      </div>
       <div className="my-4 flex items-center gap-3">
-        <span className="h-px flex-1 bg-[#D5CFC2]/60 dark:bg-[#333537]" />
-        <span className="text-xs font-medium text-[#465B58] dark:text-[#C4C7C5]">or</span>
-        <span className="h-px flex-1 bg-[#D5CFC2]/60 dark:bg-[#333537]" />
+        <span className="h-px flex-1 bg-slate-300/70 dark:bg-slate-700/80" />
+        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">or</span>
+        <span className="h-px flex-1 bg-slate-300/70 dark:bg-slate-700/80" />
       </div>
       <TryDemoButton />
     </>
@@ -333,22 +442,26 @@ export function LoginExperience({
           />
           <div
             inert={!sheetOpen}
-            className={`absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-3xl border-t border-[#D5CFC2] bg-[#FAF8F4]/95 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl transition-transform duration-300 ease-out dark:border-[#333537] dark:bg-[#1E1F20]/95 ${sheetOpen ? "translate-y-0" : "translate-y-full"
+            className={`absolute inset-x-0 bottom-0 max-h-[88dvh] overflow-y-auto rounded-t-3xl border-t border-white/60 bg-white/80 pb-[env(safe-area-inset-bottom)] backdrop-blur-2xl transition-transform duration-300 ease-out dark:border-[#10B981]/35 dark:bg-[#0B1220]/90 ${sheetOpen ? "translate-y-0" : "translate-y-full"
               }`}
           >
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent dark:via-[#10B981]/70"
+            />
             <div className="p-5">
-              <div className="mx-auto h-1.5 w-12 rounded-full bg-[#D5CFC2] dark:bg-[#333537]" />
+              <div className="mx-auto h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700" />
               <div className="mt-3 flex items-center justify-between">
                 <button
                   type="button"
                   onClick={() => setStage("welcome")}
-                  className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-medium text-[#465B58] dark:text-[#C4C7C5]"
+                  className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-medium text-slate-600 transition-colors hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-100"
                 >
                   <ChevronLeft className="h-4 w-4" /> Back
                 </button>
               </div>
-              <h2 className="mt-1 text-xl font-bold tracking-tight">Welcome Back</h2>
-              <p className="mt-1 text-xs text-[#465B58] dark:text-[#C4C7C5]">
+              <h2 className="mt-1 text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Welcome Back</h2>
+              <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">
                 Enter your credentials to open your ledger.
               </p>
               <div className="mt-4">{credentialsPanel}</div>
@@ -461,28 +574,9 @@ export function LoginExperience({
           if (sheetOpen) setStage("welcome");
         }}
       >
-        <div
-          onClick={(event) => event.stopPropagation()}
-          className={`z-30 w-full max-w-md rounded-3xl border border-[#D5CFC2] bg-[#FAF8F4]/92 p-8 shadow-2xl backdrop-blur-2xl transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] dark:border-[#333537] dark:bg-[#1E1F20]/90 ${sheetOpen ? "translate-y-0 scale-100 opacity-100" : "translate-y-4 scale-[0.95] opacity-0"
-            }`}
-        >
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="text-2xl font-bold tracking-tight">Welcome Back</h2>
-              <p className="mt-1 text-xs text-[#465B58] dark:text-[#C4C7C5]">
-                Sign in to open your ledger.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setStage("welcome")}
-              className="inline-flex min-h-11 cursor-pointer items-center gap-1 text-sm font-medium text-[#465B58] dark:text-[#C4C7C5]"
-            >
-              ← Back
-            </button>
-          </div>
-          <div className="mt-4">{credentialsPanel}</div>
-        </div>
+        <LoginCard3D open={sheetOpen} onBack={() => setStage("welcome")}>
+          {credentialsPanel}
+        </LoginCard3D>
       </div>
 
       {helpModal}
