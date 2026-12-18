@@ -28,6 +28,16 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Input, Textarea } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -613,6 +623,7 @@ function FleetClientCard({
         client.controls.maintenanceMode ||
         client.isDemoSandbox ||
         client.controls.enableCapitalLedger ||
+        client.controls.enableOfflineMode ||
         client.smartVoiceEnabled ? (
           <div className="flex flex-wrap gap-1.5">
             {client.status !== "ACTIVE" ? (
@@ -641,6 +652,11 @@ function FleetClientCard({
             {client.controls.enableCapitalLedger ? (
               <Badge variant="secondary" className="text-[10px]">
                 Fund &amp; Partners
+              </Badge>
+            ) : null}
+            {client.controls.enableOfflineMode ? (
+              <Badge variant="secondary" className="text-[10px]">
+                Offline Mode ON
               </Badge>
             ) : null}
             {client.smartVoiceEnabled ? (
@@ -824,6 +840,8 @@ function ManageControlsSheet({
   const [enableCapitalLedger, setEnableCapitalLedger] = React.useState(client.controls.enableCapitalLedger);
   const [runVatiFlexibleDays, setRunVatiFlexibleDays] = React.useState(client.controls.runVatiFlexibleDays);
   const [tamilHelperLabels, setTamilHelperLabels] = React.useState(Boolean(client.controls.tamilHelperLabels));
+  const [enableOfflineMode, setEnableOfflineMode] = React.useState(Boolean(client.controls.enableOfflineMode));
+  const [confirmDisableOffline, setConfirmDisableOffline] = React.useState(false);
   const [runVatiFreqs, setRunVatiFreqs] = React.useState<RunVatiFrequency[]>(
     client.controls.allowedRunVatiFrequencies,
   );
@@ -911,17 +929,7 @@ function ManageControlsSheet({
     }
   }
 
-  async function handleSaveModules() {
-    const chips = quickFillText
-      .split(",")
-      .map((s) => Number.parseInt(s.trim(), 10))
-      .filter((n) => Number.isFinite(n) && n > 0);
-
-    if (chips.length === 0) {
-      toast.error("Enter valid positive quick-fill loan amounts (e.g. 10000, 20000, 30000).");
-      return;
-    }
-
+  async function executeSaveModules(chips: number[]) {
     setSavingModules(true);
     try {
       const res = await updateClientModulePresetsAction(client.id, {
@@ -932,6 +940,7 @@ function ManageControlsSheet({
         enableCapitalLedger,
         runVatiFlexibleDays,
         tamilHelperLabels,
+        enableOfflineMode,
         allowedRunVatiFrequencies: runVatiFreqs,
         defaultInterestRate: defaultInterest,
         quickFillAmounts: chips,
@@ -948,12 +957,32 @@ function ManageControlsSheet({
         smartVoiceEnabled,
         controls: res.controls ?? prev.controls,
       }));
+      setConfirmDisableOffline(false);
       toast.success(res.message ?? "Modules & presets updated.");
     } catch {
       toast.error("Could not save modules.");
     } finally {
       setSavingModules(false);
     }
+  }
+
+  async function handleSaveModules() {
+    const chips = quickFillText
+      .split(",")
+      .map((s) => Number.parseInt(s.trim(), 10))
+      .filter((n) => Number.isFinite(n) && n > 0);
+
+    if (chips.length === 0) {
+      toast.error("Enter valid positive quick-fill loan amounts (e.g. 10000, 20000, 30000).");
+      return;
+    }
+
+    if (client.controls.enableOfflineMode && !enableOfflineMode) {
+      setConfirmDisableOffline(true);
+      return;
+    }
+
+    await executeSaveModules(chips);
   }
 
   async function handleTestDb() {
@@ -1199,6 +1228,12 @@ function ManageControlsSheet({
                   label="Spoken Tamil Helper Labels (தமிழ் துணை வார்த்தைகள்)"
                   description="Display everyday spoken Tamil sub-labels beneath key English fields, summaries, and tracking views."
                 />
+                <ToggleButton
+                  checked={enableOfflineMode}
+                  onChange={setEnableOfflineMode}
+                  label="Offline Mode (field collection)"
+                  description="Lets agents queue payments without signal; synced later. Enable only for clients who need it."
+                />
               </div>
 
               <div className="space-y-1.5">
@@ -1340,6 +1375,37 @@ function ManageControlsSheet({
           </div>
         )}
       </DialogContent>
+      <AlertDialog open={confirmDisableOffline} onOpenChange={setConfirmDisableOffline}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Turn off Offline Mode?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Field devices that still have pending offline payments will finish draining and syncing their existing queue, but no new offline entries can be created after saving.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11" disabled={savingModules}>
+              Keep Enabled
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-11"
+              disabled={savingModules}
+              onClick={async (e) => {
+                e.preventDefault();
+                const chips = quickFillText
+                  .split(",")
+                  .map((s) => Number.parseInt(s.trim(), 10))
+                  .filter((n) => Number.isFinite(n) && n > 0);
+                if (chips.length > 0) {
+                  await executeSaveModules(chips);
+                }
+              }}
+            >
+              {savingModules ? "Saving..." : "Turn Off Offline Mode"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </Dialog>
   );
 }

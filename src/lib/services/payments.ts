@@ -30,6 +30,11 @@ import { writeAudit } from "@/lib/audit";
 import type { CorrectPaymentInput, PaymentInput } from "@/lib/validation";
 import { ServiceError } from "@/lib/services/loans";
 import { outstandingFrom } from "@/lib/services/balances";
+import {
+  isOfflineQueueAllowedPaymentType,
+  OFFLINE_PAYMENT_TYPE_NOT_ALLOWED_MESSAGE,
+} from "@/lib/offline/payment-rules";
+import type { PaymentErrorCode } from "@/lib/offline/types";
 
 /**
  * Infers whether a Run Vati loan was built with a per-day rate and how many
@@ -64,12 +69,27 @@ export type RecordPaymentResult =
       paymentId: string;
       receiptNumber: string;
       duplicate: boolean;
+      alreadyProcessed?: boolean;
       completed: boolean;
       outstandingAfter: string;
     }
-  | { ok: false; message: string };
+  | { ok: false; code?: PaymentErrorCode; message: string };
 
 const FUTURE_TOLERANCE_MS = 5 * 60_000;
+
+function resolveIdempotencyKey(input: Pick<PaymentInput, "idempotencyKey" | "clientMutationId">): string {
+  return input.clientMutationId?.trim() || input.idempotencyKey?.trim() || "";
+}
+
+function assertIdempotentPayloadMatch(
+  existing: { loanId: string; amount?: Prisma.Decimal | string | number },
+  input: Pick<PaymentInput, "loanId">,
+  amount: ReturnType<typeof D>,
+): boolean {
+  if (existing.loanId !== input.loanId) return false;
+  if (existing.amount !== undefined && !D(existing.amount).eq(amount)) return false;
+  return true;
+}
 
 export type CorrectPaymentResult =
   | {
@@ -88,7 +108,7 @@ async function postPaymentInTx(
   amount: ReturnType<typeof D>,
   idempotencyKey: string,
   adminId: string,
-  options: { skipAudit?: boolean; ipAddress?: string | null } = {},
+  options: { skipAudit?: boolean; ipAddress?: string | null; validateStartDate?: boolean } = {},
 ) {
   const today = getIndiaTodayISO();
   const receiptYear = Number(getIndiaTodayISO(paidAt).slice(0, 4));
@@ -110,18 +130,25 @@ async function postPaymentInTx(
     if (archived) {
       throw new ServiceError(
         `This loan was written off on ${archived.writtenOffAt.toISOString().slice(0, 10)} and can no longer receive payments.`,
+        "LOAN_WRITTEN_OFF",
       );
     }
-    throw new ServiceError("Loan not found.");
+    throw new ServiceError("Loan not found.", "LOAN_NOT_FOUND");
   }
 
   // Check idempotency inside the locked transaction so retries after serialization
   // conflicts or concurrent duplicate submissions return the committed receipt cleanly.
   const existingInTx = await tx.payment.findUnique({
     where: { idempotencyKey },
-    select: { id: true, receiptNumber: true, loanId: true },
+    select: { id: true, receiptNumber: true, loanId: true, amount: true, status: true },
   });
   if (existingInTx) {
+    if (!assertIdempotentPayloadMatch(existingInTx, input, amount)) {
+      throw new ServiceError(
+        "This submission key was already used for a different loan or payment amount.",
+        "IDEMPOTENCY_KEY_REUSED",
+      );
+    }
     const existingLoan = await tx.loan.findUnique({
       where: { id: existingInTx.loanId },
       include: {
@@ -155,6 +182,7 @@ async function postPaymentInTx(
       paymentId: existingInTx.id,
       receiptNumber: existingInTx.receiptNumber,
       duplicate: true,
+      alreadyProcessed: true,
       completed: (existingLoan?.status ?? locked[0].status) === "COMPLETED",
       outstandingAfter,
       loanReference: existingLoan?.reference ?? "",
@@ -162,7 +190,15 @@ async function postPaymentInTx(
   }
 
   if (locked[0].status !== "ACTIVE") {
-    throw new ServiceError("Payments can only be recorded against an active loan.");
+    throw new ServiceError("Payments can only be recorded against an active loan.", "LOAN_NOT_ACTIVE");
+  }
+
+  if (
+    input.source === "offline_sync" &&
+    (!isOfflineQueueAllowedPaymentType(input.paymentType, input.principalAmount) ||
+      (locked[0].category !== "THAVANAI" && !input.paymentType && safeD(input.principalAmount).gt(0)))
+  ) {
+    throw new ServiceError(OFFLINE_PAYMENT_TYPE_NOT_ALLOWED_MESSAGE, "OFFLINE_PAYMENT_TYPE_NOT_ALLOWED");
   }
 
   const loan = await tx.loan.findUnique({
@@ -173,7 +209,18 @@ async function postPaymentInTx(
       customer: true,
     },
   });
-  if (!loan) throw new ServiceError("Loan not found.");
+  if (!loan) throw new ServiceError("Loan not found.", "LOAN_NOT_FOUND");
+
+  if (options.validateStartDate !== false && loan.startDate) {
+    const paymentDateISO = getIndiaTodayISO(paidAt);
+    const loanStartISO = loan.startDate.toISOString().slice(0, 10);
+    if (paymentDateISO < loanStartISO) {
+      throw new ServiceError(
+        `Payment date (${paymentDateISO}) cannot be before the loan start date (${loanStartISO}).`,
+        "PAYMENT_BEFORE_LOAN_START",
+      );
+    }
+  }
 
   if (loan.category === "THAVANAI") {
     const outstanding = sumMoney(
@@ -182,6 +229,7 @@ async function postPaymentInTx(
     if (amount.gt(outstanding)) {
       throw new ServiceError(
         `Payment of ₹${money(amount)} exceeds the outstanding balance of ₹${money(outstanding)}. Overpayments are not accepted.`,
+        "OVERPAYMENT",
       );
     }
 
@@ -196,7 +244,7 @@ async function postPaymentInTx(
       })),
     );
     if (D(allocation.unallocated).gt(0)) {
-      throw new ServiceError("The payment could not be fully allocated to outstanding installments.");
+      throw new ServiceError("The payment could not be fully allocated to outstanding installments.", "OVERPAYMENT");
     }
 
     const payment = await tx.payment.create({
@@ -448,6 +496,7 @@ async function postPaymentInTx(
   if (principalPortion.gt(currentRemainingPrincipal)) {
     throw new ServiceError(
       `Principal payment of ₹${money(principalPortion)} exceeds remaining principal of ₹${money(currentRemainingPrincipal)}.`,
+      "OVERPAYMENT",
     );
   }
 
@@ -465,6 +514,7 @@ async function postPaymentInTx(
       `Interest payment of ₹${money(interestPortion)} exceeds the total unpaid interest of ₹${money(
         interestPortion.minus(unallocatedInterest),
       )}. Choose Principal Reduction or Full Settlement to repay principal.`,
+      "OVERPAYMENT",
     );
   }
 
@@ -836,37 +886,80 @@ async function voidPaymentInTx(
   return payment;
 }
 
+async function resolveExistingPaymentResult(
+  existing: { id: string; receiptNumber: string; loanId: string; amount?: Prisma.Decimal | string | number },
+  input: Pick<PaymentInput, "loanId">,
+  amount: ReturnType<typeof D>,
+): Promise<RecordPaymentResult> {
+  if (!assertIdempotentPayloadMatch(existing, input, amount)) {
+    return {
+      ok: false,
+      code: "IDEMPOTENCY_KEY_REUSED",
+      message: "This submission key was already used for a different loan or payment amount.",
+    };
+  }
+  const detail = await getPaymentDetail(existing.id);
+  return {
+    ok: true,
+    paymentId: existing.id,
+    receiptNumber: existing.receiptNumber,
+    duplicate: true,
+    alreadyProcessed: true,
+    completed: detail?.loan.status === "COMPLETED",
+    outstandingAfter: detail?.remaining ?? "0.00",
+  };
+}
+
 export async function recordPayment(
   input: PaymentInput,
   adminId: string,
   ipAddress?: string | null,
 ): Promise<RecordPaymentResult> {
-  const idempotencyKey = input.idempotencyKey.trim();
-  const existing = await prisma.payment.findUnique({
-    where: { idempotencyKey },
-    select: { id: true, receiptNumber: true, loanId: true },
-  });
-  if (existing) {
-    const detail = await getPaymentDetail(existing.id);
-    return {
-      ok: true,
-      paymentId: existing.id,
-      receiptNumber: existing.receiptNumber,
-      duplicate: true,
-      completed: detail?.loan.status === "COMPLETED",
-      outstandingAfter: detail?.remaining ?? "0.00",
-    };
+  const idempotencyKey = resolveIdempotencyKey(input);
+  if (!idempotencyKey) {
+    return { ok: false, code: "VALIDATION_ERROR", message: "Missing submission key." };
   }
 
-  const paidAt = indiaLocalInputToDate(input.paidAt);
-  if (!paidAt) return { ok: false, message: "Enter a valid payment date and time." };
+  let paidAt: Date | null = null;
+  if (input.collectedAt) {
+    const parsedIso = new Date(input.collectedAt);
+    paidAt = Number.isNaN(parsedIso.getTime()) ? null : parsedIso;
+  } else {
+    paidAt = indiaLocalInputToDate(input.paidAt);
+  }
+  if (!paidAt) {
+    return { ok: false, code: "VALIDATION_ERROR", message: "Enter a valid payment date and time." };
+  }
   if (paidAt.getTime() > Date.now() + FUTURE_TOLERANCE_MS) {
-    return { ok: false, message: "Payment date cannot be in the future." };
+    return { ok: false, code: "PAYMENT_IN_FUTURE", message: "Payment date cannot be in the future." };
   }
 
   const amount = D(input.amount).toDecimalPlaces(2);
-  if (amount.lte(0)) return { ok: false, message: "Payment amount must be greater than zero." };
-  if (!amount.eq(D(input.amount))) return { ok: false, message: "Payment amount can have at most two decimals." };
+  if (amount.lte(0)) {
+    return { ok: false, code: "VALIDATION_ERROR", message: "Payment amount must be greater than zero." };
+  }
+  if (!amount.eq(D(input.amount))) {
+    return { ok: false, code: "VALIDATION_ERROR", message: "Payment amount can have at most two decimals." };
+  }
+
+  const existing = await prisma.payment.findUnique({
+    where: { idempotencyKey },
+    select: { id: true, receiptNumber: true, loanId: true, amount: true, status: true },
+  });
+  if (existing) {
+    return resolveExistingPaymentResult(existing, input, amount);
+  }
+
+  if (
+    input.source === "offline_sync" &&
+    !isOfflineQueueAllowedPaymentType(input.paymentType, input.principalAmount)
+  ) {
+    return {
+      ok: false,
+      code: "OFFLINE_PAYMENT_TYPE_NOT_ALLOWED",
+      message: OFFLINE_PAYMENT_TYPE_NOT_ALLOWED_MESSAGE,
+    };
+  }
 
   try {
     const result = await withDbRetry(
@@ -883,6 +976,7 @@ export async function recordPayment(
       paymentId: result.paymentId,
       receiptNumber: result.receiptNumber,
       duplicate: result.duplicate,
+      alreadyProcessed: result.duplicate,
       completed: result.completed,
       outstandingAfter: result.outstandingAfter,
     };
@@ -890,21 +984,15 @@ export async function recordPayment(
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
       const duplicate = await prisma.payment.findUnique({
         where: { idempotencyKey },
-        include: { loan: { select: { status: true } } },
+        select: { id: true, receiptNumber: true, loanId: true, amount: true, status: true },
       });
       if (duplicate) {
-        const detail = await getPaymentDetail(duplicate.id);
-        return {
-          ok: true,
-          paymentId: duplicate.id,
-          receiptNumber: duplicate.receiptNumber,
-          duplicate: true,
-          completed: duplicate.loan.status === "COMPLETED",
-          outstandingAfter: detail?.remaining ?? "0.00",
-        };
+        return resolveExistingPaymentResult(duplicate, input, amount);
       }
     }
-    if (error instanceof ServiceError) return { ok: false, message: error.message };
+    if (error instanceof ServiceError) {
+      return { ok: false, code: error.code ?? "VALIDATION_ERROR", message: error.message };
+    }
     throw error;
   }
 }
@@ -980,7 +1068,7 @@ export async function correctPayment(
               amount,
               replacementKey,
               adminId,
-              { skipAudit: true, ipAddress },
+              { skipAudit: true, ipAddress, validateStartDate: false },
             );
 
             await writeAudit(tx, {

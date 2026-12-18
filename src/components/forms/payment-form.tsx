@@ -18,6 +18,8 @@ import { D, formatINR, formatInstallmentPlaceholder, money } from "@/lib/money";
 import { paymentInputSchema, type PaymentInput } from "@/lib/validation";
 import { recordPaymentAction } from "@/app/actions/payments";
 import { showPostPaymentActionToast } from "@/components/collections/payment-action-toast";
+import { useOptionalOfflineSyncContext } from "@/components/offline/offline-provider";
+import { isOfflineQueueAllowedPaymentType, submitPaymentWithOutbox } from "@/lib/offline/submit";
 
 function safeMoney(value: string): Decimal | null {
   if (!/^\d{1,11}(\.\d{1,2})?$/.test(value.trim())) return null;
@@ -105,6 +107,7 @@ export function PaymentForm({
   onSuccess?: () => void;
 }) {
   const router = useRouter();
+  const offline = useOptionalOfflineSyncContext();
   const isVatti = category === "MONTHLY_VATTI" || category === "WEEKLY_RUN_VATI";
   const isRunVati = category === "WEEKLY_RUN_VATI";
   const submittingRef = React.useRef(false);
@@ -226,6 +229,7 @@ export function PaymentForm({
   }, [onePeriodVatti]);
   const active = loanStatus === "ACTIVE";
   const [lastReceipt, setLastReceipt] = React.useState<{
+    provisional?: boolean;
     paymentId: string;
     receiptNumber: string;
     outstandingAfter: string;
@@ -319,7 +323,17 @@ export function PaymentForm({
         return;
       }
 
-      const result = await recordPaymentAction(payload);
+      const result = await submitPaymentWithOutbox({
+        scope: offline?.scope ?? null,
+        isOnline: offline?.isOnline,
+        offlineEnabled: offline?.canEnqueueOffline ?? false,
+        submitOnline: recordPaymentAction,
+        input: {
+          ...payload,
+          clientMutationId: payload.idempotencyKey,
+          collectedAt: new Date().toISOString(),
+        },
+      });
       if (!result.ok) {
         const message = result.message || "Could not record the payment. Please try again.";
         setFormError(message);
@@ -327,6 +341,30 @@ export function PaymentForm({
         if (result.fieldErrors?.amount) setError("amount", { message: result.fieldErrors.amount });
         return;
       }
+
+      if (result.provisional) {
+        void offline?.refreshCounts();
+        toast.success(result.message);
+        setLastReceipt({
+          provisional: true,
+          paymentId: result.clientMutationId,
+          receiptNumber: "Provisional · Pending sync",
+          outstandingAfter: money(D(outstanding).minus(parsed).clamp(0, Infinity)),
+        });
+        reset({
+          loanId,
+          amount: "",
+          interestAmount: "0",
+          principalAmount: "0",
+          paymentType: isVatti ? "INTEREST_ONLY" : "INSTALLMENT",
+          paidAt: values.paidAt,
+          mode: values.mode,
+          notes: "",
+          idempotencyKey: crypto.randomUUID(),
+        });
+        return;
+      }
+
       if (customerMobile) {
         showPostPaymentActionToast({
           paymentId: result.paymentId,
@@ -345,6 +383,7 @@ export function PaymentForm({
         toast.success(result.message);
       }
       setLastReceipt({
+        provisional: false,
         paymentId: result.paymentId,
         receiptNumber: result.receiptNumber,
         outstandingAfter: result.outstandingAfter,
@@ -391,6 +430,8 @@ export function PaymentForm({
     );
   }
 
+  const pendingForLoan = offline?.pendingByLoan.get(loanId);
+
   return (
     <div className="space-y-3.5">
       {/* Compact Customer & Loan Context */}
@@ -404,25 +445,59 @@ export function PaymentForm({
         </div>
       </div>
 
+      {pendingForLoan ? (
+        <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+          Collected offline {formatINR(pendingForLoan.totalAmount)} (pending sync
+          {pendingForLoan.count > 1 ? ` · ${pendingForLoan.count} entries` : ""}) for this loan.
+        </div>
+      ) : null}
+
       {lastReceipt ? (
-        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3.5 dark:border-emerald-900 dark:bg-emerald-950/30">
-          <p className="flex items-center gap-2 text-sm font-semibold text-emerald-800 dark:text-emerald-300">
-            <CheckCircle2 className="h-4 w-4" /> Payment recorded · {lastReceipt.receiptNumber}
+        <div
+          className={`rounded-lg border p-3.5 ${
+            lastReceipt.provisional
+              ? "border-amber-200 bg-amber-50 dark:border-amber-900 dark:bg-amber-950/30"
+              : "border-emerald-200 bg-emerald-50 dark:border-emerald-900 dark:bg-emerald-950/30"
+          }`}
+        >
+          <p
+            className={`flex items-center gap-2 text-sm font-semibold ${
+              lastReceipt.provisional
+                ? "text-amber-900 dark:text-amber-200"
+                : "text-emerald-800 dark:text-emerald-300"
+            }`}
+          >
+            <CheckCircle2 className="h-4 w-4" />
+            {lastReceipt.provisional
+              ? "Saved offline (Provisional) · Pending sync"
+              : `Payment recorded · ${lastReceipt.receiptNumber}`}
           </p>
-          <p className="mt-1 text-xs text-emerald-700 dark:text-emerald-400">
-            Remaining balance is now {formatINR(lastReceipt.outstandingAfter)}.
+          <p
+            className={`mt-1 text-xs ${
+              lastReceipt.provisional
+                ? "text-amber-800 dark:text-amber-300"
+                : "text-emerald-700 dark:text-emerald-400"
+            }`}
+          >
+            {lastReceipt.provisional
+              ? `Will sync automatically when online. Estimated remaining balance: ${formatINR(lastReceipt.outstandingAfter)}.`
+              : `Remaining balance is now ${formatINR(lastReceipt.outstandingAfter)}.`}
           </p>
           <div className="mt-2.5 flex flex-wrap gap-2">
-            <Button asChild size="sm" variant="outline">
-              <Link href={`/payments/${lastReceipt.paymentId}`}>
-                <ReceiptText className="h-3.5 w-3.5" /> View receipt
-              </Link>
-            </Button>
-            <Button asChild size="sm" variant="outline">
-              <a href={`/api/payments/${lastReceipt.paymentId}/receipt`} target="_blank" rel="noreferrer">
-                Download PDF
-              </a>
-            </Button>
+            {!lastReceipt.provisional ? (
+              <>
+                <Button asChild size="sm" variant="outline">
+                  <Link href={`/payments/${lastReceipt.paymentId}`}>
+                    <ReceiptText className="h-3.5 w-3.5" /> View receipt
+                  </Link>
+                </Button>
+                <Button asChild size="sm" variant="outline">
+                  <a href={`/api/payments/${lastReceipt.paymentId}/receipt`} target="_blank" rel="noreferrer">
+                    Download PDF
+                  </a>
+                </Button>
+              </>
+            ) : null}
             <Button type="button" size="sm" variant="ghost" onClick={() => setLastReceipt(null)}>
               Record another
             </Button>
@@ -532,6 +607,17 @@ export function PaymentForm({
                   </button>
                 ))}
               </div>
+              {offline?.canEnqueueOffline &&
+              !offline.isOnline &&
+              !isOfflineQueueAllowedPaymentType(paymentType, money(allocation.principal)) ? (
+                <p
+                  role="status"
+                  className="mt-2 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200"
+                >
+                  Full Settlement, Principal-Only, and Combined payments with a principal portion require an active
+                  connection and cannot be queued offline.
+                </p>
+              ) : null}
             </div>
 
             <FormField

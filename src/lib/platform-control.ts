@@ -32,6 +32,8 @@ export interface ClientControlConfig {
   runVatiFlexibleDays: boolean;
   /** Admin gate: display everyday spoken Tamil sub-labels beneath English UI terms. */
   tamilHelperLabels: boolean;
+  /** Super-admin gate: allow field collection offline outbox queue for this client. */
+  enableOfflineMode: boolean;
   allowedRunVatiFrequencies: RunVatiFrequency[];
   defaultInterestRate: string;
   quickFillAmounts: number[];
@@ -113,6 +115,7 @@ export const DEFAULT_CLIENT_CONTROL: ClientControlConfig = {
   enableCapitalLedger: false,
   runVatiFlexibleDays: false,
   tamilHelperLabels: false,
+  enableOfflineMode: false,
   allowedRunVatiFrequencies: ["DAILY", "WEEKLY", "MONTHLY"],
   defaultInterestRate: "2.00",
   quickFillAmounts: [10000, 20000, 30000],
@@ -534,6 +537,7 @@ export async function getClientControlConfig(clientId?: string | null): Promise<
   return {
     ...DEFAULT_CLIENT_CONTROL,
     ...raw,
+    enableOfflineMode: Boolean(raw.enableOfflineMode),
     allowedRunVatiFrequencies:
       Array.isArray(raw.allowedRunVatiFrequencies) && raw.allowedRunVatiFrequencies.length > 0
         ? raw.allowedRunVatiFrequencies
@@ -677,4 +681,68 @@ export async function isClientInMaintenanceMode(clientId?: string | null): Promi
     maintenanceMode: control.maintenanceMode,
     maintenanceNotice: control.maintenanceNotice,
   };
+}
+
+/**
+ * Records audit logs when Platform Admin toggles Offline Mode (enableOfflineMode) for a client.
+ * Never swallows unexpected errors on non-virtual control DB audit logs when control DB is configured.
+ */
+export async function recordOfflineModeAudit(params: {
+  clientId: string;
+  actorId: string;
+  actorEmail: string;
+  actorName: string;
+  previousValue: boolean;
+  nextValue: boolean;
+  ipAddress: string | null;
+}): Promise<void> {
+  if (params.previousValue === params.nextValue) return;
+  const isVirtualPrimary = params.clientId === PRIMARY_VIRTUAL_CLIENT_ID;
+  let targetClientName = params.clientId;
+  if (isVirtualPrimary) {
+    const primaryControl = await getClientControlConfig(PRIMARY_VIRTUAL_CLIENT_ID).catch(() => null);
+    targetClientName = resolvePrimaryDisplayName(primaryControl?.displayNameOverride, null);
+  } else if (isControlDbConfigured()) {
+    const control = getControlPrisma();
+    const client = await control.client
+      .findUnique({
+        where: { id: params.clientId },
+        select: { legalName: true, branding: true },
+      })
+      .catch(() => null);
+    const brandingName =
+      client?.branding && typeof client.branding === "object" && !Array.isArray(client.branding)
+        ? (client.branding as { businessDisplayName?: unknown }).businessDisplayName
+        : null;
+    if (typeof brandingName === "string" && brandingName.trim()) {
+      targetClientName = brandingName.trim();
+    } else if (client?.legalName) {
+      targetClientName = client.legalName;
+    }
+    await control.platformAuditLog.create({
+      data: {
+        platformAdminId: params.actorId,
+        targetClientId: params.clientId,
+        action: "CLIENT_FEATURES_UPDATED",
+        metadata: {
+          event: "OFFLINE_MODE_UPDATED",
+          clientId: params.clientId,
+          actorId: params.actorId,
+          actorEmail: params.actorEmail,
+          previousValue: params.previousValue,
+          nextValue: params.nextValue,
+        },
+        ipAddress: params.ipAddress,
+      },
+    });
+  }
+
+  await recordPlatformAdminActivity({
+    actorEmail: params.actorEmail,
+    actorName: params.actorName,
+    targetClientId: isVirtualPrimary ? null : params.clientId,
+    targetClientName,
+    action: "CLIENT_OFFLINE_MODE_UPDATED",
+    summary: `Offline Mode toggled ${params.previousValue ? "ON" : "OFF"} -> ${params.nextValue ? "ON" : "OFF"}`,
+  });
 }

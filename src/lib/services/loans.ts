@@ -20,11 +20,14 @@ import { syncInstallmentStatuses } from "@/lib/services/status-sync";
 import { assertLoanCategoryEnabled, isRunVatiFlexibleDaysEnabled } from "@/lib/services/feature-guard";
 import { buildExtendedInterestPeriods } from "@/lib/vatti-horizon";
 import { logServerError } from "@/lib/errors";
+import type { PaymentErrorCode } from "@/lib/offline/types";
 
 export class ServiceError extends Error {
-  constructor(message: string) {
+  code?: PaymentErrorCode;
+  constructor(message: string, code?: PaymentErrorCode) {
     super(message);
     this.name = "ServiceError";
+    if (code) this.code = code;
   }
 }
 

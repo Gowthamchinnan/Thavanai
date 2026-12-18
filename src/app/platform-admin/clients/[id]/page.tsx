@@ -208,6 +208,7 @@ export default async function PlatformClientDetailPage({
                   smartVoiceEnabled: client.smartVoiceEnabled,
                   enableCapitalLedger: clientControl.enableCapitalLedger,
                   tamilHelperLabels: clientControl.tamilHelperLabels,
+                  enableOfflineMode: clientControl.enableOfflineMode,
                 }}
               />
             </CardContent>

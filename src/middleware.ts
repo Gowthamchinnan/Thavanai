@@ -35,7 +35,7 @@ export function middleware(request: NextRequest) {
     return response;
   }
 
-  if (pathname === "/login") {
+  if (pathname === "/login" || pathname === "/offline") {
     return NextResponse.next();
   }
 

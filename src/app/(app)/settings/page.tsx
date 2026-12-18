@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { BusinessSettingsForm, PasswordForm, ProfileForm } from "@/components/forms/settings-forms";
+import { OfflinePinSettingsCard } from "@/components/offline/offline-pin-settings-card";
 
 export const metadata: Metadata = { title: "Settings" };
 export const dynamic = "force-dynamic";
@@ -70,6 +71,7 @@ export default async function SettingsPage() {
 
       {!isDemo ? (
         <>
+          <OfflinePinSettingsCard />
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader className="p-4 pb-2">

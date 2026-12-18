@@ -33,9 +33,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { TamilLabelsToggle } from "@/components/layout/tamil-labels-toggle";
+import { OfflineStatusBadge } from "@/components/offline/offline-status-badge";
 import { NavProgress } from "@/components/layout/nav-progress";
 import { BrandLogo } from "@/components/shared/brand-logo";
-import { logoutAction } from "@/app/actions/auth";
+import { SignOutConfirmDialog, useSignOutWithOfflineGuard } from "@/components/offline/sign-out-button";
 import { cn } from "@/lib/utils";
 import { NAV_ITEMS } from "@/lib/constants";
 
@@ -232,6 +233,7 @@ export function AppNav({
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [collapsed, setCollapsed] = React.useState(false);
   const pathname = usePathname();
+  const signOut = useSignOutWithOfflineGuard();
 
   const dateLabel = new Intl.DateTimeFormat("en-IN", {
     timeZone: "Asia/Kolkata",
@@ -311,18 +313,18 @@ export function AppNav({
               >
                 {initials || "A"}
               </div>
-              <form action={logoutAction}>
-                <Button
-                  type="submit"
-                  variant="ghost"
-                  size="icon"
-                  title="Sign out"
-                  aria-label="Sign out"
-                  className="h-8 w-8 rounded-full text-[#F0EDE5]/80 hover:bg-white/15 hover:text-white"
-                >
-                  <LogOut className="h-4 w-4" />
-                </Button>
-              </form>
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                disabled={signOut.signingOut}
+                onClick={signOut.requestSignOut}
+                title="Sign out"
+                aria-label="Sign out"
+                className="h-8 w-8 rounded-full text-[#F0EDE5]/80 hover:bg-white/15 hover:text-white"
+              >
+                <LogOut className="h-4 w-4" />
+              </Button>
             </div>
           ) : (
             <>
@@ -334,17 +336,17 @@ export function AppNav({
                   <p className="truncate text-xs font-semibold text-white">{admin.name}</p>
                   <p className="truncate text-xs text-[#C7D8D5] dark:text-[#C4C7C5]">{admin.email}</p>
                 </div>
-                <form action={logoutAction}>
-                  <Button
-                    type="submit"
-                    variant="ghost"
-                    size="icon"
-                    className="h-8 w-8 text-[#F0EDE5]/80 hover:bg-white/15 hover:text-white"
-                    aria-label="Sign out"
-                  >
-                    <LogOut className="h-4 w-4" />
-                  </Button>
-                </form>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  disabled={signOut.signingOut}
+                  onClick={signOut.requestSignOut}
+                  className="h-8 w-8 text-[#F0EDE5]/80 hover:bg-white/15 hover:text-white"
+                  aria-label="Sign out"
+                >
+                  <LogOut className="h-4 w-4" />
+                </Button>
               </div>
             </>
           )}
@@ -395,6 +397,7 @@ export function AppNav({
             </div>
 
             <div className="flex items-center gap-1.5">
+              <OfflineStatusBadge />
               {admin.isDemo ? <TamilLabelsToggle /> : null}
               <ThemeToggle />
               <DropdownMenu>
@@ -424,13 +427,13 @@ export function AppNav({
                     </Link>
                   </DropdownMenuItem>
                   <DropdownMenuSeparator />
-                  <form action={logoutAction}>
-                    <DropdownMenuItem asChild>
-                      <button type="submit" className="w-full text-left text-rose-600 dark:text-rose-400">
-                        <LogOut className="h-4 w-4" /> Sign out
-                      </button>
-                    </DropdownMenuItem>
-                  </form>
+                  <DropdownMenuItem
+                    disabled={signOut.signingOut}
+                    onSelect={() => signOut.requestSignOut()}
+                    className="text-rose-600 focus:text-rose-600 dark:text-rose-400"
+                  >
+                    <LogOut className="h-4 w-4" /> Sign out
+                  </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -462,13 +465,24 @@ export function AppNav({
           <div className="max-h-[70vh] overflow-y-auto">
             <DrawerLinks enableFundPartners={enableFundPartners} onNavigate={() => setMenuOpen(false)} />
           </div>
-          <form action={logoutAction} className="border-t border-border p-3">
-            <Button type="submit" variant="outline" className="w-full justify-start">
+          <div className="border-t border-border p-3">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={signOut.signingOut}
+              onClick={() => {
+                setMenuOpen(false);
+                signOut.requestSignOut();
+              }}
+              className="w-full justify-start"
+            >
               <LogOut className="h-4 w-4" /> Sign out
             </Button>
-          </form>
+          </div>
         </DialogContent>
       </Dialog>
+
+      <SignOutConfirmDialog {...signOut.dialogProps} />
 
       {/* #03 Floating (Detached) Mobile Bottom Navigation Bar */}
       <div className="pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:hidden">

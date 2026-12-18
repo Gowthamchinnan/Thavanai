@@ -16,6 +16,7 @@ import {
   getClientHealthSnapshot,
   getGlobalBroadcastBanner,
   PRIMARY_VIRTUAL_CLIENT_ID,
+  recordOfflineModeAudit,
   recordPlatformAdminActivity,
   resolvePrimaryDisplayName,
   saveGlobalBroadcastBanner,
@@ -70,6 +71,7 @@ const modulePresetsSchema = z
     enableCapitalLedger: z.boolean(),
     runVatiFlexibleDays: z.boolean(),
     tamilHelperLabels: z.boolean().optional(),
+    enableOfflineMode: z.boolean().optional(),
     allowedRunVatiFrequencies: z
       .array(z.enum(["DAILY", "WEEKLY", "MONTHLY"]))
       .min(1, "Select at least one Run Vati frequency"),
@@ -430,6 +432,7 @@ export async function updateClientModulePresetsAction(
     enableCapitalLedger: boolean;
     runVatiFlexibleDays: boolean;
     tamilHelperLabels?: boolean;
+    enableOfflineMode?: boolean;
     allowedRunVatiFrequencies: RunVatiFrequency[];
     defaultInterestRate: string;
     quickFillAmounts: number[];
@@ -480,6 +483,9 @@ export async function updateClientModulePresetsAction(
       invalidateSettingsCache(clientId);
     }
 
+    const previousControl =
+      parsed.data.enableOfflineMode !== undefined ? await getClientControlConfig(clientId) : null;
+
     const controls = await updateClientControlConfig(clientId, {
       ...(isVirtualPrimary
         ? {
@@ -496,10 +502,25 @@ export async function updateClientModulePresetsAction(
       ...(parsed.data.tamilHelperLabels !== undefined
         ? { tamilHelperLabels: parsed.data.tamilHelperLabels }
         : {}),
+      ...(parsed.data.enableOfflineMode !== undefined
+        ? { enableOfflineMode: parsed.data.enableOfflineMode }
+        : {}),
       allowedRunVatiFrequencies: parsed.data.allowedRunVatiFrequencies,
       defaultInterestRate: Number(parsed.data.defaultInterestRate).toFixed(2),
       quickFillAmounts: parsed.data.quickFillAmounts,
     });
+
+    if (parsed.data.enableOfflineMode !== undefined && previousControl) {
+      await recordOfflineModeAudit({
+        clientId,
+        actorId: admin.id,
+        actorEmail: admin.email,
+        actorName: admin.name,
+        previousValue: previousControl.enableOfflineMode,
+        nextValue: controls.enableOfflineMode,
+        ipAddress: ip,
+      });
+    }
 
     const clientName = await resolveClientLabel(clientId);
     await recordPlatformAdminActivity({
@@ -508,12 +529,13 @@ export async function updateClientModulePresetsAction(
       targetClientId: isVirtualPrimary ? null : clientId,
       targetClientName: clientName,
       action: "CLIENT_MODULES_UPDATED",
-      summary: `Modules updated (FundAndPartners=${controls.enableCapitalLedger ? "ON" : "OFF"}, RunVati=${controls.allowedRunVatiFrequencies.join("/")}, RunVatiFlexibleDays=${controls.runVatiFlexibleDays ? "ON" : "OFF"})`,
+      summary: `Modules updated (FundAndPartners=${controls.enableCapitalLedger ? "ON" : "OFF"}, OfflineMode=${controls.enableOfflineMode ? "ON" : "OFF"}, RunVati=${controls.allowedRunVatiFrequencies.join("/")}, RunVatiFlexibleDays=${controls.runVatiFlexibleDays ? "ON" : "OFF"})`,
     });
 
     revalidatePath("/platform-admin");
     revalidatePath("/fund-partners");
     revalidatePath("/dashboard");
+    revalidatePath("/collections");
     revalidatePath("/loans");
     revalidatePath("/loans/new");
     revalidatePath("/customers");

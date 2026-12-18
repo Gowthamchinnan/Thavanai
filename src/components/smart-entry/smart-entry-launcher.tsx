@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/button";
 import { Input, SelectNative, Textarea } from "@/components/ui/input";
 import { getSmartEntryContextAction } from "@/app/actions/smart-entry";
 import { recordPaymentAction } from "@/app/actions/payments";
+import { useOptionalOfflineSyncContext } from "@/components/offline/offline-provider";
+import { isOfflineQueueAllowedPaymentType, submitPaymentWithOutbox } from "@/lib/offline/submit";
 import { parseSmartEntry, scoreCustomerMatch, type SmartEntryKind } from "@/lib/smart-entry/parser";
 import {
   detectSpeechEnvironment,
@@ -85,6 +87,7 @@ function buildDrafts(transcript: string, context: SmartEntryContext): DraftEntry
 
 export function SmartEntryLauncher() {
   const router = useRouter();
+  const offline = useOptionalOfflineSyncContext();
   const [open, setOpen] = React.useState(false);
   const [context, setContext] = React.useState<SmartEntryContext | null>(null);
   const [loadingContext, setLoadingContext] = React.useState(false);
@@ -264,6 +267,8 @@ export function SmartEntryLauncher() {
       return;
     }
     setSaving(true);
+    let savedOfflineCount = 0;
+    let savedOnlineCount = 0;
     try {
       for (const draft of selected) {
         if (draft.kind === "MISSED" || draft.kind === "BALANCE_CHECK") continue;
@@ -280,31 +285,63 @@ export function SmartEntryLauncher() {
         const isVatti = loan.category !== "THAVANAI";
         const paymentType =
           draft.kind === "SETTLEMENT" ? (isVatti ? "FULL_SETTLEMENT" : "INSTALLMENT") : isVatti ? "INTEREST_ONLY" : "INSTALLMENT";
-        const result = await recordPaymentAction({
-          loanId: draft.loanId,
-          amount: money(D(draft.amount)),
-          interestAmount: "0",
-          principalAmount: "0",
-          paymentType,
-          paidAt: `${draft.dateISO}T10:00`,
-          mode: draft.mode,
-          notes: draft.note.trim() ? `[Smart Entry] ${draft.note.trim()}` : "[Smart Entry]",
-          idempotencyKey:
-            typeof crypto !== "undefined" && crypto.randomUUID
-              ? crypto.randomUUID()
-              : `smart-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-          source: "smart_voice",
+
+        if (offline?.canEnqueueOffline && !offline.isOnline && !isOfflineQueueAllowedPaymentType(paymentType, "0")) {
+          toast.error("Full Settlement payments on Vatti loans require an online connection and cannot be queued offline.");
+          return;
+        }
+
+        const mutationId =
+          typeof crypto !== "undefined" && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `smart-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+        const result = await submitPaymentWithOutbox({
+          scope: offline?.scope ?? null,
+          isOnline: offline?.isOnline,
+          offlineEnabled: offline?.canEnqueueOffline ?? false,
+          submitOnline: recordPaymentAction,
+          input: {
+            loanId: draft.loanId,
+            amount: money(D(draft.amount)),
+            interestAmount: isVatti && paymentType === "INTEREST_ONLY" ? money(D(draft.amount)) : "0",
+            principalAmount: "0",
+            paymentType,
+            paidAt: `${draft.dateISO}T10:00`,
+            collectedAt: new Date().toISOString(),
+            mode: draft.mode,
+            notes: draft.note.trim() ? `[Smart Entry] ${draft.note.trim()}` : "[Smart Entry]",
+            idempotencyKey: mutationId,
+            clientMutationId: mutationId,
+            source: "smart_voice",
+          },
         });
         if (!result.ok) {
           toast.error(result.message ?? "Could not save the smart entry.");
           return;
         }
+        if (result.provisional) {
+          savedOfflineCount += 1;
+        } else {
+          savedOnlineCount += 1;
+        }
       }
-      toast.success("Smart entry saved.");
+      if (savedOfflineCount > 0) {
+        void offline?.refreshCounts();
+        toast.success(
+          savedOnlineCount > 0
+            ? `Saved ${savedOnlineCount} online and ${savedOfflineCount} offline (provisional).`
+            : `Saved ${savedOfflineCount} offline — will sync automatically when online.`,
+        );
+      } else {
+        toast.success("Smart entry saved.");
+      }
       setOpen(false);
       setTranscript("");
       setDrafts([]);
-      router.refresh();
+      if (savedOnlineCount > 0) {
+        router.refresh();
+      }
     } finally {
       setSaving(false);
     }
@@ -573,6 +610,15 @@ export function SmartEntryLauncher() {
                           {overpaying ? (
                             <p className="text-xs font-medium text-amber-700 dark:text-amber-400 sm:col-span-2">
                               Warning: amount is more than the remaining loan balance ({formatINR(loan?.balance ?? "0")}).
+                            </p>
+                          ) : null}
+                          {offline?.canEnqueueOffline &&
+                          !offline.isOnline &&
+                          draft.kind === "SETTLEMENT" &&
+                          loan &&
+                          loan.category !== "THAVANAI" ? (
+                            <p className="text-xs font-medium text-amber-800 dark:text-amber-300 sm:col-span-2">
+                              Full settlement on Vatti loans requires an active connection and cannot be queued offline.
                             </p>
                           ) : null}
                           {duplicated ? (

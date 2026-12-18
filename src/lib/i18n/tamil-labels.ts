@@ -52,6 +52,13 @@ export const TAMIL_HELPER_LABELS = {
   last5Days: "கடந்த 5 நாட்கள்",
   paymentsOnly: "செலுத்தியது மட்டும்",
   borrowingsOnly: "வாங்கியது மட்டும்",
+  offlineMode: "ஆஃப்லைன் நிலை",
+  pendingSync: "இணையம் வந்ததும் சேரும்",
+  syncNow: "இப்போது ஒத்திசை",
+  failedEntries: "தோல்வி பதிவுகள்",
+  prepareOffline: "ஆஃப்லைனுக்கு தயாராக்கு",
+  retrySync: "மீண்டும் முயற்சி",
+  savedDataNotice: "சேமித்த பழைய தகவல்",
 } as const;
 
 export type TamilHelperKey = keyof typeof TAMIL_HELPER_LABELS;

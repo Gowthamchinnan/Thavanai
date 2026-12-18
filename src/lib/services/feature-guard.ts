@@ -85,6 +85,29 @@ export async function assertSmartVoiceEnabled(): Promise<void> {
   }
 }
 
+/**
+ * Super-admin-controlled gate for Offline Mode (field collection outbox queue).
+ * Disabled (`false`) by default for all existing and new clients; Demo defaults ON.
+ */
+export async function isOfflineModeEnabled(): Promise<boolean> {
+  const ctx = await resolveEffectiveDbContext();
+  if (ctx?.isDemo) {
+    return true;
+  }
+  const scopeId = ctx?.clientId || PRIMARY_VIRTUAL_CLIENT_ID;
+  const control = await getClientControlConfig(scopeId);
+  return Boolean(control.enableOfflineMode);
+}
+
+export async function assertOfflineModeEnabled(): Promise<void> {
+  const enabled = await isOfflineModeEnabled();
+  if (!enabled) {
+    throw new FeatureDisabledError(
+      "Offline Mode is disabled for this business workspace. Contact your Platform Administrator.",
+    );
+  }
+}
+
 export async function getActiveLoanCategoryPermissions(): Promise<LoanCategoryPermissions> {
   const ctx = await resolveEffectiveDbContext();
   if (ctx?.isDemo) {

@@ -205,60 +205,128 @@ export function ClientFeaturesForm({
   initial: FeatureValues;
 }) {
   const router = useRouter();
+  const [confirmDisableOffline, setConfirmDisableOffline] = React.useState(false);
+  const [pendingValues, setPendingValues] = React.useState<FeatureValues | null>(null);
+  const [submittingConfirmed, setSubmittingConfirmed] = React.useState(false);
   const form = useForm<FeatureValues>({
     resolver: zodResolver(updateClientFeaturesSchema) as Resolver<FeatureValues>,
     defaultValues: initial,
   });
   const { register, handleSubmit, formState } = form;
 
+  async function submitValues(values: FeatureValues) {
+    setSubmittingConfirmed(true);
+    try {
+      const res = await updateClientFeaturesAction(clientId, values);
+      if (!res.ok) {
+        toast.error(res.message);
+        return;
+      }
+      toast.success(res.message ?? "Permissions saved.");
+      setConfirmDisableOffline(false);
+      setPendingValues(null);
+      router.refresh();
+    } finally {
+      setSubmittingConfirmed(false);
+    }
+  }
+
   return (
-    <form
-      onSubmit={handleSubmit(async (values) => {
-        const res = await updateClientFeaturesAction(clientId, values);
-        if (!res.ok) {
-          toast.error(res.message);
-          return;
-        }
-        toast.success(res.message ?? "Permissions saved.");
-        router.refresh();
-      })}
-      className="space-y-3"
-    >
-      {formState.errors.enableThavanai?.message ? (
-        <p className="text-xs text-destructive">{formState.errors.enableThavanai.message}</p>
-      ) : null}
-      <label className="flex items-center gap-2.5 text-sm">
-        <input type="checkbox" {...register("enableThavanai")} className="h-4 w-4 rounded border-border" />
-        <span>Enable Thavanai (Installments)</span>
-      </label>
-      <label className="flex items-center gap-2.5 text-sm">
-        <input type="checkbox" {...register("enableMonthlyVatti")} className="h-4 w-4 rounded border-border" />
-        <span>Enable Monthly Vatti</span>
-      </label>
-      <label className="flex items-center gap-2.5 text-sm">
-        <input type="checkbox" {...register("enableWeeklyRunVati")} className="h-4 w-4 rounded border-border" />
-        <span>Enable Weekly Run Vati</span>
-      </label>
-      <label className="flex items-center gap-2.5 text-sm">
-        <input type="checkbox" {...register("smartVoiceEnabled")} className="h-4 w-4 rounded border-border" />
-        <span>Enable Smart Voice (Smart Entry)</span>
-      </label>
-      <label className="flex items-center gap-2.5 text-sm">
-        <input type="checkbox" {...register("enableCapitalLedger")} className="h-4 w-4 rounded border-border" />
-        <span>Enable Fund &amp; Partners</span>
-      </label>
-      <label className="flex items-center gap-2.5 text-sm">
-        <input type="checkbox" {...register("tamilHelperLabels")} className="h-4 w-4 rounded border-border" />
-        <span>Spoken Tamil Helper Labels (தமிழ் துணை வார்த்தைகள்)</span>
-      </label>
-      <p className="text-xs text-muted-foreground">
-        Disabling a loan category blocks new loan creation for that category while keeping existing collections, receipts, and reports intact. Fund &amp; Partners controls the partner equity, capital cashbook, and profit-split ledger.
-      </p>
-      <Button type="submit" size="sm" disabled={formState.isSubmitting}>
-        {formState.isSubmitting ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}
-        Save Module Permissions
-      </Button>
-    </form>
+    <>
+      <form
+        onSubmit={handleSubmit(async (values) => {
+          if (initial.enableOfflineMode && !values.enableOfflineMode) {
+            setPendingValues(values);
+            setConfirmDisableOffline(true);
+            return;
+          }
+          await submitValues(values);
+        })}
+        className="space-y-3"
+      >
+        {formState.errors.enableThavanai?.message ? (
+          <p className="text-xs text-destructive">{formState.errors.enableThavanai.message}</p>
+        ) : null}
+        <label className="flex min-h-11 items-center gap-2.5 text-sm">
+          <input type="checkbox" {...register("enableThavanai")} className="h-4 w-4 rounded border-border" />
+          <span>Enable Thavanai (Installments)</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2.5 text-sm">
+          <input type="checkbox" {...register("enableMonthlyVatti")} className="h-4 w-4 rounded border-border" />
+          <span>Enable Monthly Vatti</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2.5 text-sm">
+          <input type="checkbox" {...register("enableWeeklyRunVati")} className="h-4 w-4 rounded border-border" />
+          <span>Enable Weekly Run Vati</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2.5 text-sm">
+          <input type="checkbox" {...register("smartVoiceEnabled")} className="h-4 w-4 rounded border-border" />
+          <span>Enable Smart Voice (Smart Entry)</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2.5 text-sm">
+          <input type="checkbox" {...register("enableCapitalLedger")} className="h-4 w-4 rounded border-border" />
+          <span>Enable Fund &amp; Partners</span>
+        </label>
+        <label className="flex min-h-11 items-center gap-2.5 text-sm">
+          <input type="checkbox" {...register("tamilHelperLabels")} className="h-4 w-4 rounded border-border" />
+          <span>Spoken Tamil Helper Labels (தமிழ் துணை வார்த்தைகள்)</span>
+        </label>
+        <div className="rounded-xl border border-border/80 bg-muted/30 p-3">
+          <label className="flex min-h-11 items-center gap-2.5 text-sm font-medium">
+            <input type="checkbox" {...register("enableOfflineMode")} className="h-4 w-4 rounded border-border" />
+            <span>Offline Mode (field collection)</span>
+          </label>
+          <p className="mt-1 pl-6 text-xs text-muted-foreground">
+            Lets agents queue payments without signal; synced later. Enable only for clients who need it.
+          </p>
+        </div>
+        <p className="text-xs text-muted-foreground">
+          Disabling a loan category blocks new loan creation for that category while keeping existing collections, receipts, and reports intact. Fund &amp; Partners controls the partner equity, capital cashbook, and profit-split ledger.
+        </p>
+        <Button type="submit" size="sm" className="min-h-11" disabled={formState.isSubmitting || submittingConfirmed}>
+          {formState.isSubmitting || submittingConfirmed ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Save className="h-4 w-4" />
+          )}
+          Save Module Permissions
+        </Button>
+      </form>
+
+      <AlertDialog
+        open={confirmDisableOffline}
+        onOpenChange={(open) => {
+          setConfirmDisableOffline(open);
+          if (!open) setPendingValues(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Turn off Offline Mode?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Field devices that still have pending offline payments will finish draining and syncing their existing queue, but no new offline entries can be created after saving.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel className="min-h-11" disabled={submittingConfirmed}>
+              Keep Enabled
+            </AlertDialogCancel>
+            <AlertDialogAction
+              className="min-h-11"
+              disabled={submittingConfirmed}
+              onClick={async (e) => {
+                e.preventDefault();
+                if (pendingValues) {
+                  await submitValues(pendingValues);
+                }
+              }}
+            >
+              {submittingConfirmed ? "Saving..." : "Turn Off Offline Mode"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </>
   );
 }
 

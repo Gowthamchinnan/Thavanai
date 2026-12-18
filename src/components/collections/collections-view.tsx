@@ -15,6 +15,7 @@ import { formatINR } from "@/lib/money";
 import { formatDateISO } from "@/lib/dates";
 import { PageHeader } from "@/components/shared/page-header";
 import { CollectQueueClient } from "@/components/collections/collect-queue-client";
+import { OfflineSyncBanner } from "@/components/offline/offline-sync-banner";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input, SelectNative } from "@/components/ui/input";
@@ -142,6 +143,8 @@ export async function CollectionsView({
           ) : null
         }
       />
+
+      <OfflineSyncBanner />
 
       <div className="mb-4 flex flex-wrap gap-2">
         {SCOPES.map((item) => {

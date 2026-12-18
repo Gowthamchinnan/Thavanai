@@ -109,22 +109,45 @@ export async function updateClientFeaturesAction(
       return { ok: false, message: "At least one loan category must remain enabled.", fieldErrors: fieldErrorsFromZod(parsed.error) };
     }
     await updateClientFeatureFlags(clientId, parsed.data, admin.id, ip);
-    if (parsed.data.enableCapitalLedger !== undefined || parsed.data.tamilHelperLabels !== undefined) {
-      const { updateClientControlConfig } = await import("@/lib/platform-control");
-      await updateClientControlConfig(clientId, {
+    if (
+      parsed.data.enableCapitalLedger !== undefined ||
+      parsed.data.tamilHelperLabels !== undefined ||
+      parsed.data.enableOfflineMode !== undefined
+    ) {
+      const { getClientControlConfig, recordOfflineModeAudit, updateClientControlConfig } = await import(
+        "@/lib/platform-control"
+      );
+      const previousControl =
+        parsed.data.enableOfflineMode !== undefined ? await getClientControlConfig(clientId) : null;
+      const updatedControl = await updateClientControlConfig(clientId, {
         ...(parsed.data.enableCapitalLedger !== undefined
           ? { enableCapitalLedger: parsed.data.enableCapitalLedger }
           : {}),
         ...(parsed.data.tamilHelperLabels !== undefined
           ? { tamilHelperLabels: parsed.data.tamilHelperLabels }
           : {}),
+        ...(parsed.data.enableOfflineMode !== undefined
+          ? { enableOfflineMode: parsed.data.enableOfflineMode }
+          : {}),
       });
+      if (parsed.data.enableOfflineMode !== undefined && previousControl) {
+        await recordOfflineModeAudit({
+          clientId,
+          actorId: admin.id,
+          actorEmail: admin.email,
+          actorName: admin.name,
+          previousValue: previousControl.enableOfflineMode,
+          nextValue: updatedControl.enableOfflineMode,
+          ipAddress: ip,
+        });
+      }
     }
     revalidatePath("/platform-admin");
     revalidatePath("/platform-admin/clients");
     revalidatePath(`/platform-admin/clients/${clientId}`);
     revalidatePath("/fund-partners");
     revalidatePath("/dashboard");
+    revalidatePath("/collections");
     revalidatePath("/loans");
     revalidatePath("/loans/new");
     revalidatePath("/customers");

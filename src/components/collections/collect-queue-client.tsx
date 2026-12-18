@@ -27,6 +27,9 @@ import { LoanCategoryBadge } from "@/components/shared/status-badge";
 import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
 import { RoyalInlineSpinner } from "@/components/shared/royal-loader";
 import { showPostPaymentActionToast } from "@/components/collections/payment-action-toast";
+import { useOptionalOfflineSyncContext } from "@/components/offline/offline-provider";
+import { OfflineSyncBanner } from "@/components/offline/offline-sync-banner";
+import { submitPaymentWithOutbox } from "@/lib/offline/submit";
 import { D, formatINR, money } from "@/lib/money";
 import { formatDateISO, indiaDateTimeInputNow } from "@/lib/dates";
 import { getTamilCategoryLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
@@ -66,6 +69,7 @@ export function CollectQueueClient({
   originHint?: string;
 }) {
   const router = useRouter();
+  const offline = useOptionalOfflineSyncContext();
   const [tab, setTab] = React.useState<CollectFilterTab>(initialTab);
   const [query, setQuery] = React.useState(initialQuery);
   const [categoryFilter, setCategoryFilter] = React.useState<string>("ALL");
@@ -205,16 +209,24 @@ export function CollectQueueClient({
     const paidAmountStr = validation.value;
 
     try {
-      const result = await recordPaymentAction({
-        loanId: row.loanId,
-        amount: paidAmountStr,
-        paidAt: indiaDateTimeInputNow(),
-        mode,
-        notes: "",
-        idempotencyKey,
-        interestAmount: isVatti ? paidAmountStr : "0",
-        principalAmount: "0",
-        paymentType: isVatti ? "INTEREST_ONLY" : "INSTALLMENT",
+      const result = await submitPaymentWithOutbox({
+        scope: offline?.scope ?? null,
+        isOnline: offline?.isOnline,
+        offlineEnabled: offline?.canEnqueueOffline ?? false,
+        submitOnline: recordPaymentAction,
+        input: {
+          loanId: row.loanId,
+          amount: paidAmountStr,
+          paidAt: indiaDateTimeInputNow(),
+          collectedAt: new Date().toISOString(),
+          mode,
+          notes: "",
+          idempotencyKey,
+          clientMutationId: idempotencyKey,
+          interestAmount: isVatti ? paidAmountStr : "0",
+          principalAmount: "0",
+          paymentType: isVatti ? "INTEREST_ONLY" : "INSTALLMENT",
+        },
       });
 
       if (!result.ok) {
@@ -225,6 +237,14 @@ export function CollectQueueClient({
       }
 
       setDrawerTarget(null);
+      if (result.provisional) {
+        void offline?.refreshCounts();
+        toast.success(
+          `Saved offline — ${formatINR(paidAmountStr)} for ${row.customerName} (provisional, will sync automatically when online)`,
+        );
+        return;
+      }
+
       router.refresh();
 
       showPostPaymentActionToast({
@@ -259,6 +279,8 @@ export function CollectQueueClient({
 
   return (
     <div className="space-y-4 overflow-x-hidden">
+      <OfflineSyncBanner />
+
       {/* Top Progress Summary Bar */}
       <Card className="border-[#D5CFC2]/40 bg-linear-to-r from-[#004643] via-[#003634] to-[#041E1D] px-3 py-2 text-[#F0EDE5] shadow-sm dark:from-[#1E1F20] dark:via-[#1E1F20] dark:to-[#131314]">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -480,6 +502,10 @@ export function CollectQueueClient({
             const hasOverdue = Number(row.overdueDueAmount) > 0;
             const hasToday = Number(row.todayDueAmount) > 0;
             const showRemind = hasOverdue || hasToday;
+            const pendingOffline =
+              offline?.offlineEnabled || offline?.drainOnly
+                ? offline.pendingByLoan.get(row.loanId)
+                : undefined;
 
             const reminderMsg = buildDueReminderWhatsAppMessage({
               businessName: data.businessName,
@@ -560,6 +586,13 @@ export function CollectQueueClient({
                   </div>
                 ) : null}
 
+                {pendingOffline ? (
+                  <div className="rounded-lg border border-amber-300/80 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    Collected offline {formatINR(pendingOffline.totalAmount)} (pending sync
+                    {pendingOffline.count > 1 ? ` · ${pendingOffline.count} entries` : ""})
+                  </div>
+                ) : null}
+
                 {/* Primary 1-Tap Collect CTA + 1-Tap Due Reminder */}
                 <div className="flex items-center gap-2 border-t border-border/60 pt-3">
                   <Button
@@ -617,6 +650,20 @@ export function CollectQueueClient({
               </DialogHeader>
 
               <form onSubmit={handleConfirmCollect} className="space-y-4">
+                {offline?.canEnqueueOffline && !offline.isOnline ? (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-medium text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    {drawerTarget.row.category === "THAVANAI"
+                      ? "Offline Mode — installment payments save locally and sync automatically when online."
+                      : "Offline Mode — interest-only collections save locally and sync when online. Full Settlement, Principal-Only, and Combined principal payments require an active connection."}
+                  </div>
+                ) : null}
+                {(offline?.offlineEnabled || offline?.drainOnly) &&
+                offline.pendingByLoan.get(drawerTarget.row.loanId) ? (
+                  <div className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-900 dark:border-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+                    Already collected offline{" "}
+                    {formatINR(offline.pendingByLoan.get(drawerTarget.row.loanId)!.totalAmount)} (pending sync).
+                  </div>
+                ) : null}
                 {drawerError ? (
                   <div
                     role="alert"

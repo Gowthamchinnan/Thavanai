@@ -315,17 +315,32 @@ export const paymentInputSchema = z
       .refine((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value), "Enter a valid payment date and time"),
     mode: z.enum(["CASH", "BANK_TRANSFER", "UPI", "OTHER"]).default("CASH"),
     notes: optionalText(1000),
-    idempotencyKey: z.string().trim().min(8, "Invalid submission key").max(100),
+    idempotencyKey: z.string().trim().min(8, "Invalid submission key").max(100).optional(),
+    clientMutationId: z.string().trim().min(8, "Invalid client mutation id").max(100).optional(),
+    /** ISO 8601 instant when the agent collected the payment (used by offline queue). */
+    collectedAt: z
+      .string()
+      .trim()
+      .max(40)
+      .refine((val) => !val || !Number.isNaN(Date.parse(val)), "Invalid collection timestamp")
+      .optional(),
     interestAmount: blankToZeroMoney,
     principalAmount: blankToZeroMoney,
     paymentType: z.preprocess(
       (val) => (typeof val === "string" && val.trim() === "" ? undefined : val),
       z.enum(["INSTALLMENT", "INTEREST_ONLY", "PRINCIPAL_ONLY", "COMBINED", "FULL_SETTLEMENT"]).optional(),
     ),
-    /** Where the payment was captured from (e.g. "smart_voice"); audit metadata only. */
+    /** Where the payment was captured from (e.g. "smart_voice", "offline_sync"); audit metadata only. */
     source: z.string().trim().max(40).optional(),
   })
   .superRefine((val, ctx) => {
+    if (!val.idempotencyKey && !val.clientMutationId) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["idempotencyKey"],
+        message: "Invalid submission key",
+      });
+    }
     const total = toDecimalOrNull(val.amount);
     const interest = toDecimalOrNull(val.interestAmount);
     const principal = toDecimalOrNull(val.principalAmount);
@@ -577,6 +592,7 @@ export const updateClientFeaturesSchema = z
     smartVoiceEnabled: z.boolean().optional(),
     enableCapitalLedger: z.boolean().optional(),
     tamilHelperLabels: z.boolean().optional(),
+    enableOfflineMode: z.boolean().optional(),
   })
   .refine(
     (v) => v.enableThavanai || v.enableMonthlyVatti || v.enableWeeklyRunVati,
