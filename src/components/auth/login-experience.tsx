@@ -74,11 +74,11 @@ function LoginCard3D({
       className={`w-full max-w-md transition-all duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none ${open ? "translate-y-0 scale-100 opacity-100" : "pointer-events-none translate-y-4 scale-[0.95] opacity-0"
         }`}
     >
-      <div className="perspective-[1200px] [transform-style:preserve-3d]">
+      <div className="perspective-distant transform-3d">
         <div
           onPointerMove={handlePointerMove}
           onPointerLeave={resetTilt}
-          className={`relative [transform-style:preserve-3d] transition-transform ease-out will-change-transform motion-reduce:transition-none ${glare.active ? "duration-100" : "duration-500"
+          className={`relative transform-3d transition-transform ease-out will-change-transform motion-reduce:transition-none ${glare.active ? "duration-100" : "duration-500"
             } ${open ? "card3d-enter" : ""}`}
           style={{ transform: `rotateX(${tilt.x}deg) rotateY(${tilt.y}deg)` }}
         >
@@ -95,7 +95,7 @@ function LoginCard3D({
           {/* Top rim highlight */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent dark:via-[#10B981]/70"
+            className="pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-white to-transparent dark:via-[#10B981]/70"
           />
           {/* Cursor-following specular glare */}
           <div
@@ -109,8 +109,8 @@ function LoginCard3D({
               } as React.CSSProperties
             }
           />
-          <div className="relative p-8 [transform-style:preserve-3d]">
-            <div className="flex items-start justify-between gap-3 [transform:translateZ(16px)]">
+          <div className="relative p-8 transform-3d">
+            <div className="flex items-start justify-between gap-3 transform-[translateZ(16px)]">
               <div>
                 <h2 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Welcome Back</h2>
                 <p className="mt-1 text-xs text-slate-600 dark:text-slate-300">Sign in to open your ledger.</p>
@@ -123,7 +123,7 @@ function LoginCard3D({
                 ← Back
               </button>
             </div>
-            <div className="mt-4 [transform-style:preserve-3d]">{children}</div>
+            <div className="mt-4 transform-3d">{children}</div>
           </div>
         </div>
       </div>
@@ -200,7 +200,7 @@ export function LoginExperience({
   const credentialsPanel = (
     <>
       {errorBanner}
-      <div className="[transform:translateZ(16px)]">
+      <div className="transform-[translateZ(16px)]">
         <LoginForm />
       </div>
       <div className="my-4 flex items-center gap-3">
@@ -447,7 +447,7 @@ export function LoginExperience({
           >
             <div
               aria-hidden="true"
-              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-gradient-to-r from-transparent via-white to-transparent dark:via-[#10B981]/70"
+              className="pointer-events-none absolute inset-x-8 top-0 h-px bg-linear-to-r from-transparent via-white to-transparent dark:via-[#10B981]/70"
             />
             <div className="p-5">
               <div className="mx-auto h-1.5 w-12 rounded-full bg-slate-300 dark:bg-slate-700" />
