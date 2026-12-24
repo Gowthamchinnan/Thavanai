@@ -349,3 +349,53 @@ model WrittenOffLoanArchive {
   @@index([loanReference])
   @@index([writtenOffAt])
 }
+
+// 👇 Inga paste pannunga:
+
+model BorrowingLender {
+  id         String             @id
+  name       String
+  phone      String?            @default("")
+  createdAt  DateTime           @default(now()) @map("created_at")
+  updatedAt  DateTime           @default(now()) @updatedAt @map("updated_at")
+  borrowings OutsideBorrowing[]
+
+  @@map("BorrowingLender")
+}
+
+model OutsideBorrowing {
+  id                    String               @id
+  lenderId              String?              @map("lender_id")
+  lender                BorrowingLender?     @relation(fields: [lenderId], references: [id])
+  lenderName            String               @map("lender_name")
+  phone                 String?              @default("")
+  amount                Decimal              @db.Decimal(12, 2)
+  borrowedDate          DateTime             @map("borrowed_date") @db.Date
+  reason                String?              @default("")
+  repaymentType         String               @map("repayment_type")
+  interestRatePercent   String?              @default("") @map("interest_rate_percent")
+  fixedInterestAmount   String?              @default("") @map("fixed_interest_amount")
+  installmentFrequency  String?              @map("installment_frequency")
+  installmentAmount     String?              @default("") @map("installment_amount")
+  dueDate               String?              @default("") @map("due_date")
+  status                String               @default("ACTIVE")
+  createdAt             DateTime             @default(now()) @map("created_at")
+  updatedAt             DateTime             @default(now()) @updatedAt @map("updated_at")
+  repayments            BorrowingRepayment[]
+
+  @@map("OutsideBorrowing")
+}
+
+model BorrowingRepayment {
+  id          String           @id
+  borrowingId String           @map("borrowing_id")
+  borrowing   OutsideBorrowing @relation(fields: [borrowingId], references: [id], onDelete: Cascade)
+  amount      Decimal          @db.Decimal(12, 2)
+  type        String
+  mode        String
+  paidDate    DateTime         @map("paid_date") @db.Date
+  note        String?          @default("")
+  createdAt   DateTime         @default(now()) @map("created_at")
+
+  @@map("BorrowingRepayment")
+}
