@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { isValidMoneyInput, D, MAX_AMOUNT, money } from "@/lib/money";
-import { isValidISODate } from "@/lib/dates";
+import { isValidISODate, indiaLocalInputToDate } from "@/lib/dates";
 import { normalizeMobile } from "@/lib/whatsapp";
 import { MAX_INSTALLMENTS, buildSchedule } from "@/lib/schedule";
 import { sanitizeText } from "@/lib/security";
@@ -305,14 +305,16 @@ export const loanInputSchema = z
 export type LoanInput = z.input<typeof loanInputSchema>;
 export type LoanParsed = z.infer<typeof loanInputSchema>;
 
+const paymentDateTimeInput = z
+  .string()
+  .trim()
+  .refine((value) => indiaLocalInputToDate(value) !== null, "Enter a valid payment date and time");
+
 export const paymentInputSchema = z
   .object({
     loanId: z.string().trim().min(1, "Loan is required").max(100),
     amount: positiveMoney,
-    paidAt: z
-      .string()
-      .trim()
-      .refine((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value), "Enter a valid payment date and time"),
+    paidAt: paymentDateTimeInput,
     mode: z.enum(["CASH", "BANK_TRANSFER", "UPI", "OTHER"]).default("CASH"),
     notes: optionalText(1000),
     idempotencyKey: z.string().trim().min(8, "Invalid submission key").max(100).optional(),
@@ -370,10 +372,7 @@ export const correctPaymentSchema = z
     paymentId: z.string().trim().min(1, "Payment is required").max(100),
     reason: sanitizedRequiredText(5, "Give a clear reason (at least 5 characters)", 500),
     amount: positiveMoney,
-    paidAt: z
-      .string()
-      .trim()
-      .refine((value) => /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2})?$/.test(value), "Enter a valid payment date and time"),
+    paidAt: paymentDateTimeInput,
     mode: z.enum(["CASH", "BANK_TRANSFER", "UPI", "OTHER"]).default("CASH"),
     notes: optionalText(1000),
     interestAmount: blankToZeroMoney,

@@ -169,6 +169,13 @@ describe("Phase 1 Hardening — Pure Financial, Horizon, IST & Concurrency", () 
       const lateDec14Ist = indiaLocalInputToDate("2026-12-14T23:59")!;
       expect(lateDec14Ist < rangeDec15.start).toBe(true);
       expect(getIndiaTodayISO(lateDec14Ist)).toBe("2026-12-14");
+
+      // Date-only input anchors at 12:00 IST so it never shifts by a day in IST or UTC
+      const dateOnly = indiaLocalInputToDate("2026-12-01")!;
+      expect(dateOnly.toISOString()).toBe("2026-12-01T06:30:00.000Z");
+      expect(getIndiaTodayISO(dateOnly)).toBe("2026-12-01");
+      expect(indiaLocalInputToDate("2026-02-30")).toBeNull();
+      expect(indiaLocalInputToDate("2026-02-30T10:00")).toBeNull();
     });
   });
 

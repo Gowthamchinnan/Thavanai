@@ -142,12 +142,22 @@ export function formatDateTimeISOIndia(date: Date): string {
   return `${get("year")}-${get("month")}-${get("day")}T${hour}:${get("minute")}`;
 }
 
-/** Parses a `datetime-local` string (YYYY-MM-DDTHH:mm) as Asia/Kolkata wall-clock time. */
+/** Parses a `datetime-local` string (YYYY-MM-DDTHH:mm[:ss]) or ISO date (YYYY-MM-DD) as Asia/Kolkata wall-clock time. */
 export function indiaLocalInputToDate(value: string): Date | null {
-  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(value);
+  const trimmed = value.trim();
+  if (isValidISODate(trimmed)) {
+    const parsed = new Date(`${trimmed}T12:00:00.000+05:30`);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
+  }
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(trimmed);
   if (!match) return null;
   const [, y, m, d, hh, mm, ss] = match;
-  const asUtc = Date.UTC(Number(y), Number(m) - 1, Number(d), Number(hh), Number(mm), Number(ss ?? 0));
+  if (!isValidISODate(`${y}-${m}-${d}`)) return null;
+  const hour = Number(hh);
+  const minute = Number(mm);
+  const second = Number(ss ?? 0);
+  if (hour > 23 || minute > 59 || second > 59) return null;
+  const asUtc = Date.UTC(Number(y), Number(m) - 1, Number(d), hour, minute, second);
   const date = new Date(asUtc - INDIA_OFFSET_MINUTES * 60_000);
   if (Number.isNaN(date.getTime())) return null;
   return date;

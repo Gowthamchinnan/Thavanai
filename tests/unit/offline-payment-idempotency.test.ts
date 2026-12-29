@@ -361,6 +361,27 @@ describe("Service-level offline payment idempotency & date validation", () => {
     expect(tenantStore.tenants.A.payments).toHaveLength(1);
   });
 
+  it("persists backdated paidAt when collectedAt is not provided", async () => {
+    const backdatedKey = "11111111-1111-4111-8111-111111111199";
+    const backdated = await recordPayment(
+      {
+        loanId: "loan_a1",
+        amount: "500.00",
+        paidAt: "2026-11-15T14:00",
+        mode: "CASH" as const,
+        notes: "backdated",
+        clientMutationId: backdatedKey,
+        interestAmount: "0",
+        principalAmount: "0",
+        paymentType: "INSTALLMENT" as const,
+      },
+      "admin_1",
+    );
+    expect(backdated).toMatchObject({ ok: true, duplicate: false });
+    const savedBackdated = tenantStore.tenants.A.payments.find((p) => p.idempotencyKey === backdatedKey);
+    expect(savedBackdated?.paidAt.toISOString()).toBe("2026-11-15T08:30:00.000Z");
+  });
+
   it("returns IDEMPOTENCY_KEY_REUSED when same key is reused with a different amount or loanId", async () => {
     const key = "22222222-2222-4222-8222-222222222222";
     const first = await recordPayment(

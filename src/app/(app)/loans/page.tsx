@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Hourglass, Landmark, ReceiptIndianRupee, Search, Wallet } from "lucide-react";
+import { FileSpreadsheet, Hourglass, Landmark, ReceiptIndianRupee, Search, Wallet } from "lucide-react";
 import { requireAdmin } from "@/lib/auth-guard";
 import { listLoans } from "@/lib/services/loans";
 import { searchCustomers } from "@/lib/services/customers";
@@ -67,15 +67,22 @@ export default async function LoansPage({
         title="Loans"
         description="View and manage all customer loans."
         actions={
-          anyLoanModuleEnabled ? (
-            <LoanCreateDialog
-              customers={customers}
-              today={today}
-              permissions={permissions}
-              runVatiFlexibleDays={runVatiFlexibleDays}
-              tamilHelperLabels={tamilHelperLabels}
-            />
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link href="/loans/import">
+                <FileSpreadsheet className="h-4 w-4" /> Bulk Import
+              </Link>
+            </Button>
+            {anyLoanModuleEnabled ? (
+              <LoanCreateDialog
+                customers={customers}
+                today={today}
+                permissions={permissions}
+                runVatiFlexibleDays={runVatiFlexibleDays}
+                tamilHelperLabels={tamilHelperLabels}
+              />
+            ) : null}
+          </div>
         }
       />
 

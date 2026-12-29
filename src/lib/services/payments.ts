@@ -101,7 +101,7 @@ export type CorrectPaymentResult =
     }
   | { ok: false; message: string };
 
-async function postPaymentInTx(
+export async function postPaymentInTx(
   tx: Prisma.TransactionClient,
   input: PaymentInput,
   paidAt: Date,

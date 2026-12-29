@@ -1,4 +1,5 @@
 import type { PaymentActionResult } from "@/app/actions/payments";
+import { indiaLocalInputToDate } from "@/lib/dates";
 import type { PaymentInput } from "@/lib/validation";
 import { enqueueOfflinePayment } from "@/lib/offline/db";
 import {
@@ -124,13 +125,17 @@ export async function submitPaymentWithOutbox({
 }: SubmitPaymentWithOutboxOptions): Promise<SubmitWithOutboxResult> {
   const clientMutationId =
     input.clientMutationId?.trim() || input.idempotencyKey?.trim() || createClientMutationId();
-  const collectedAt = input.collectedAt?.trim() || new Date().toISOString();
+  const explicitCollectedAt = input.collectedAt?.trim() || undefined;
+  const offlineCollectedAt =
+    explicitCollectedAt ||
+    (input.paidAt ? indiaLocalInputToDate(input.paidAt)?.toISOString() : undefined) ||
+    new Date().toISOString();
 
   const payload: PaymentInput = {
     ...input,
     idempotencyKey: clientMutationId,
     clientMutationId,
-    collectedAt,
+    ...(explicitCollectedAt ? { collectedAt: explicitCollectedAt } : {}),
   };
 
   const online = isOnline ?? (typeof navigator === "undefined" ? true : navigator.onLine);
@@ -168,7 +173,7 @@ export async function submitPaymentWithOutbox({
       ...(payload.interestAmount !== undefined ? { interestAmount: payload.interestAmount } : {}),
       ...(payload.principalAmount !== undefined ? { principalAmount: payload.principalAmount } : {}),
       notes: payload.notes ?? "",
-      collectedAt,
+      collectedAt: offlineCollectedAt,
     });
     notifyOfflineOutboxChanged(scope.dbName);
     return {

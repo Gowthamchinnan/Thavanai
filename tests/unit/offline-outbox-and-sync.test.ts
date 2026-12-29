@@ -231,6 +231,57 @@ describe("isNetworkError & submitPaymentWithOutbox", () => {
     });
     expect(appRes).toEqual({ ok: false, code: "OVERPAYMENT", message: "Payment exceeds balance.", fieldErrors: undefined });
     expect(await countPendingOfflinePayments(scope)).toBe(beforeCount);
+
+    // 4. Backdated paidAt is preserved both online (no synthetic collectedAt) and offline (derived from paidAt)
+    let capturedOnlinePayload: Record<string, unknown> | undefined;
+    const backdatedOnline = await submitPaymentWithOutbox({
+      scope,
+      isOnline: true,
+      submitOnline: async (payload) => {
+        capturedOnlinePayload = payload as unknown as Record<string, unknown>;
+        return {
+          ok: true,
+          paymentId: "pay_backdated",
+          receiptNumber: "TM-R2026-00099",
+          duplicate: false,
+          completed: false,
+          outstandingAfter: "1500.00",
+          message: "Recorded",
+        };
+      },
+      input: {
+        loanId: "loan_backdated",
+        amount: "500.00",
+        paidAt: "2026-12-01T14:30",
+        mode: "CASH",
+        notes: "",
+        interestAmount: "0",
+        principalAmount: "0",
+      },
+    });
+    expect(backdatedOnline.ok).toBe(true);
+    expect(capturedOnlinePayload?.paidAt).toBe("2026-12-01T14:30");
+    expect(capturedOnlinePayload?.collectedAt).toBeUndefined();
+
+    const backdatedOffline = await submitPaymentWithOutbox({
+      scope,
+      isOnline: false,
+      submitOnline: vi.fn(),
+      input: {
+        loanId: "loan_backdated_off",
+        amount: "500.00",
+        paidAt: "2026-12-01T14:30",
+        mode: "CASH",
+        notes: "",
+        interestAmount: "0",
+        principalAmount: "0",
+      },
+    });
+    expect(backdatedOffline).toMatchObject({ ok: true, mode: "offline", provisional: true });
+    if (backdatedOffline.ok && backdatedOffline.provisional) {
+      const stored = await getOfflinePayment(scope, backdatedOffline.clientMutationId);
+      expect(stored?.collectedAt).toBe("2026-12-01T09:00:00.000Z");
+    }
   });
 });
 

@@ -308,7 +308,6 @@ export function SmartEntryLauncher() {
             principalAmount: "0",
             paymentType,
             paidAt: `${draft.dateISO}T10:00`,
-            collectedAt: new Date().toISOString(),
             mode: draft.mode,
             notes: draft.note.trim() ? `[Smart Entry] ${draft.note.trim()}` : "[Smart Entry]",
             idempotencyKey: mutationId,

@@ -3,6 +3,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   FileEdit,
+  FileSpreadsheet,
   History,
   Info,
   KeyRound,
@@ -51,23 +52,43 @@ export default async function SettingsPage() {
         </div>
       ) : null}
 
-      <Card className="mb-4">
-        <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 p-4">
-          <div>
-            <CardTitle className="flex items-center gap-2 text-base">
-              <FileEdit className="h-4 w-4 text-primary" /> Entry Management (Fix Wrong Entries)
-            </CardTitle>
-            <p className="mt-1 text-xs text-muted-foreground">
-              Safely edit customer details, correct loan entries, or reverse/correct payment records with full audit history.
-            </p>
-          </div>
-          <Button asChild size="sm">
-            <Link href="/settings/entries">
-              Open Entry Management <ArrowRight className="h-4 w-4" />
-            </Link>
-          </Button>
-        </CardHeader>
-      </Card>
+      <div className="mb-4 grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <FileEdit className="h-4 w-4 text-primary" /> Entry Management (Fix Wrong Entries)
+              </CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Safely edit customer details, correct loan entries, or reverse/correct payment records with full audit history.
+              </p>
+            </div>
+            <Button asChild size="sm">
+              <Link href="/settings/entries">
+                Open Entry Management <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </CardHeader>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex-row flex-wrap items-center justify-between gap-3 p-4">
+            <div>
+              <CardTitle className="flex items-center gap-2 text-base">
+                <FileSpreadsheet className="h-4 w-4 text-primary" /> Bulk Import (Excel / CSV)
+              </CardTitle>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Migrate historical notebook customers, loans, and backdated payments in one validated transaction.
+              </p>
+            </div>
+            <Button asChild variant="outline" size="sm">
+              <Link href="/loans/import">
+                Open Bulk Import <ArrowRight className="h-4 w-4" />
+              </Link>
+            </Button>
+          </CardHeader>
+        </Card>
+      </div>
 
       {!isDemo ? (
         <>

@@ -331,7 +331,6 @@ export function PaymentForm({
         input: {
           ...payload,
           clientMutationId: payload.idempotencyKey,
-          collectedAt: new Date().toISOString(),
         },
       });
       if (!result.ok) {
@@ -339,6 +338,8 @@ export function PaymentForm({
         setFormError(message);
         toast.error(message);
         if (result.fieldErrors?.amount) setError("amount", { message: result.fieldErrors.amount });
+        if (result.fieldErrors?.paidAt) setError("paidAt", { message: result.fieldErrors.paidAt });
+        if (result.fieldErrors?.notes) setError("notes", { message: result.fieldErrors.notes });
         return;
       }
 
