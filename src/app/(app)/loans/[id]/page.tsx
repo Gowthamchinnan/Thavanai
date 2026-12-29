@@ -31,7 +31,6 @@ import { isRunVatiFlexibleDaysEnabled, isTamilHelperLabelsEnabled } from "@/lib/
 import { TamilSubLabel } from "@/components/shared/tamil-sub-label";
 import { getTamilCategoryLabel, TAMIL_HELPER_LABELS } from "@/lib/i18n/tamil-labels";
 import { buildPaymentWhatsAppMessage, buildStatementWhatsAppMessage } from "@/lib/whatsapp";
-import { PageHeader } from "@/components/shared/page-header";
 import { CurrencyDisplay } from "@/components/shared/currency-display";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -197,69 +196,69 @@ export default async function LoanDetailPage({ params }: { params: Promise<{ id:
     ? loan.totalRepayment
     : Number(loan.nominalAmount) + Number(stats.interestAccrued);
 
+  const headerDescription = isThavanai
+    ? `Loan No: ${loan.reference} · ${customer.mobile} · ${FREQUENCY_LABELS[loan.frequency]} schedule`
+    : isMonthlyVatti
+    ? `Loan No: ${loan.reference} · ${customer.mobile} · ${loan.interestRate}% / month`
+    : `Loan No: ${loan.reference} · ${customer.mobile} · ${loan.interestRate}% ${runVatiPerDayRate ? "/ day" : runVatiRateUnit}`;
+
   return (
     <div className="space-y-5">
       {/* 1. Customer Identity & 4. Important Actions */}
-      <PageHeader
-        title={customer.fullName}
-        description={
-          isThavanai
-            ? `Loan No: ${loan.reference} · ${customer.mobile} · ${FREQUENCY_LABELS[loan.frequency]} schedule`
-            : isMonthlyVatti
-            ? `Loan No: ${loan.reference} · ${customer.mobile} · ${loan.interestRate}% / month`
-            : `Loan No: ${loan.reference} · ${customer.mobile} · ${loan.interestRate}% ${runVatiPerDayRate ? "/ day" : runVatiRateUnit}`
-        }
-        actions={
-          <>
-            <Suspense fallback={null}>
-              <PaymentDialog
-                loanId={loan.id}
-                loanReference={loan.reference}
-                customerName={customer.fullName}
-                customerMobile={customer.mobile}
-                businessName={settings.businessName}
-                trackingUrl={trackingUrl}
-                category={loan.category}
-                frequency={loan.frequency}
-                outstanding={stats.outstanding}
-                installmentAmount={loan.installmentAmount ? loan.installmentAmount.toString() : "0"}
-                principalOutstanding={stats.outstandingPrincipal}
-                interestPending={stats.interestPending}
-                openInterest={stats.openInterest}
-                nextDueDate={stats.nextDueDate ? formatDateISO(stats.nextDueDate) : null}
-                nextDueAmount={stats.nextDueAmount}
-                nextDueSequence={stats.nextDueSequence}
-                weeklyScheduledInterest={runVatiPerPeriodInterest}
-                interestRate={loan.interestRate?.toString() ?? null}
-                runVatiPerDayRate={runVatiPerDayRate}
-                tamilHelperLabels={tamilHelperLabels}
-                nowInput={indiaDateTimeInputNow()}
-                loanStatus={loan.status}
-              />
-            </Suspense>
-            <DownloadPdfButton href={`/api/loans/${loan.id}/statement`} label="Statement PDF" />
-            <WhatsAppShareButton
-              mobile={customer.mobile}
-              message={statementMessage}
-              pdfUrl={`/api/loans/${loan.id}/statement`}
-              fileName={`${loan.reference}-statement.pdf`}
-              label="Share statement"
-            />
-            <LoanActionButtons
+      <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+        <div className="min-w-0 flex-1">
+          <h1 className="wrap-break-word text-xl font-semibold tracking-tight sm:text-2xl">{customer.fullName}</h1>
+          <p className="mt-1 max-w-2xl wrap-break-word text-sm text-muted-foreground">{headerDescription}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2 xl:max-w-[58%] xl:justify-end">
+          <Suspense fallback={null}>
+            <PaymentDialog
               loanId={loan.id}
-              reference={loan.reference}
-              status={loan.status}
-              customerId={customer.id}
-              paymentsCount={payments.length}
+              loanReference={loan.reference}
+              customerName={customer.fullName}
+              customerMobile={customer.mobile}
+              businessName={settings.businessName}
+              trackingUrl={trackingUrl}
+              category={loan.category}
+              frequency={loan.frequency}
+              outstanding={stats.outstanding}
+              installmentAmount={loan.installmentAmount ? loan.installmentAmount.toString() : "0"}
+              principalOutstanding={stats.outstandingPrincipal}
+              interestPending={stats.interestPending}
+              openInterest={stats.openInterest}
+              nextDueDate={stats.nextDueDate ? formatDateISO(stats.nextDueDate) : null}
+              nextDueAmount={stats.nextDueAmount}
+              nextDueSequence={stats.nextDueSequence}
+              weeklyScheduledInterest={runVatiPerPeriodInterest}
+              interestRate={loan.interestRate?.toString() ?? null}
+              runVatiPerDayRate={runVatiPerDayRate}
+              tamilHelperLabels={tamilHelperLabels}
+              nowInput={indiaDateTimeInputNow()}
+              loanStatus={loan.status}
             />
-            <Button asChild variant="ghost" size="sm">
-              <Link href="/loans">
-                <ArrowLeft className="h-4 w-4" /> Back
-              </Link>
-            </Button>
-          </>
-        }
-      />
+          </Suspense>
+          <DownloadPdfButton href={`/api/loans/${loan.id}/statement`} label="Statement PDF" />
+          <WhatsAppShareButton
+            mobile={customer.mobile}
+            message={statementMessage}
+            pdfUrl={`/api/loans/${loan.id}/statement`}
+            fileName={`${loan.reference}-statement.pdf`}
+            label="Share statement"
+          />
+          <LoanActionButtons
+            loanId={loan.id}
+            reference={loan.reference}
+            status={loan.status}
+            customerId={customer.id}
+            paymentsCount={payments.length}
+          />
+          <Button asChild variant="ghost" size="sm">
+            <Link href="/loans">
+              <ArrowLeft className="h-4 w-4" /> Back
+            </Link>
+          </Button>
+        </div>
+      </div>
 
       {/* Compact Identity & Status Strip */}
       <div className="flex flex-wrap items-center gap-2">
