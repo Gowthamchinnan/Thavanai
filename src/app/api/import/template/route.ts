@@ -43,7 +43,7 @@ export async function GET(request: Request) {
       status: 200,
       headers: {
         "Content-Type": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-        "Content-Disposition": 'attachment; filename="bulk-import-template.xlsx"',
+        "Content-Disposition": 'attachment; filename="gs_finance_clean_import_template.xlsx"',
         "Cache-Control": "no-store",
       },
     });

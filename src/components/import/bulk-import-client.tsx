@@ -153,7 +153,7 @@ export function BulkImportClient() {
         <CardContent className="space-y-3 p-4 pt-2">
           <div className="flex flex-wrap gap-2">
             <Button asChild variant="outline" size="sm">
-              <a href="/api/import/template?format=xlsx" download="bulk-import-template.xlsx">
+              <a href="/api/import/template?format=xlsx" download="gs_finance_clean_import_template.xlsx">
                 <FileSpreadsheet className="h-4 w-4 text-emerald-700 dark:text-emerald-400" /> Download Excel Template (.xlsx)
               </a>
             </Button>
@@ -165,18 +165,18 @@ export function BulkImportClient() {
           </div>
           <div className="grid gap-3 text-xs text-muted-foreground sm:grid-cols-2">
             <div className="rounded-lg border border-border bg-muted/30 p-3">
-              <p className="font-semibold text-foreground">Loans sheet / section columns</p>
+              <p className="font-semibold text-foreground">Loans sheets (Thavanai / Monthly Vatti / Run Vati or Loans)</p>
               <p className="mt-1 font-mono text-[11px]">
-                customerName, phone, category, frequency, amount, installmentAmount, installmentCount, startDate
+                Customer Name, Mobile, Loan Amount, Amount Given in Hand, Frequency, Due Amount, Total Dues, Start Date,
+                Interest Rate %, Monthly/Weekly Interest Amount
               </p>
               <p className="mt-1">
-                Category: <code>THAVANAI</code> (default) · Frequency: <code>DAILY</code>, <code>WEEKLY</code>,{" "}
-                <code>MONTHLY</code>.
+                Upfront deduction is calculated automatically as <code>Loan Amount − Amount Given in Hand</code>.
               </p>
             </div>
             <div className="rounded-lg border border-border bg-muted/30 p-3">
               <p className="font-semibold text-foreground">Payments sheet / section columns</p>
-              <p className="mt-1 font-mono text-[11px]">customerName, phone, paidDate, amount, mode</p>
+              <p className="mt-1 font-mono text-[11px]">Customer Name, Mobile, Paid Date, Amount Paid, Mode</p>
               <p className="mt-1">
                 Mode: <code>CASH</code>, <code>UPI</code>, <code>BANK_TRANSFER</code>, <code>OTHER</code>. Payments are
                 automatically applied in chronological order (FIFO).
@@ -439,7 +439,9 @@ export function BulkImportClient() {
                                     : undefined
                               }
                             >
-                              <td className="num px-3 py-2.5 text-muted-foreground">#{row.rowNumber}</td>
+                              <td className="num px-3 py-2.5 text-muted-foreground">
+                                {row.sheetName ? `${row.sheetName} #${row.sheetRowNumber ?? row.rowNumber}` : `#${row.rowNumber}`}
+                              </td>
                               <td className="px-3 py-2.5">
                                 <p className="font-semibold text-foreground">{row.customerName || "—"}</p>
                                 <Badge variant={row.customerMatchStatus === "EXISTING" ? "secondary" : "outline"} className="mt-0.5 text-[10px]">
@@ -451,17 +453,29 @@ export function BulkImportClient() {
                               <td className="num px-3 py-2.5">{row.normalizedPhone ?? row.phone ?? "—"}</td>
                               <td className="px-3 py-2.5">
                                 {row.category} · {row.frequency}
-                                {row.computedInstallmentCount > 0 ? (
+                                {row.category === "THAVANAI" && row.computedInstallmentCount > 0 ? (
                                   <p className="text-muted-foreground">{row.computedInstallmentCount} installments</p>
+                                ) : row.interestRate ? (
+                                  <p className="text-muted-foreground">{row.interestRate}% interest</p>
                                 ) : null}
                               </td>
                               <td className="num px-3 py-2.5 text-right font-medium">
                                 {/^\d+(\.\d+)?$/.test(row.amount) ? formatINR(row.amount) : row.amount}
+                                {Number(row.deductionAmount) > 0 && /^\d+(\.\d+)?$/.test(row.amount) ? (
+                                  <p className="text-[11px] font-normal text-muted-foreground">
+                                    Given {formatINR(Number(row.amount) - Number(row.deductionAmount))} · Ded{" "}
+                                    {formatINR(row.deductionAmount)}
+                                  </p>
+                                ) : null}
                               </td>
                               <td className="num px-3 py-2.5 text-right">
-                                {/^\d+(\.\d+)?$/.test(row.installmentAmount)
-                                  ? formatINR(row.installmentAmount)
-                                  : row.installmentAmount}
+                                {row.category === "THAVANAI"
+                                  ? /^\d+(\.\d+)?$/.test(row.installmentAmount)
+                                    ? formatINR(row.installmentAmount)
+                                    : row.installmentAmount
+                                  : row.interestRate
+                                    ? `${row.interestRate}%`
+                                    : "—"}
                               </td>
                               <td className="px-3 py-2.5">
                                 {/^\d{4}-\d{2}-\d{2}$/.test(row.startDate) ? formatDateISO(row.startDate) : row.startDate}

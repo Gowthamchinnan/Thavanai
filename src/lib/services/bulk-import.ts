@@ -182,7 +182,9 @@ export async function previewBulkImport(parsed: ParsedImportPayload): Promise<Im
       }
     }
 
-    const frequency = normalizeImportFrequency(raw.frequency || "");
+    const effectiveCategory: ImportCategory = category ?? "THAVANAI";
+    const defaultFrequency: ImportFrequency = effectiveCategory === "MONTHLY_VATTI" ? "MONTHLY" : "WEEKLY";
+    const frequency = normalizeImportFrequency(raw.frequency || "", defaultFrequency);
     if (!frequency) {
       errors.push(`Invalid frequency "${raw.frequency}". Use DAILY, WEEKLY, or MONTHLY.`);
     }
@@ -190,11 +192,26 @@ export async function previewBulkImport(parsed: ParsedImportPayload): Promise<Im
     const amount = normalizeImportMoney(raw.amount);
     if (!amount) errors.push("Loan amount must be a positive number.");
 
-    const deductionAmount = normalizeImportNonNegativeMoney(raw.deductionAmount);
-    if (deductionAmount === null) {
-      errors.push("Deduction amount must be 0 or a positive number.");
-    } else if (amount && D(deductionAmount).gte(D(amount))) {
-      errors.push("Deduction amount must be less than loan amount.");
+    let givenInHand: string | null = null;
+    let deductionAmount: string | null = null;
+    if (raw.givenInHand?.trim()) {
+      givenInHand = normalizeImportMoney(raw.givenInHand);
+      if (!givenInHand) {
+        errors.push("Amount Given in Hand must be a positive number.");
+      } else if (amount) {
+        if (D(givenInHand).gt(D(amount))) {
+          errors.push(`Amount Given in Hand (₹${givenInHand}) cannot exceed Loan Amount (₹${amount}).`);
+        } else {
+          deductionAmount = money(D(amount).minus(D(givenInHand)));
+        }
+      }
+    } else {
+      deductionAmount = normalizeImportNonNegativeMoney(raw.deductionAmount);
+      if (deductionAmount === null) {
+        errors.push("Deduction amount must be 0 or a positive number.");
+      } else if (amount && D(deductionAmount).gte(D(amount))) {
+        errors.push("Deduction amount must be less than loan amount.");
+      }
     }
 
     const startDate = normalizeImportDate(raw.startDate);
@@ -214,8 +231,7 @@ export async function previewBulkImport(parsed: ParsedImportPayload): Promise<Im
       }
     }
 
-    const effectiveCategory: ImportCategory = category ?? "THAVANAI";
-    const effectiveFrequency: ImportFrequency = frequency ?? "WEEKLY";
+    const effectiveFrequency: ImportFrequency = frequency ?? defaultFrequency;
     const rawCountStr = raw.installmentCount?.trim() || "";
     let parsedCount: number | null = null;
     if (rawCountStr) {
@@ -237,7 +253,7 @@ export async function previewBulkImport(parsed: ParsedImportPayload): Promise<Im
     if (effectiveCategory === "THAVANAI") {
       const parsedInst = normalizeImportMoney(raw.installmentAmount);
       if (!parsedInst) {
-        errors.push("Installment amount must be a positive number for Thavanai loans.");
+        errors.push("Installment amount / Due amount must be a positive number for Thavanai loans.");
       } else {
         installmentAmount = parsedInst;
         if (amount && startDate && firstDueDate) {
@@ -257,10 +273,20 @@ export async function previewBulkImport(parsed: ParsedImportPayload): Promise<Im
         }
       }
     } else {
-      const rateStr = (raw.interestRate ?? "").trim();
+      let rateStr = (raw.interestRate ?? "").trim().replace(/%$/, "").trim();
+      if (!rateStr && amount) {
+        const interestAmtRaw =
+          effectiveCategory === "MONTHLY_VATTI"
+            ? raw.monthlyInterestAmount || raw.weeklyInterestAmount
+            : raw.weeklyInterestAmount || raw.monthlyInterestAmount;
+        const parsedInterestAmt = interestAmtRaw?.trim() ? normalizeImportMoney(interestAmtRaw) : null;
+        if (parsedInterestAmt) {
+          rateStr = D(parsedInterestAmt).div(D(amount)).times(100).toDecimalPlaces(3).toString();
+        }
+      }
       const rateNum = Number(rateStr);
       if (!rateStr || !Number.isFinite(rateNum) || rateNum <= 0 || rateNum > 100) {
-        errors.push("Interest rate (between 0.01 and 100) is required for Vatti / Run Vati loans.");
+        errors.push("Interest Rate % (or Monthly/Weekly Interest Amount) is required for Vatti / Run Vati loans.");
       } else {
         interestRate = rateStr;
         if (amount && startDate) {
@@ -333,12 +359,15 @@ export async function previewBulkImport(parsed: ParsedImportPayload): Promise<Im
 
     validatedLoans.push({
       rowNumber: raw.rowNumber,
+      ...(raw.sheetName ? { sheetName: raw.sheetName } : {}),
+      ...(raw.sheetRowNumber !== undefined ? { sheetRowNumber: raw.sheetRowNumber } : {}),
       customerName,
       phone: rawPhone,
       normalizedPhone,
       category: effectiveCategory,
       frequency: effectiveFrequency,
       amount: amount ?? raw.amount,
+      givenInHand,
       installmentAmount: installmentAmount === "0.00" && raw.installmentAmount ? raw.installmentAmount : installmentAmount,
       installmentCount: parsedCount,
       computedInstallmentCount,
@@ -557,6 +586,8 @@ export async function previewBulkImport(parsed: ParsedImportPayload): Promise<Im
       idx,
       row: {
         rowNumber: raw.rowNumber,
+        ...(raw.sheetName ? { sheetName: raw.sheetName } : {}),
+        ...(raw.sheetRowNumber !== undefined ? { sheetRowNumber: raw.sheetRowNumber } : {}),
         customerName,
         phone: rawPhone,
         normalizedPhone,
